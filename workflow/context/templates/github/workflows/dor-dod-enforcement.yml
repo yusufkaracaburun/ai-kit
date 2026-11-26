@@ -102,7 +102,7 @@ jobs:
 
   epic-sub-issues:
     # Logic lives in a script, not github-script, so the kit's stub-gh tests cover it.
-    if: github.event.action == 'closed' && github.event.issue.state_reason != 'not_planned'
+    if: github.event.action == 'closed' && github.event.issue.state_reason != 'not_planned' && github.event.issue.state_reason != 'duplicate'
     runs-on: ubuntu-latest
     permissions:
       contents: read

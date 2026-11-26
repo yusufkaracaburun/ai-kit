@@ -35,7 +35,7 @@ echo Epic > "$T/type"
 echo "[$(sub 11 "Login form" open),$(sub 12 "Import" open '{"name":"na-migratie"}'),$(sub 13 "Done one" closed)]" > "$T/subs.json"
 run
 assert "epic reopened" '[ -f "$T/reopen-called" ]'
-assert "comment lists the open sub-issue without the later label" 'grep -q "#11 Login form" "$T/reopened"'
+assert "comment lists the open sub-issue without the later label" 'grep -qF "#11 \`Login form\`" "$T/reopened"'
 assert "comment skips the later-labelled and closed ones" '! grep -q "#12\|#13" "$T/reopened"'
 assert "comment says board Status is not shown" 'grep -q "Status" "$T/reopened"'
 assert "reopen fails the job" '[ "$RC" -eq 1 ]'
@@ -43,11 +43,16 @@ assert "reopen fails the job" '[ "$RC" -eq 1 ]'
 touch "$T/already-open"
 run
 rm "$T/already-open"
-assert "epic already reopened by the enforce job: list still posted" 'grep -q "#11 Login form" "$T/reopened"'
+assert "epic already reopened by the enforce job: list still posted" 'grep -qF "#11 \`Login form\`" "$T/reopened"'
 
 echo "[$(sub 11 "Login form" open '{"name":"later"}')]" > "$T/subs.json"
 LATER_LABEL=later run
 assert "LATER_LABEL overrides the default label" '[ ! -f "$T/reopened" ] && [ "$RC" -eq 0 ]'
+
+echo "[$(sub 14 'Ping @someone in `x`' open)]" > "$T/subs.json"
+run
+assert "title lands inside a code span" 'grep -qF "#14 \`Ping @someone in x\`" "$T/reopened"'
+assert "no bare @mention outside a code span" '! sed "s/\`[^\`]*\`//g" "$T/reopened" | grep -q "@someone"'
 
 echo "=== epic-open-sub-issues: no reopen ==="
 echo "[$(sub 12 "Import" open '{"name":"na-migratie"}'),$(sub 13 "Done one" closed)]" > "$T/subs.json"

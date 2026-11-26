@@ -13,6 +13,7 @@
   { "name": "needs-info",         "color": "D4C5F9", "description": "Waiting on reporter for more information" },
   { "name": "ready-for-agent",    "color": "0E8A16", "description": "Fully specified, ready for an AFK agent to pick up" },
   { "name": "ready-for-human",    "color": "0E8A16", "description": "Needs human implementation (judgment / design / external access)" },
+  { "name": "na-migratie",        "color": "C5DEF5", "description": "Open sub-issue that may land after its epic closes" },
   { "name": "wontfix",            "color": "FFFFFF", "description": "Will not be actioned" },
   { "name": "status:in-progress", "color": "0052CC", "description": "Issue is being worked on — DoR enforced before this label sticks" }
 ]

@@ -12,7 +12,7 @@ case "$(gh api "repos/$REPO/issues/$ISSUE" --jq '.type.name // ""')" in
 esac
 
 open="$(gh api --paginate "repos/$REPO/issues/$ISSUE/sub_issues" |
-  jq -r --arg later "$later" '.[] | select(.state == "open" and ([.labels[].name] | index($later) | not)) | "- #\(.number) \(.title)"')"
+  jq -r --arg later "$later" '.[] | select(.state == "open" and ([.labels[].name] | index($later) | not)) | "- #\(.number) `\(.title | gsub("`"; ""))`"')"
 [ -n "$open" ] || exit 0
 
 # GITHUB_TOKEN cannot read a Projects board, so the list carries no board Status.

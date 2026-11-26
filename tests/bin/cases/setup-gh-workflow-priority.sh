@@ -94,6 +94,7 @@ OUT="$(setup_run)"
 assert "board: P labels not seeded" '! echo "$OUT" | grep -q "label: P0-critical"'
 assert "board: status:in-progress not seeded" '! echo "$OUT" | grep -q "label: status:in-progress"'
 assert "board: other labels still seeded" 'echo "$OUT" | grep -q "label: ready-for-agent"'
+assert "board: later label seeded" 'echo "$OUT" | grep -q "label: na-migratie"'
 assert "board: one line says why" '[ "$(echo "$OUT" | grep -c "board found")" -eq 1 ]'
 
 stub_gh v2
@@ -104,5 +105,6 @@ stub_gh 0
 OUT="$(setup_run)"
 assert "no board: P labels seeded" 'echo "$OUT" | grep -q "label: P0-critical"'
 assert "no board: status:in-progress seeded" 'echo "$OUT" | grep -q "label: status:in-progress"'
+assert "no board: later label seeded" 'echo "$OUT" | grep -q "label: na-migratie"'
 
 print_summary_and_exit

@@ -38,7 +38,7 @@ Also fires automatically as part of `/ai:setup` when the project has a GitHub re
 | `.github/workflows/gitleaks.yml` | Blocks secrets *added* by the pushed range — not full history, which goes red forever on any pre-existing finding. `ai-kit-secrets-gate.sh` checks for this file. |
 | `.github/PULL_REQUEST_TEMPLATE.md` | DoR/DoD PR checklist — scaffolded only when absent from all three GitHub-honored paths |
 | Branch protection on the default branch | `gh api PUT` — ≥1 approving review, no force-push, no deletion. 403 → prints manual checklist, exits 0 |
-| Labels (via `gh label create --force`) | Priority `P0-critical`…`P3-low` (skipped when the repo has a board) · epics `epic/core`, `epic/ux` · areas `area/backend`, `area/frontend`, `area/infra`, `area/docs` · flow `status:in-progress` (skipped when the repo has a board) · triage `needs-triage`, `needs-info`, `ready-for-agent`, `ready-for-human`, `wontfix` |
+| Labels (via `gh label create --force`) | Priority `P0-critical`…`P3-low` (skipped when the repo has a board) · epics `epic/core`, `epic/ux` · areas `area/backend`, `area/frontend`, `area/infra`, `area/docs` · flow `status:in-progress` (skipped when the repo has a board) · triage `needs-triage`, `needs-info`, `ready-for-agent`, `ready-for-human`, `wontfix` · later `na-migratie` (same name under `--lang en`; repo variable `LATER_LABEL` renames it, then create that label by hand) |
 
 ## Process
 
