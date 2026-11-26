@@ -199,8 +199,9 @@ echo "# mine" > "$H/.cursor/commands/mine.md"
 cp "$AIKIT/workflow/commands/doctor.md" "$H/elsewhere/doctor.md"
 ln -s "$H/elsewhere/doctor.md" "$H/.cursor/commands/foreign.md"
 echo "claude" > "$H/.config/ai-kit/hosts"
-HOME="$H" bash "$AIKIT/bin/install-global.sh" </dev/null >/dev/null
+OUT=$(HOME="$H" bash "$AIKIT/bin/install-global.sh" </dev/null)
 assert "cursor dropped: ai-kit command link removed" '[ ! -e "$H/.cursor/commands/doctor.md" ] && [ ! -L "$H/.cursor/commands/doctor.md" ]'
+assert "cursor dropped: the removal is reported" 'grep -q "^=== ~/.cursor/commands, Cursor is not a host; ai-kit links removed ===$" <<<"$OUT"'
 assert "cursor dropped: own file stays" '[ -f "$H/.cursor/commands/mine.md" ] && [ ! -L "$H/.cursor/commands/mine.md" ]'
 assert "cursor dropped: foreign link stays" '[ -L "$H/.cursor/commands/foreign.md" ]'
 rm -rf "$H"

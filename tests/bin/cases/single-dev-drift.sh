@@ -144,4 +144,9 @@ stub_protection_error 'gh: Branch not protected (HTTP 404)\n'
 OUT_H="$(PATH="$TMP/stub-bin:$PATH" bash "$DOCTOR" "$TMP/projB" 2>&1 || true)"
 assert "Branch not protected: reported off" 'echo "$OUT_H" | grep -q "branch-protection off"'
 
+stub_protection_error 'gh: Resource not accessible by integration (HTTP 403)\nsecond line\n'
+OUT_I="$(PATH="$TMP/stub-bin:$PATH" bash "$DOCTOR" "$TMP/projB" 2>&1 || true)"
+assert "HTTP 403: skipped as an API refusal with gh's first line, no guessed cause" \
+  'echo "$OUT_I" | grep -qF "branch-protection check skipped, the API refused (HTTP 403): gh: Resource not accessible by integration (HTTP 403)" && ! echo "$OUT_I" | grep -q "not repo admin" && ! echo "$OUT_I" | grep -q "second line"'
+
 print_summary_and_exit

@@ -472,13 +472,13 @@ if [ -n "$TARGET" ]; then
       fi
     done
 
-    # vitest, eslint flat config and tsc do not read .gitignore; without an
+    # vitest, jest, eslint flat config and tsc do not read .gitignore; without an
     # exclude they pick up files from a parallel worktree (#266).
     if [ -f "$TARGET/package.json" ]; then
       echo ""
       echo "Worktree excludes"
-      for _tool in vitest eslint tsc; do
-        _cfg=""
+      for _tool in vitest jest eslint tsc; do
+        _cfg="" _lead=""
         case "$_tool" in
           vitest)
             for _f in "$TARGET"/vitest.config.* "$TARGET"/vite.config.*; do
@@ -487,6 +487,11 @@ if [ -n "$TARGET" ]; then
               _cfg="$_f"; break
             done
             _snip='test: { exclude: [...configDefaults.exclude, ".agents/**", ".claude/**"] }' ;;
+          jest)
+            for _f in "$TARGET"/jest.config.*; do [ -f "$_f" ] && { _cfg="$_f"; break; }; done
+            [ -n "$_cfg" ] || { grep -qE '"jest"[[:space:]]*:[[:space:]]*\{' "$TARGET/package.json" && _cfg="$TARGET/package.json"; }
+            _lead='(<rootDir>)?/?'
+            _snip='testPathIgnorePatterns: ["/node_modules/", "/.agents/", "/.claude/"]' ;;
           eslint)
             for _f in "$TARGET"/eslint.config.*; do [ -f "$_f" ] && { _cfg="$_f"; break; }; done
             _snip='{ ignores: [".agents/**", ".claude/worktrees/**"] }' ;;
@@ -497,7 +502,7 @@ if [ -n "$TARGET" ]; then
         [ -n "$_cfg" ] || continue
         _missing=""
         for _d in agents claude; do
-          grep -qE "[\"']\\.$_d(/worktrees)?/?(\\*\\*)?[\"']" "$_cfg" || _missing="$_missing${_missing:+ and }.$_d/worktrees"
+          grep -qE "[\"']$_lead\\.$_d(/worktrees)?/?(\\*\\*)?[\"']" "$_cfg" || _missing="$_missing${_missing:+ and }.$_d/worktrees"
         done
         if [ -z "$_missing" ]; then
           ok "$_tool excludes agent worktrees (${_cfg#"$TARGET"/})"
@@ -544,7 +549,7 @@ if [ -n "$TARGET" ]; then
       if [ "$_is_gh" = true ] && command -v gh >/dev/null 2>&1 && gh auth status --hostname github.com >/dev/null 2>&1; then
         _owner_repo="$(printf '%s' "$_gh_remote_url" | sed -E 's#.*github\.com[:/]([^/]+/[^/]+)(\.git)?$#\1#' | sed 's/\.git$//')"
         _default_branch="$(gh api "repos/$_owner_repo" --jq .default_branch 2>/dev/null || echo "master")"
-        # 200 → protected; 404 → not protected (drift); 403 → not admin (silent skip).
+        # 200 → protected; 404 → not protected (drift); 403 → refused (skip, cause unknown).
         if _http_out="$(gh api "repos/$_owner_repo/branches/$_default_branch/protection" 2>&1 >/dev/null)"; then
           ok "branch-protection enabled on $_default_branch"
         else
@@ -553,7 +558,7 @@ if [ -n "$TARGET" ]; then
               warn "branch-protection off on $_owner_repo branch $_default_branch — run /ai:setup-gh-workflow"
               ;;
             *"HTTP 403"*|*"Forbidden"*|*"403:"*)
-              info "branch-protection check skipped — not repo admin"
+              info "branch-protection check skipped, the API refused (HTTP 403): $(printf '%s\n' "$_http_out" | head -1)"
               ;;
             *)
               info "branch-protection check inconclusive ($(printf '%s\n' "$_http_out" | head -1 | grep . || echo "no error output"))"

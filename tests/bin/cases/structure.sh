@@ -135,6 +135,18 @@ assert "undesigned_states is a closed list" 'grep -qF "\`hover\`, \`focus\`, \`a
 assert "multi-image sha runs from the repo root" 'grep -q "run from the repo root" "$AIKIT/workflow/agents/judge.md" && grep -q "run from the repo root" "$AIKIT/workflow/skills/design-to-code/SKILL.md"'
 assert "design-pin.sh pins the overlay without stored pins" 'grep -qF "jq -S '"'"'del(.units[].pin)'"'"'" "$AIKIT/workflow/bin/design-pin.sh"'
 assert "Visual hierarchy b defines form controls" 'grep -qF "Buttons and links are not form controls" "$AIKIT/workflow/skills/design-to-code/SKILL.md" && grep -qF "\`spinbutton\`" "$AIKIT/workflow/skills/design-to-code/SKILL.md" && grep -qF "Measure popups and portals closed" "$AIKIT/workflow/skills/design-to-code/SKILL.md"'
+D2C="$AIKIT/workflow/skills/design-to-code/SKILL.md"
+assert "design-leads and design-to-code state one OK per module" \
+  '! grep -q "with a user OK before the next" "$AIKIT/standards/rules/design-leads.mini.md" && grep -qF "one OK when the module closes, not one per screen" "$AIKIT/standards/rules/design-leads.mini.md" && grep -qF "one OK when the module closes, not one per screen" "$D2C"'
+assert "design-to-code: designer, not the lead, produces measure.json and the evidence" \
+  '! grep -q "The lead produces \`measure.json\`" "$D2C" && ! grep -q "the lead sets the flags" "$D2C" && ! grep -q "gathered in the main context" "$D2C" && grep -qF "\`designer\` produces \`measure.json\`" "$D2C"'
+DESIGNER="$AIKIT/workflow/agents/designer.md"
+assert "designer returns measure.json and the audit evidence" \
+  '! grep -q "the caller audits and proves" "$DESIGNER" && awk "/^## Output/,/^## What not to do/" "$DESIGNER" | grep -q "^## Audit evidence" && awk "/^## Output/,/^## What not to do/" "$DESIGNER" | grep -qF "measure.json"'
+assert "diagnose Phase 4 delegates instrumentation to builder" \
+  'awk "/^## Phase 4/,/^## Phase 5/" "$AIKIT/workflow/skills/diagnose/SKILL.md" | grep -q "subagent_type=ai:builder"'
+assert "triage reproduce delegates to a subagent" \
+  '! grep -q "run tests or commands" "$AIKIT/workflow/skills/triage/SKILL.md" && grep -E "^[0-9]+\. \*\*Reproduce" "$AIKIT/workflow/skills/triage/SKILL.md" | grep -q "subagent_type=ai:explore"'
 assert "Visual hierarchy b needs a named group" 'grep -qF "A group with no name is FAIL" "$AIKIT/workflow/skills/design-to-code/SKILL.md"'
 assert "spacing scale counts as a token only up to scale_max" 'grep -qF "only up to step 24 (6rem)" "$AIKIT/workflow/skills/design-to-code/SKILL.md" && grep -qF '"'"'"scale_max": 24'"'"' "$AIKIT/workflow/skills/design-to-code/SKILL.md" && grep -qF "\`approved_at\`, \`mask\`, \`visual.anchored\`, \`layout_exclude\`, \`scale_max\` and \`visual.group_min_controls\` are optional; no item needs them" "$AIKIT/workflow/skills/design-to-code/SKILL.md"'
 assert "judge and design-to-code call design-pin.sh with measure.json" 'grep -qF "design-pin.sh\" <unit-id> <measure.json>" "$AIKIT/workflow/agents/judge.md" && grep -qF "design-pin.sh\" <unit-id> <measure.json>" "$AIKIT/workflow/skills/design-to-code/SKILL.md"'

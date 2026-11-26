@@ -283,4 +283,15 @@ assert "root file names the clone: clone link is ai-kit's" 'skill_link "$H14/.ag
 assert "root file names the clone: a link elsewhere is not" '! skill_link "$H14/.agents/skills/foreign"'
 rm -rf "$H14"
 
+H15=$(mktemp -d)
+mkdir -p "$H15/clone/workflow/skills/doctor" "$H15/other/doctor" "$H15/.agents/skills" "$H15/.config/ai-kit"
+echo "claude" > "$H15/.config/ai-kit/hosts"
+echo "$H15/clone" > "$H15/.config/ai-kit/root"
+ln -s "$H15/clone/workflow/skills/doctor" "$H15/.agents/skills/doctor"
+ln -s "$H15/other/doctor" "$H15/.agents/skills/foreign"
+run_hook "$H15"
+assert "hosts claude only: SessionStart prune removes a clone link" '[ ! -L "$H15/.agents/skills/doctor" ]'
+assert "hosts claude only: SessionStart prune keeps a link elsewhere" '[ -L "$H15/.agents/skills/foreign" ]'
+rm -rf "$H15"
+
 print_summary_and_exit

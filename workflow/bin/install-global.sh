@@ -141,7 +141,9 @@ if grep -qx cursor <<<"$HOSTS"; then
   echo ""
   echo "=== Cursor slash commands (~/.cursor/commands) ==="
   install_files_to "$PRIMITIVES/commands" "${HOME}/.cursor/commands"
-else
+elif [ -d "${HOME}/.cursor/commands" ]; then
+  echo ""
+  echo "=== ~/.cursor/commands, Cursor is not a host; ai-kit links removed ==="
   prune_aikit_skill_links "${HOME}/.cursor/commands" "$PRIMITIVES/commands"
 fi
 

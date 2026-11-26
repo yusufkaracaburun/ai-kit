@@ -27,7 +27,7 @@ You are the scoring subagent for ai-kit. A skill hands you a checklist, a delive
 - **Reference**: what the deliverable is compared against, in one of two modes. `paper`: the Paper screenshots and the raw `get_computed_styles` output as files (you have no Paper MCP), so you can hash the styles and check Layout against them. `image`: the reference image file(s) (a block thumbnail, an approved screenshot) plus the values source (a tokens file or the block source path) that Layout is checked against; no values source means Layout is FAIL "not configured". An approved snapshot (`approved_at`) follows the reference guard in the rules the lead passes.
 - **Overlay**: the project's `.agents/design-to-code.overlay.json`. An item that needs a key the overlay lacks is FAIL with "not configured", never a silent PASS. Only the user's accept sets `mode: "open"`, `approved_at`, reference files or a `mask`, `visual.anchored` or `layout_exclude` entry.
 - **Pin**: the line `bash "${CLAUDE_PLUGIN_ROOT:-$HOME/.config/ai-kit/plugin-current}/bin/design-pin.sh" <unit-id> <measure.json> [computed-styles-file]` prints, run from the repo root.
-- **Measurements**: `measure.json` from the lead, in the schema the design-to-code checklist defines. Layout and Visual hierarchy read it; without it those items FAIL.
+- **Measurements**: `measure.json` from the designer, in the schema the design-to-code checklist defines. Layout and Visual hierarchy read it; without it those items FAIL.
 - **Paths**: the exact file list the code pin covers. Recompute over this list, nothing else.
 - **Bar**: the pass threshold (default 100).
 - **Round**: fix rounds already done, counted and passed by the lead.

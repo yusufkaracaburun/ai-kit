@@ -350,7 +350,7 @@ for l in labels.get("nodes") or []:
   elif [ -n "$ADD_LABEL" ]; then
     METHOD=POST LABEL_ARGS=(-f "labels[]=$ADD_LABEL")
   fi
-  # The issues API creates a missing label without a colour; an existing label keeps its own.
+  # The issues API creates a missing label with a default grey; an existing label keeps its own.
   if [ -n "$ADD_LABEL" ] && SPEC=$(python3 -c '
 import json, sys
 spec = {l["name"]: l for l in json.load(open(sys.argv[1]))}[sys.argv[2]]

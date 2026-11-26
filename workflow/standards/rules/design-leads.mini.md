@@ -1,6 +1,6 @@
 ---
 name: design-leads
-description: Design file is the source and code follows it — a fixed tie-break, a not-drift list, one screen at a time with a user OK, and a done-marker on the canvas so "matches the design" is a verdict, not a glance
+description: Design file is the source and code follows it — a fixed tie-break, a not-drift list, independent screens built in parallel with one user OK per module, and a done-marker on the canvas so "matches the design" is a verdict, not a glance
 applies_to:
   frameworks: [react, vue, nextjs, astro, flutter]
   languages: []
@@ -81,7 +81,8 @@ Name these in the report instead of "fixing" them:
 - Design is the source; code follows. Drift is fixed frame-first.
 - No 100 with an open finding; no "matches the design" without a render
   looked at.
-- One screen at a time, with a user OK before the next.
+- Independent screens build in parallel; the judge scores each screen, and
+  the user gives one OK when the module closes, not one per screen.
 - Done means marked on the canvas and derived from a pinned check, not
   declared in a table.
 

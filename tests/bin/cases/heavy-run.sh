@@ -12,6 +12,8 @@ trap 'rm -rf "$TMP"' EXIT
 export HOME="$TMP/home"
 mkdir -p "$HOME"
 LOCK="$HOME/.config/ai-kit/heavy-run.lock"
+# Other heavy runs on this machine must not decide these asserts.
+export AI_KIT_HEAVY_PS_RE='aikit-fake-heavy'
 
 echo "=== heavy-run: wrapper ==="
 # section: heavy-run-wrapper
@@ -97,6 +99,75 @@ OUT=$(AI_KIT_HEAVY_WAIT=0 bash "$WRAP" true 2>&1)
 set -e
 assert "holder with only a pid still names it" 'grep -q "pid $$" <<<"$OUT"'
 rm -rf "$LOCK"
+
+rm -f "$TMP/ran"
+(exec -a "vendor/bin/pest --parallel" sleep 30) &
+FAKE=$!
+set +e
+OUT=$(AI_KIT_HEAVY_PS_RE='' AI_KIT_HEAVY_WAIT=0 bash "$WRAP" touch "$TMP/ran" 2>&1)
+RC=$?
+set -e
+kill "$FAKE" 2>/dev/null; wait "$FAKE" 2>/dev/null || true
+assert "heavy run outside the lock (default pattern): exit 75, names the process" \
+  '[ "$RC" -eq 75 ] && grep -q "pest --parallel" <<<"$OUT" && grep -q "pid $FAKE" <<<"$OUT"'
+assert "heavy run outside the lock: command not run, no lock left" '[ ! -e "$TMP/ran" ] && [ ! -e "$LOCK" ]'
+
+for argv in "node $TMP/node_modules/.bin/playwright test" "php vendor/bin/paratest" "node $TMP/node_modules/.bin/vite build" \
+  "pnpm install --frozen-lockfile" "/bin/sh ./gradlew assembleDebug"; do
+  (exec -a "$argv" sleep 30) &
+  FAKE=$!
+  set +e
+  OUT=$(AI_KIT_HEAVY_PS_RE='' AI_KIT_HEAVY_WAIT=0 bash "$WRAP" true 2>&1)
+  RC=$?
+  set -e
+  kill "$FAKE" 2>/dev/null; wait "$FAKE" 2>/dev/null || true
+  assert "runner in command position counts as a heavy run: $argv" '[ "$RC" -eq 75 ] && grep -q "pid $FAKE" <<<"$OUT"'
+done
+# Another real heavy run on this machine may still refuse; these only assert the fake is not named.
+for argv in "npm exec @playwright/mcp@latest" "node $TMP/node_modules/.bin/mcp-server-playwright" \
+  "java -Xmx512m -cp $TMP/gradle-daemon-main-8.9.jar org.gradle.launcher.daemon.bootstrap.GradleDaemon 8.9" \
+  "tail -f $TMP/storage/logs/pest-run.log" "node $TMP/node_modules/.bin/playwright show-report" "vite --port 3000" \
+  "pnpm test" "vitest" "node $TMP/node_modules/.bin/jest --watch"; do
+  (exec -a "$argv" sleep 30) &
+  FAKE=$!
+  set +e
+  OUT=$(AI_KIT_HEAVY_PS_RE='' AI_KIT_HEAVY_WAIT=0 bash "$WRAP" true 2>&1)
+  set -e
+  kill "$FAKE" 2>/dev/null; wait "$FAKE" 2>/dev/null || true
+  assert "not counted as a heavy run process: $argv" '! grep -q "pid $FAKE" <<<"$OUT"'
+done
+rm -rf "$LOCK"
+
+mkdir -p "$LOCK"
+touch -t 202601010000 "$LOCK"
+(exec -a "aikit-fake-heavy" sleep 30) &
+FAKE=$!
+set +e
+OUT=$(AI_KIT_HEAVY_WAIT=0 bash "$WRAP" touch "$TMP/ran" 2>&1)
+RC=$?
+set -e
+kill "$FAKE" 2>/dev/null; wait "$FAKE" 2>/dev/null || true
+assert "stale lock takeover still checks for a heavy run outside the lock" \
+  '[ "$RC" -eq 75 ] && [ ! -e "$TMP/ran" ] && grep -q "pid $FAKE" <<<"$OUT" && [ ! -e "$LOCK" ]'
+rm -rf "$LOCK"
+
+(exec -a "aikit-fake-heavy" sleep 2) &
+FAKE=$!
+set +e
+OUT=$(AI_KIT_HEAVY_WAIT=10 bash "$WRAP" touch "$TMP/ran" 2>&1)
+RC=$?
+set -e
+wait "$FAKE" 2>/dev/null || true
+assert "heavy run outside the lock ends within the limit: one waiting line, then the command runs" \
+  '[ "$RC" -eq 0 ] && [ -f "$TMP/ran" ] && [ "$(grep -c "waiting" <<<"$OUT")" -eq 1 ] && grep -q "pid $FAKE" <<<"$OUT"'
+rm -f "$TMP/ran"
+
+set +e
+bash -c 'AI_KIT_HEAVY_WAIT=0 bash "$1" bash -c "touch \"\$1\"; : aikit-fake-heavy" _ "$2"; : aikit-fake-heavy' _ "$WRAP" "$TMP/ran"
+RC=$?
+set -e
+assert "own process tree (caller and command) is not a foreign heavy run" '[ "$RC" -eq 0 ] && [ -f "$TMP/ran" ]'
+rm -f "$TMP/ran"
 
 echo "=== heavy-run: gate hook ==="
 # section: heavy-run-gate

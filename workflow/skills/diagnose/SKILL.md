@@ -98,6 +98,8 @@ Tool preference:
 
 **Tag every debug log** with a unique prefix, e.g. `[DEBUG-a4f2]`. Cleanup at the end becomes a single grep. Untagged logs survive; tagged logs die.
 
+The lead picks the probes; a builder brief (`subagent_type=ai:builder`, in the shape of [`triage/AGENT-BRIEF.md`](../triage/AGENT-BRIEF.md)) adds them: the prediction each probe tests, the prefix, and the Phase 1 loop command. It returns the loop output with the tagged lines; the lead reads them against the ranked list. Hosts without subagents add the probes inline.
+
 **Perf branch.** For performance regressions, logs are usually wrong. Instead: establish a baseline measurement (timing harness, `performance.now()`, profiler, query plan), then bisect. Measure first, fix second, then measure again under the same conditions and report both numbers. No optimisation without a measurement.
 
 ## Phase 5 — Fix + regression test

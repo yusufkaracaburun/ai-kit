@@ -11,8 +11,10 @@
 # naming the holder. Waiting holds no lock, so killing a waiter is safe. A
 # dead PID counts as free, so a wrapper killed with SIGKILL (no trap runs) is
 # taken over by the next run. A missing holder counts as held for a minute,
-# then as free. Exits with the command's exit code. heavy-run-gate.sh points
-# here.
+# then as free. A heavy run started without this wrapper (a process whose
+# args match AI_KIT_HEAVY_PS_RE, default HEAVY_PS_RE from
+# lib/heavy-run-match.sh; outside this wrapper's own process tree) counts as
+# held too. Exits with the command's exit code. heavy-run-gate.sh points here.
 set -uo pipefail
 
 [ $# -gt 0 ] || { echo "usage: ai-kit-heavy-run.sh <cmd> [args...]" >&2; exit 2; }
@@ -20,14 +22,37 @@ set -uo pipefail
 lock="$HOME/.config/ai-kit/heavy-run.lock"
 mkdir -p "${lock%/*}"
 top="$(git rev-parse --show-toplevel 2>/dev/null || pwd)"
+# shellcheck source=lib/heavy-run-match.sh
+. "$(dirname "$0")/lib/heavy-run-match.sh"
+heavy_re="${AI_KIT_HEAVY_PS_RE:-$HEAVY_PS_RE}"
 busy() { echo "heavy-run: $1; not started, retry when it is done." >&2; exit 75; }
 take() {
   mkdir "$lock" 2>/dev/null &&
     printf '%s\n%s\n%s\n' "$$" "${top##*/}" "$*" >"$lock/holder"
 }
 
+foreign() {
+  ps -Ao pid=,ppid=,args= 2>/dev/null | ME=$$ RE="$heavy_re" FREE="$HEAVY_PS_FREE_RE" awk '
+    { up[$1] = $2; p = $1; $1 = $2 = ""; args[p] = substr($0, 3) }
+    END {
+      for (p = ENVIRON["ME"]; p > 1; p = up[p]) mine[p] = 1
+      for (p in args) {
+        for (q = p; q > 1 && q != ENVIRON["ME"]; q = up[q]) ;
+        if (p in mine || q == ENVIRON["ME"] || args[p] !~ ENVIRON["RE"] || args[p] ~ ENVIRON["FREE"]) continue
+        printf "%s%s (pid %s)", (n++ ? ", " : ""), args[p], p
+      }
+    }'
+}
+
+clear_of_foreign() {
+  hits="$(foreign)"
+  [ -z "$hits" ] && return
+  command rm -rf "$lock"
+  why="heavy run outside the lock: $hits"; return 1
+}
+
 acquire() {
-  take "$@" && return
+  if take "$@"; then clear_of_foreign; return; fi
   pid='' repo='' held=''
   { read -r pid; read -r repo; read -r held; } 2>/dev/null <"$lock/holder"
   if [ -n "$pid" ]; then
@@ -40,6 +65,7 @@ acquire() {
   command mv "$lock" "$lock.stale.$$" 2>/dev/null || { why="another run is clearing a stale lock"; return 1; }
   command rm -rf "$lock.stale.$$"
   take "$@" || { why="another run took the lock just now"; return 1; }
+  clear_of_foreign
 }
 
 limit="${AI_KIT_HEAVY_WAIT:-600}"

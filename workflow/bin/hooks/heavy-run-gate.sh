@@ -28,6 +28,8 @@ command -v perl >/dev/null 2>&1 || exit 0
 hook_dir="$(cd "$(dirname "$0")" && pwd)"
 # shellcheck source=../lib/shell-mask.sh
 . "$hook_dir/../lib/shell-mask.sh" 2>/dev/null || exit 0
+# shellcheck source=../lib/heavy-run-match.sh
+. "$hook_dir/../lib/heavy-run-match.sh" 2>/dev/null || exit 0
 masked="$(mask_shell <<<"$cmd")"
 
 # Flags before `test` (pnpm --filter web, npm --prefix app) pick the package, not the tests.
@@ -36,8 +38,9 @@ alias_re='^((npm|pnpm|yarn|bun|composer)([[:space:]]+-[^[:space:]]+([[:space:]]+
 build_install_re='^(npm|pnpm|yarn|bun)([[:space:]]+-[^[:space:]]+([[:space:]]+[^-[:space:]][^[:space:]]*)?)*[[:space:]]+(install|i|ci|(run[[:space:]]+)?build)([[:space:]]|$)'
 launcher_re='^(npm|pnpm|yarn|bun|php)[[:space:]]+((exec|dlx|x)[[:space:]]+)?(.*)$'
 # The quoted payload of `sh -c` is a command, so it is checked as one.
+# shortcut: `bash -e -c` and long options before -c (`bash --norc -c`) still pass; extend the option match if one is seen.
 shell_c_re='^([^[:space:]]*/)?(ba|z)?sh[[:space:]]+-[[:alnum:]]*c[[:space:]]+([^[:space:]]+)'
-runner_re='^([^[:space:]]*/)?(pest|paratest|phpunit|vitest|jest|playwright|patrol|maestro|xcodebuild|gradlew?|vite|next|astro)([[:space:]]+(.*))?$'
+runner_re="^([^[:space:]]*/)?($HEAVY_TOOLS|$HEAVY_BUILD_TOOLS)([[:space:]]+(.*))?\$"
 
 filtered() {
   local w words
