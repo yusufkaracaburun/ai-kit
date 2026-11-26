@@ -168,6 +168,17 @@ for c in $'cat <<EOF\nnpm ci\nEOF\npnpm install' $'pnpm test <<EOF\nx\nEOF' $'ca
   OUT=$(fire "$c")
   assert "deny outside heredoc body: ${c//$'\n'/ / }" 'grep -qF "$WRAP" <<<"$OUT"'
 done
+for c in 'bash -c "pnpm test"' "sh -c 'pnpm test'" "bash -lc 'cd app && pnpm test' _" "xargs pnpm test" \
+  "ls | xargs pnpm test" "nohup pnpm test &" "echo \$'a\\'b'; pnpm test; echo 'x'" $'pnpm \\\ntest' \
+  "echo it\\'s; pnpm test; echo 'x'"; do
+  OUT=$(fire "$c")
+  assert "deny launcher, ANSI-C quote or continuation: ${c//$'\n'/ / }" 'grep -qF "$WRAP" <<<"$OUT"'
+done
+for c in "echo a\\; pnpm test" 'bash -c "echo pnpm test"' "git commit -m \"bash -c 'pnpm test'\"" \
+  "echo \$'pnpm test'" $'echo a \\\n  b'; do
+  OUT=$(fire "$c")
+  assert "allow: ${c//$'\n'/ / }" '[ -z "$OUT" ]'
+done
 set +e
 EMPTY_OUT=$(bash "$HOOK" </dev/null 2>&1)
 EMPTY_RC=$?

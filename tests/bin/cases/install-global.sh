@@ -190,6 +190,21 @@ assert "claude only: foreign link in ~/.agents/skills stays" '[ -L "$H/.agents/s
 assert "claude only: ~/.claude/skills still linked" '[ -L "$H/.claude/skills/audit-architecture" ]'
 rm -rf "$H"
 
+echo "=== cursor dropped from hosts: ai-kit's ~/.cursor/commands links go, others stay ==="
+H=$(mktemp -d)
+mkdir -p "$H/.config/ai-kit" "$H/.cursor/commands" "$H/elsewhere"
+echo "claude,cursor" > "$H/.config/ai-kit/hosts"
+HOME="$H" bash "$AIKIT/bin/install-global.sh" </dev/null >/dev/null
+echo "# mine" > "$H/.cursor/commands/mine.md"
+cp "$AIKIT/workflow/commands/doctor.md" "$H/elsewhere/doctor.md"
+ln -s "$H/elsewhere/doctor.md" "$H/.cursor/commands/foreign.md"
+echo "claude" > "$H/.config/ai-kit/hosts"
+HOME="$H" bash "$AIKIT/bin/install-global.sh" </dev/null >/dev/null
+assert "cursor dropped: ai-kit command link removed" '[ ! -e "$H/.cursor/commands/doctor.md" ] && [ ! -L "$H/.cursor/commands/doctor.md" ]'
+assert "cursor dropped: own file stays" '[ -f "$H/.cursor/commands/mine.md" ] && [ ! -L "$H/.cursor/commands/mine.md" ]'
+assert "cursor dropped: foreign link stays" '[ -L "$H/.cursor/commands/foreign.md" ]'
+rm -rf "$H"
+
 echo "=== doctor on a clean single-host install without Claude Code ==="
 for host in cursor copilot; do
   H=$(mktemp -d)

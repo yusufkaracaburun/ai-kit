@@ -270,4 +270,17 @@ AIKIT_VSCODE_APP="$H13/vscode.app" run_hook "$H13"
 assert "no hosts file, VS Code installed: hook links ~/.agents/skills" '[ -L "$H13/.agents/skills/new-skill" ]'
 rm -rf "$H13"
 
+echo "=== a link into the clone in ~/.config/ai-kit/root is ai-kit's ==="
+# section: cursor-global-clone-link
+H14=$(mktemp -d)
+mkdir -p "$H14/clone/workflow/skills/doctor" "$H14/other/doctor" "$H14/.agents/skills" "$H14/.config/ai-kit"
+ln -s "$H14/clone/workflow/skills/doctor" "$H14/.agents/skills/doctor"
+ln -s "$H14/other/doctor" "$H14/.agents/skills/foreign"
+skill_link() { HOME="$H14" bash -c '. "$1/bin/lib/ai-kit-root.sh"; aikit_skill_link "$2"' _ "$AIKIT" "$1"; }
+assert "no root file: clone link is not ai-kit's" '! skill_link "$H14/.agents/skills/doctor"'
+echo "$H14/clone" > "$H14/.config/ai-kit/root"
+assert "root file names the clone: clone link is ai-kit's" 'skill_link "$H14/.agents/skills/doctor"'
+assert "root file names the clone: a link elsewhere is not" '! skill_link "$H14/.agents/skills/foreign"'
+rm -rf "$H14"
+
 print_summary_and_exit

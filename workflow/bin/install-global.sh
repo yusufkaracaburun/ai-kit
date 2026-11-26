@@ -141,6 +141,8 @@ if grep -qx cursor <<<"$HOSTS"; then
   echo ""
   echo "=== Cursor slash commands (~/.cursor/commands) ==="
   install_files_to "$PRIMITIVES/commands" "${HOME}/.cursor/commands"
+else
+  prune_aikit_skill_links "${HOME}/.cursor/commands" "$PRIMITIVES/commands"
 fi
 
 echo ""

@@ -86,6 +86,9 @@ assert "issue-meta: no field skips setIssueFieldValue" '! echo "$CALLS" | grep -
 
 run_meta 47 --type Task --priority Low
 assert "issue-meta: no field maps Low to P3-low" 'echo "$CALLS" | grep -q "labels\[\]=P3-low"'
+assert "issue-meta: fallback label created with its labels.json colour before it is added" \
+  'echo "$CALLS" | grep -n "" | grep -E "api -X POST repos/\{owner\}/\{repo\}/labels -f name=P3-low -f color=0E8A16" | cut -d: -f1 | {
+    read -r made; [ -n "$made" ] && [ "$made" -lt "$(echo "$CALLS" | grep -n "issues/47/labels" | cut -d: -f1)" ]; }'
 
 echo ""
 echo "=== ai-kit-issue-meta: existing priority is kept unless explicit ==="
@@ -100,7 +103,7 @@ assert "issue-meta: existing P label kept" '! echo "$CALLS" | grep -q "labels\[\
 write_meta "$TYPES" "" "$BOARDS" '{"name":"P0-critical"},{"name":"area-x"}'
 run_meta 56 --type Bug --priority Low
 assert "issue-meta: new P label replaces the old one" 'echo "$CALLS" | grep "api -X PUT repos/{owner}/{repo}/issues/56/labels" | grep "labels\[\]=area-x" | grep "labels\[\]=P3-low" | grep -vq "P0-critical"'
-assert "issue-meta: P label replace is one write" '[ "$(echo "$CALLS" | grep -c "/labels")" -eq 1 ]'
+assert "issue-meta: P label replace is one write" '[ "$(echo "$CALLS" | grep -c "issues/56/labels")" -eq 1 ]'
 write_meta "$TYPES" "" "$BOARDS" '{"name":"P1-custom"},{"name":"P2-medium"}'
 run_meta 59 --type Bug --priority Low
 assert "issue-meta: replace keeps a P lookalike, drops the old P label" 'echo "$CALLS" | grep "api -X PUT repos/{owner}/{repo}/issues/59/labels" | grep "labels\[\]=P1-custom" | grep "labels\[\]=P3-low" | grep -vq "P2-medium"'
@@ -230,7 +233,7 @@ assert "issue-meta: null board nodes are skipped" 'echo "$CALLS" | grep "addProj
 
 write_meta "$TYPES" "" "$BOARDS" '{"name":"needs-triage"},{"name":"area-x"}' false "$ITEMS"
 run_meta 64 --type Task --priority Low --status Next
-assert "issue-meta: P label and clash removal share one label write" 'echo "$CALLS" | grep "api -X PUT repos/{owner}/{repo}/issues/64/labels" | grep "labels\[\]=area-x" | grep "labels\[\]=P3-low" | grep -vq "needs-triage" && [ "$(echo "$CALLS" | grep -c "/labels")" -eq 1 ]'
+assert "issue-meta: P label and clash removal share one label write" 'echo "$CALLS" | grep "api -X PUT repos/{owner}/{repo}/issues/64/labels" | grep "labels\[\]=area-x" | grep "labels\[\]=P3-low" | grep -vq "needs-triage" && [ "$(echo "$CALLS" | grep -c "issues/64/labels")" -eq 1 ]'
 assert "issue-meta: card already on board is not re-added" '! echo "$CALLS" | grep -q addProjectV2ItemById'
 rm -f "$TMP_IM/add.json"
 
@@ -242,6 +245,10 @@ VERY='{"id":"F_prio","name":"Priority","options":[{"id":"O_vh","name":"Very High
 write_meta "$TYPES" "$VERY" "$BOARDS"
 run_meta 68 --type Task --priority High
 assert "issue-meta: Priority High matches only High, not Very High" 'echo "$CALLS" | grep "setIssueFieldValue" | grep -q "optionId=O_h -f query"'
+HIGH_FIRST='{"id":"F_prio","name":"Priority","options":[{"id":"O_h","name":"High"},{"id":"O_vh","name":"Very High"}]}'
+write_meta "$TYPES" "$HIGH_FIRST" "$BOARDS"
+run_meta 68 --type Task --priority High
+assert "issue-meta: Priority High listed before Very High still picks High" 'echo "$CALLS" | grep "setIssueFieldValue" | grep -q "optionId=O_h -f query"'
 
 write_meta "$TYPES" "$PRIO" '{"projectsV2":{"nodes":[]}}' '{"name":"needs-triage"}'
 run_meta 65 --status Next

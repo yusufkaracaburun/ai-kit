@@ -275,6 +275,10 @@ plugin lifecycle + ~/.claude/** writes):
      (a session started later picks up the new version itself)
      A release that adds a hook event needs a full session restart;
      /reload-plugins does not register new hook events.
+     /reload-plugins does not re-point ~/.config/ai-kit/plugin-current
+     either: run any ai-kit script (/ai:status) before scripts called
+     through it use v$NEW_VERSION. A new session re-points it only on a
+     machine with a Cursor, Copilot, Codex or Gemini host.
   4. In downstream projects already on ai-kit, re-stamp the marker:
        /ai:upgrade
 

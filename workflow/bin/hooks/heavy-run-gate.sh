@@ -35,6 +35,8 @@ alias_re='^((npm|pnpm|yarn|bun|composer)([[:space:]]+-[^[:space:]]+([[:space:]]+
 # Builds and installs have no test filter, so --filter or -t never frees them.
 build_install_re='^(npm|pnpm|yarn|bun)([[:space:]]+-[^[:space:]]+([[:space:]]+[^-[:space:]][^[:space:]]*)?)*[[:space:]]+(install|i|ci|(run[[:space:]]+)?build)([[:space:]]|$)'
 launcher_re='^(npm|pnpm|yarn|bun|php)[[:space:]]+((exec|dlx|x)[[:space:]]+)?(.*)$'
+# The quoted payload of `sh -c` is a command, so it is checked as one.
+shell_c_re='^([^[:space:]]*/)?(ba|z)?sh[[:space:]]+-[[:alnum:]]*c[[:space:]]+([^[:space:]]+)'
 runner_re='^([^[:space:]]*/)?(pest|paratest|phpunit|vitest|jest|playwright|patrol|maestro|xcodebuild|gradlew?|vite|next|astro)([[:space:]]+(.*))?$'
 
 filtered() {
@@ -77,6 +79,12 @@ while [ -n "$left" ]; do
   shown="$seg"
   while [[ $seg =~ $SHELL_PREFIX_RE ]]; do seg="${BASH_REMATCH[3]}"; done
   [ -z "$seg" ] && continue
+  if [[ $seg =~ $shell_c_re ]]; then
+    inner="$(tr '\001\002\003\004\005\006\007\010' ';&|()\n \t' <<<"${BASH_REMATCH[3]}")"
+    inner="${inner#\$}" inner="${inner#[\"\']}" inner="${inner%[\"\']}"
+    [ -n "$(jq -n --arg c "$inner" '{tool_input: {command: $c}}' | bash "$0")" ] && deny "$start" "$shown"
+    continue
+  fi
   [[ $seg =~ $build_install_re ]] && deny "$start" "$shown"
   if [[ $seg =~ $alias_re ]]; then
     args="${BASH_REMATCH[7]}"

@@ -1,6 +1,6 @@
 ---
 name: setup-gh-workflow
-description: Install ai-kit's GitHub workflow hygiene — issue templates with DoR/DoD checklists, two workflows (close→DoD check, label→DoR check, auto-promote Todo→Ready), P0-P3 + epic/* + area/* + status:in-progress + triage labels, a PR template, and branch protection. Tier-A — fires from `/ai:setup` when a GitHub remote is detected. Dutch default; `--lang en` for English. Use when user wants to set up GH issues + Projects with enforced DoR/DoD, or invokes `/ai:setup-gh-workflow`.
+description: Install ai-kit's GitHub workflow hygiene — issue templates with DoR/DoD checklists, two workflows (close→DoD check, label→DoR check, auto-promote Todo→Ready), epic/* + area/* + triage labels (P0-P3 + status:in-progress only without a board), a PR template, and branch protection. Tier-A — fires from `/ai:setup` when a GitHub remote is detected. Dutch default; `--lang en` for English. Use when user wants to set up GH issues + Projects with enforced DoR/DoD, or invokes `/ai:setup-gh-workflow`.
 ---
 
 # Setup GitHub workflow

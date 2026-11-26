@@ -78,18 +78,22 @@ global_rules_served() {
     && [ ! -f "${HOME}/.config/ai-kit/no-global-rules" ]
 }
 
-# Is $1 a symlink into ai-kit's skills (plugin-current or this marketplace's
-# cache)? A dead link is judged by its raw target, a live one by where it resolves.
+# Is $1 a symlink into ai-kit's skills (plugin-current, this marketplace's cache
+# or the clone in ~/.config/ai-kit/root)? A dead link is judged by its raw
+# target, a live one by where it resolves.
 aikit_skill_link() {
-  local link="$1" target pc pc_real
+  local link="$1" target pc root real
   [ -L "$link" ] || return 1
   pc="${HOME}/.config/ai-kit/plugin-current"
   target="$(cd "$link" 2>/dev/null && pwd -P)" || target="$(readlink "$link")"
   case "$target" in
     "$pc"/*|*/plugins/cache/yusufkaracaburun/ai/*/skills|*/plugins/cache/yusufkaracaburun/ai/*/skills/*) return 0 ;;
   esac
-  pc_real="$(cd "$(resolve_primitives_root "$pc")/skills" 2>/dev/null && pwd -P)" || return 1
-  case "$target" in "$pc_real"|"$pc_real"/*) return 0 ;; esac
+  root="$(tr -d '[:space:]' < "${HOME}/.config/ai-kit/root" 2>/dev/null)"
+  for root in "$pc" ${root:+"$root"}; do
+    real="$(cd "$(resolve_primitives_root "$root")/skills" 2>/dev/null && pwd -P)" || continue
+    case "$target" in "$real"|"$real"/*) return 0 ;; esac
+  done
   return 1
 }
 
