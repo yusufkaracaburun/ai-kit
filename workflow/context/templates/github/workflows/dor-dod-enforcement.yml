@@ -57,7 +57,7 @@ jobs:
             }
 
             // === DoD enforcement on close ===
-            if (action === 'closed' && context.payload.issue.state_reason !== 'not_planned') {
+            if (action === 'closed' && context.payload.issue.state_reason !== 'not_planned' && context.payload.issue.state_reason !== 'duplicate') {
               if (!dod) {
                 console.log(`#${issue_number}: no DoD section — allowing close (legacy issue)`);
                 return;

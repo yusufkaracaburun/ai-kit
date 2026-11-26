@@ -93,6 +93,13 @@ if [ "$FORCE_MINIMAL" = true ] || [ "$SETUP_TIER" = "minimal" ]; then
   MINIMAL_TIER=true
 fi
 
+# Only the Tier-A marker checks apply to the kit source tree.
+KIT_REPO=false
+if is_kit_source_tree "$TARGET"; then
+  KIT_REPO=true
+  MINIMAL_TIER=true
+fi
+
 # Bootstrap
 if [ -f "$TARGET/AGENTS.md" ] || [ -f "$TARGET/CLAUDE.md" ]; then
   check "AGENTS.md or CLAUDE.md" true
@@ -101,6 +108,7 @@ else
 fi
 
 SKILLS_REQUIRED="$PROJECT_SKILLS_MERGED"
+[ "$KIT_REPO" = false ] || SKILLS_REQUIRED=false
 
 if [ "$SKILLS_REQUIRED" = true ]; then
   if [ -d "$TARGET/.claude/skills" ] || [ -L "$TARGET/.claude/skills" ]; then
@@ -122,7 +130,7 @@ if [ "$SKILLS_REQUIRED" = true ]; then
   else
     check ".cursor/skills present" false
   fi
-else
+elif [ "$KIT_REPO" = false ]; then
   check ".claude/skills skipped (project_skills_merged=false)" true
   check ".agents/skills skipped (project_skills_merged=false)" true
   check ".cursor/skills skipped (project_skills_merged=false)" true
@@ -142,11 +150,12 @@ if [ -f "$SETUP_FILE" ]; then
   # #124 — mandatory Tier-A branch, every setup mode. Value doesn't matter
   # here (clean/findings/skipped-* all mean the branch ran); an empty string
   # means a pre-#124 project or a wiring bug, either way worth flagging.
-  check "secrets_scan recorded (pre-#124 project — run /ai:setup once to backfill)" \
-    "$(bool [ -n "$SECRETS_SCAN_BRANCH" ])"
+  [ "$KIT_REPO" = true ] ||
+    check "secrets_scan recorded (pre-#124 project — run /ai:setup once to backfill)" \
+      "$(bool [ -n "$SECRETS_SCAN_BRANCH" ])"
 fi
 
-if [ "$DEV_ENV_BRANCH" != "false" ]; then
+if [ "$DEV_ENV_BRANCH" != "false" ] && [ "$KIT_REPO" = false ]; then
   check "dev-environment.md" "$(bool [ -f "$TARGET/docs/agents/dev-environment.md" ])"
 fi
 

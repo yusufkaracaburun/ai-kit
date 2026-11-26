@@ -5,6 +5,11 @@
 # shellcheck source=ai-kit-root.sh
 source "$(dirname "${BASH_SOURCE[0]}")/ai-kit-root.sh"
 
+# The kit's own source tree is not a consumer: no linked primitives, nothing to bootstrap.
+is_kit_source_tree() {
+  [ -f "$1/bin/emit-rules.sh" ] && [ -d "$1/standards/rules" ] && [ -d "$1/workflow/skills" ]
+}
+
 # Official docs suggestions (agent verifies live)
 docs_url_for() {
   case "$1" in

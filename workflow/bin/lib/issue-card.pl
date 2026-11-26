@@ -86,8 +86,8 @@ sub headings {
             next if $line !~ s/^.*?-->//;
             $in_comment = 0;
         }
-        $$other = 1 if $other && $line =~ /^\s*<!--\s*card:\s*other\s*-->\s*$/;
-        $$no_parent = 1 if $no_parent && $line =~ /^\s*<!--\s*parent:\s*none\s*-->\s*$/;
+        $$other = 1 if $other && $line =~ /^ {0,3}<!--\s*card:\s*other\s*-->\s*$/;
+        $$no_parent = 1 if $no_parent && $line =~ /^ {0,3}<!--\s*parent:\s*none\s*-->\s*$/;
         if ($line =~ /^ {0,3}(`{3,}(?!.*`)|~{3,})/) { $fence = $1; next }
         $line =~ s/(`[^`]+`)/(my $code = $1) =~ s{<!--}{}g; $code/ge;
         $line =~ s/<!--.*?-->//g;

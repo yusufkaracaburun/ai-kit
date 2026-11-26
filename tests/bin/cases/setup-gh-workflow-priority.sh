@@ -106,5 +106,6 @@ OUT="$(setup_run)"
 assert "no board: P labels seeded" 'echo "$OUT" | grep -q "label: P0-critical"'
 assert "no board: status:in-progress seeded" 'echo "$OUT" | grep -q "label: status:in-progress"'
 assert "no board: later label seeded" 'echo "$OUT" | grep -q "label: na-migratie"'
+assert "DoD close check skips a duplicate close" 'grep -qF "state_reason !== '"'"'not_planned'"'"' && context.payload.issue.state_reason !== '"'"'duplicate'"'"'" "$AIKIT/context/templates/github/workflows/dor-dod-enforcement.yml"'
 
 print_summary_and_exit
