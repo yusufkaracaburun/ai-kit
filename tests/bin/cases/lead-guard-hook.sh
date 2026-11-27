@@ -80,6 +80,21 @@ assert "git status is silent" '[ -z "$OUT" ]'
 OUT=$(bash_cmd "git commit -m x")
 assert "git commit is denied" '[ -n "$OUT" ] && grep -q "Bash" <<<"$OUT"'
 assert "Bash deny points memo writes at the Write tool" 'grep -q "Write tool" <<<"$OUT" && grep -q ".agents/memory" <<<"$OUT"'
+OUT=$(bash_cmd "git status && git push origin main && git log")
+assert "compound deny quotes the rejected segment" 'grep -qF "Rejected segment: \`git push origin main\`" <<<"$OUT" && ! grep -qF "\`git status" <<<"$OUT"'
+OUT=$(bash_cmd 'git status && git push origin `git branch --show-current`')
+assert "quoted segment carries no backtick of its own" '[ "$(sed "s/.*Rejected segment: //" <<<"$OUT" | tr -cd "\`" | wc -c | tr -d " ")" -eq 2 ]'
+NOJQ="$TMP_H/nojq"
+mkdir -p "$NOJQ"
+for t in bash cat awk sed tr grep git perl python3 dirname mktemp rm env head wc cut sort; do
+  command -v "$t" >/dev/null && ln -sf "$(command -v "$t")" "$NOJQ/$t"
+done
+OUT=$(PATH="$NOJQ" bash "$HOOK" <<<'{"session_id":"lead1","tool_name":"Bash","tool_input":{"command":"git status && git push\torigin"}}')
+assert "no-jq deny with a tab in the segment is valid JSON" '[ "$(jq -r .hookSpecificOutput.permissionDecision <<<"$OUT")" = deny ]'
+MANY="$(printf 'git status; %.0s' $(seq 1000))git push"
+START=$SECONDS
+OUT=$(bash_cmd "$MANY")
+assert "12 KB command with 1000 separators still denies within 15s" '[ -n "$OUT" ] && [ $((SECONDS - START)) -lt 15 ]'
 OUT=$(fire lead1 Edit '{"file_path":"/repo/src/a.ts"}')
 assert "Edit deny carries no Write-tool hint" '[ -n "$OUT" ] && ! grep -q "Write tool" <<<"$OUT"'
 OUT=$(bash_cmd "flutter test")

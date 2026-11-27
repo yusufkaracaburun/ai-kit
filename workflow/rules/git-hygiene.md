@@ -40,7 +40,7 @@ For stories that only make sense reviewed together. `epic/<name>` is cut from ma
 
 **Never merge a story into the epic branch locally.** Once its commits are in the base, GitHub refuses to open the PR (`422 There are no new commits between base branch and head branch`) and the story lands with no PR and no merge record. Push, open the PR against `epic/<name>`, merge there.
 
-Review an epic in a worktree (`git worktree add .agents/worktrees/<name> epic/<name>`) and run a real `composer install` / `npm install` in it: a worktree shares only tracked files, and symlinked `vendor/` resolves Composer's autoload paths against the checkout it was built in, so the suite tests the *origin* tree and passes for the wrong reason.
+Review an epic in a worktree (`git worktree add .agents/worktrees/<name> epic/<name>`) and run a real `composer install` / `npm install` in it: a worktree shares only tracked files, and symlinked `vendor/` resolves Composer's autoload paths against the checkout it was built in, so the suite tests the *origin* tree and passes for the wrong reason. The same goes for node in any worktree under `.agents/worktrees/`: run a real `pnpm install` / `npm install` there (a heavy run, so it waits its turn) and never symlink `node_modules/` to another checkout, because a package-manager script can remove the modules dir through the link.
 
 ## Merge strategy
 

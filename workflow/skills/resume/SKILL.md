@@ -78,6 +78,15 @@ If the branch in the memo does not match the current branch (`git branch
 If the memo is older than 7 days, say so. Old checkpoints often describe
 state that has already drifted.
 
+Count the commits made on the current branch after the memo: `git log
+--oneline --since="<memo modified: or file mtime>" | wc -l`, or `git log
+--oneline <sha>..HEAD | wc -l` when the memo names a SHA. Above 0, put the
+count in the Heads-up line and treat "Open / next" as possibly stale.
+
+For each issue number under "Open / next" (first 5), run `gh issue view <n>
+--json state,title`. Drop or flag the closed ones before step 4. If gh is
+missing or fails, say "issue state not checked" and go on.
+
 ## 4. Propose the first concrete action
 
 Look at "Open / next" in the memo. Translate the top item into a single
@@ -130,7 +139,7 @@ Hints:    <one-line>
 
 Proposed first step: <concrete action with file paths>
 
-(Optional) Heads-up: <branch mismatch, dirty tree, stale memo, etc.>
+(Optional) Heads-up: <branch mismatch, commits since the memo, closed issues, dirty tree, stale memo, etc.>
 
 Ready when you are.
 ```

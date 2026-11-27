@@ -226,6 +226,22 @@ esac
 
 msg="lead-guard: this session is lead (claim role=lead). The lead dispatches and coordinates, it never executes. $tool is work: hand it to a subagent (ai:builder for code, ai:designer for Paper designs and UI, general-purpose for CLI, browser and store consoles; the subagent default model applies; pass model only when another one fits the task). The lead keeps file reads, status commands, MCP reads, screenshots, peer messages, claims, memos, .claude/settings*.json edits, CONTEXT.md, docs/decisions.md and docs/roadmap.md edits, git add of literal files, git worktree remove and git branch -d without force, and gh issue create/edit/comment; browser actions and package runners count as work. Not the lead for this repo? \`ai-kit-claim.sh set role=build\`."
 [ "$tool" = Bash ] && msg+=" Writing a memo or temp file (.agents/memory, .planning, ~/.claude, /tmp)? Redirects, mkdir, touch, sed -i, cp and rm pass there with literal paths (\$HOME, \$TMPDIR and ~ resolve, recursive rm in temp dirs only); or use the Write tool. Issue text: --body-file. Every segment of a compound command must pass."
+# bash 3.2 splits a long command in seconds, and a hook that times out allows
+if [ "$tool" = Bash ] && [ "${#cmd}" -le 2000 ]; then
+  segs="${cmd//&&/$'\n'}"; segs="${segs//||/$'\n'}"; segs="${segs//[;|]/$'\n'}"
+  # ~37 ms a segment, and a hook that times out allows: look at the first 30 only
+  n=0
+  while IFS= read -r seg && [ $((n += 1)) -le 30 ]; do
+    seg="${seg#"${seg%%[![:space:]]*}"}"; seg="${seg%"${seg##*[![:space:]]}"}"
+    [ -n "$seg" ] || continue
+    seg_left="$(without_allowed "$seg")" || seg_left="${seg//$'\x1f'/}"
+    is_work_command "$seg_left" || continue
+    seg="${seg//[[:cntrl:]\`]/ }"
+    [ "${#seg}" -gt 80 ] && seg="${seg:0:77}..."
+    msg+=" Rejected segment: \`$seg\` is work."
+    break
+  done <<<"$segs"
+fi
 
 if command -v jq >/dev/null 2>&1; then
   jq -n --arg r "$msg" \
