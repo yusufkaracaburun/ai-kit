@@ -102,7 +102,10 @@ Four facts decide what to hand the user after an auto-mode classifier block:
 So the handoff is a paste-ready `autoMode.allow` prose entry for
 `~/.claude/settings.json` that names the hook prefix (for example "git commit
 and git push in the current project, also when prefixed with `rtk`"), not a
-`permissions.allow` rule. The rtk hook stays on.
+`permissions.allow` rule. The rtk hook stays on. To check an entry,
+`claude auto-mode config` prints the effective lists and
+`claude auto-mode critique` reviews the custom entries
+([auto mode config](https://code.claude.com/docs/en/auto-mode-config)).
 
 ## Related
 

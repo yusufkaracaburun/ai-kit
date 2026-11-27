@@ -478,6 +478,14 @@ no 'gh issue comment 3 --delete-last'
 no 'gh issue comment 3 --delete-last=true --yes'
 no 'gh issue comment 3 "--delete-last"'
 ok 'gh issue comment 3 --edit-last --body x'
+ok 'GH_HOST=github.com gh issue comment 3 -R acme/repo --body-file /tmp/b.md'
+ok 'GH_HOST=github.com gh issue create -t x --body-file /tmp/b.md'
+for a in 'GH_HOST=github.com gh pr merge 3' 'GH_HOST=github.com gh issue close 3' 'GH_HOST=evil.example gh issue comment 3 --body-file /tmp/b.md' \
+  'GH_HOST="github.com" gh issue comment 3 --body-file /tmp/b.md' 'PATH=/tmp/x gh issue comment 3 --body-file /tmp/b.md' \
+  'GH_CONFIG_DIR=/tmp/x gh issue comment 3 --body-file /tmp/b.md' 'GH_HOST=github.com GH_HOST=github.com gh issue comment 3 --body-file /tmp/b.md' \
+  'GH_HOST=github.com.evil.example gh issue comment 3 --body x' 'XGH_HOST=github.com gh issue comment 3 --body x' \
+  'GH_HOST=github.com GH_TOKEN=x gh issue comment 3 --body x' 'GH_HOST=github.com command gh issue comment 3 --body x' \
+  'GH_HOST=github.com gh issue comment 3 --body-file /tmp/b.md && git push'; do no "$a"; done
 no 'gh pr comment 3 --body x'
 no 'gh pr merge 3'
 no 'gh release create v1'
@@ -567,6 +575,17 @@ EOF'
 no 'cat <<\EOF
 EOF
 git push'
+
+# single-quoted printf/echo text is data
+MEMO="$HOME/.claude/projects/p/memory/notes.md"
+# shellcheck disable=SC2016
+ok "printf '%s\n' '- row text with \`a && b\`, (parens), > and \$? inside' >> $MEMO"
+ok "echo 'a > b; c | d' >> $MEMO"
+# shellcheck disable=SC2016
+for a in "echo 'x' && git push" "printf '%s' 'x' > src/app.js" "printf '%s' '>' > src/app.js" \
+  "printf '%s' \"a && git push\" && git push" 'echo `git push`' "echo 'unterminated && git push" \
+  "printf 'a'\\''b' && git push" "echo \"a > b\" >> $MEMO" "cat 'a > b' >> $MEMO" "echo 'a > b' > src/app.js"; do no "$a"; done
+ok "gh issue comment 1 --body 'x && git push'"
 
 # size: 300 KB, judged before the hook could time out
 big() { perl -e 'print $ARGV[0] x $ARGV[1]' -- "$1" "$2"; }

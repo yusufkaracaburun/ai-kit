@@ -271,7 +271,10 @@ for (my $i = 0; $i < @t; $i += 2) {
     (my $bare = $plain) =~ s/$q/\x0f/g;
     $bad ||= $bare =~ /[<>`]|(?:^|\s)#/;
     my ($cmd, @w) = split ' ', $plain;
+    ($cmd, @w) = @w if ($cmd // '') eq 'GH_HOST=github.com' && @w && $w[0] eq 'gh';
     ($cmd //= '') =~ s{^(?:/usr)?/bin/}{};
+    # their single-quoted text is data, so a `>` in it is no redirect for the hook
+    $kept =~ s/($q)/substr($1, 0, 1) eq "'" ? "''" : $1/ge if $cmd =~ /^(?:printf|echo)$/;
 
     if ($bare =~ /(?:^|\s)cd(?!\S)|^\s*(?![A-Za-z_]\w*=)\S*[\x0f\$]/) {
         my ($to) = $cmd eq 'cd' && @w == 1 && !$bad ? expand($w[0]) : ();

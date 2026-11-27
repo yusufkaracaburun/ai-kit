@@ -103,7 +103,8 @@ cat > "$TMP_PF/stubs/gh" <<'STUB'
 case "$1 $2" in
   "issue list") cat "$STUB_DATA/issues.json" ;;
   "api graphql")
-    case "$*" in *projectItems*) [ -z "${STUB_STATUS_FAIL:-}" ] || exit 1 ;; *"{items(first"*) cat "$STUB_DATA/board.json"; exit ;; esac
+    case "$*" in *projectItems*) [ -z "${STUB_STATUS_FAIL:-}" ] || exit 1 ;; *"projectV2(number"*) [ -f "$STUB_DATA/pin.json" ] || exit 1; cat "$STUB_DATA/pin.json"; exit ;;
+      *"ids[]=PVT_pin"*) cat "$STUB_DATA/pinboard.json"; exit ;; *"{items(first"*) cat "$STUB_DATA/board.json"; exit ;; esac
     [ -f "$STUB_DATA/graphql.json" ] || exit 1; cat "$STUB_DATA/graphql.json" ;;
   *) exit 1 ;;
 esac
@@ -164,6 +165,24 @@ assert "next: clash warning does not change ranking" '[ "$(pf_field "$OUT_PF" 18
 
 OUT_PF_STATUS="$(STUB_STATUS_FAIL=1 STUB_DATA="$TMP_PF" PATH="$TMP_PF/stubs:$PATH" "$AIKIT/bin/ai-kit-next.sh" "$TMP_PF" --no-roadmap --json 2>&1)"
 assert "next: Status query failure keeps Priority field ranking" '[ "$(pf_field "$OUT_PF_STATUS" 10 priority)" = "P1" ] && [ "$(pf_field "$OUT_PF_STATUS" 15 priority)" = "P0" ]'
+
+# A pinned board is the only Status source; the other linked boards and projectItems are ignored.
+echo '{"data": {"nodes": [{"items": {"nodes": [{"content": {"number": 13}, "status": {"name": "Blocked"}}]}}]}}' > "$TMP_PF/pinboard.json"
+echo '{"data": {"repositoryOwner": {"projectV2": {"id": "PVT_pin"}}}}' > "$TMP_PF/pin.json"
+pinned() { STUB_DATA="$TMP_PF" PATH="$TMP_PF/stubs:$PATH" "$AIKIT/bin/ai-kit-next.sh" "$TMP_PF" --no-roadmap --json 2>"$TMP_PF/err"; }
+OUT_PIN="$(AI_KIT_BOARD_URL=https://github.com/orgs/acme/projects/1 pinned)"
+assert "next: a pinned board's Status wins over another linked board" '[ "$(pf_field "$OUT_PIN" 13 number)" = "absent" ] && [ "$(pf_field "$OUT_PIN" 20 score)" -eq 5 ] && [ "$(pf_field "$OUT_PIN" 17 score)" -eq 10 ]'
+printf '{"branches": {"board_url": "https://github.com/users/acme/projects/2"}}\n' > "$TMP_PF/.ai-kit-setup"
+OUT_PIN="$(pinned)"
+assert "next: .branches.board_url pins the board" '[ "$(pf_field "$OUT_PIN" 13 number)" = "absent" ] && [ "$(pf_field "$OUT_PIN" 17 score)" -eq 10 ]'
+rm "$TMP_PF/pin.json"
+RC_PF=0
+OUT_PIN="$(pinned)" || RC_PF=$?
+assert "next: a pin that does not resolve falls back to the linked boards" '[ "$RC_PF" -eq 0 ] && [ "$(pf_field "$OUT_PIN" 20 score)" -eq 55 ] && [ "$(pf_field "$OUT_PIN" 13 score)" -eq 25 ] && grep -qF "pinned board https://github.com/users/acme/projects/2 not found" "$TMP_PF/err"'
+printf '{"branches": {"board_url": "https://example.com/projects/2"}}\n' > "$TMP_PF/.ai-kit-setup"
+OUT_PIN="$(pinned)"
+assert "next: a pin that is not a project URL is ignored with a note" '[ "$(pf_field "$OUT_PIN" 20 score)" -eq 55 ] && grep -qF "not a project URL" "$TMP_PF/err"'
+rm "$TMP_PF/.ai-kit-setup"
 
 rm "$TMP_PF/graphql.json"
 RC_PF=0

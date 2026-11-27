@@ -86,7 +86,26 @@ if [ "$NO_GH" = false ] && command -v gh >/dev/null 2>&1 && (cd "$TARGET" && git
   # shellcheck disable=SC2016
   STATUS_QUERY='query($owner:String!,$name:String!){repository(owner:$owner,name:$name){issues(states:OPEN,first:100,orderBy:{field:CREATED_AT,direction:DESC}){nodes{number projectItems(first:10){nodes{status:fieldValueByName(name:"Status"){... on ProjectV2ItemFieldSingleSelectValue{name}}}} projectsV2(first:10){nodes{id}}}}}}'
   PRIORITY_JSON=$(cd "$TARGET" && gh api graphql -F owner='{owner}' -F name='{repo}' -f query="$PRIORITY_QUERY" 2>/dev/null) || PRIORITY_JSON='{}'
-  STATUS_JSON=$(cd "$TARGET" && gh api graphql -F owner='{owner}' -F name='{repo}' -f query="$STATUS_QUERY" 2>/dev/null) || STATUS_JSON='{}'
+  # A pinned board (as in ai-kit-issue-meta.sh) is the only Status source.
+  PIN_URL="${AI_KIT_BOARD_URL:-}" PIN_ID=""
+  [ -n "$PIN_URL" ] || [ ! -f "$TARGET/.ai-kit-setup" ] ||
+    PIN_URL=$(python3 -c 'import json, sys; print((json.load(sys.stdin).get("branches") or {}).get("board_url") or "")' <"$TARGET/.ai-kit-setup" 2>/dev/null) || PIN_URL=""
+  if [ -z "$PIN_URL" ]; then
+    :
+  elif [[ ! "$PIN_URL" =~ ^https://github\.com/(orgs|users)/([A-Za-z0-9._-]+)/projects/([0-9]+)/?$ ]]; then
+    echo "ai-kit-next: board pin $PIN_URL is not a project URL, pin ignored" >&2
+  else
+    # shellcheck disable=SC2016
+    PIN_QUERY='query($login:String!,$number:Int!){repositoryOwner(login:$login){... on ProjectV2Owner{projectV2(number:$number){id}}}}'
+    PIN_ID=$(cd "$TARGET" && gh api graphql -F login="${BASH_REMATCH[2]}" -F number="${BASH_REMATCH[3]}" -f query="$PIN_QUERY" 2>/dev/null |
+      python3 -c 'import json, sys; print((((json.load(sys.stdin).get("data") or {}).get("repositoryOwner") or {}).get("projectV2") or {}).get("id") or "")' 2>/dev/null) || PIN_ID=""
+    [ -n "$PIN_ID" ] || echo "ai-kit-next: pinned board $PIN_URL not found, Status read from the linked boards" >&2
+  fi
+  if [ -z "$PIN_ID" ]; then
+    STATUS_JSON=$(cd "$TARGET" && gh api graphql -F owner='{owner}' -F name='{repo}' -f query="$STATUS_QUERY" 2>/dev/null) || STATUS_JSON='{}'
+  else
+    STATUS_JSON='{}'
+  fi
   # projectItems hides cards on a board of another owner (org board, user repo); read those boards' own items.
   BOARD_ARGS=()
   while IFS= read -r id; do [ -z "$id" ] || BOARD_ARGS+=(-f "ids[]=$id"); done < <(STATUS_JSON="$STATUS_JSON" python3 -c '
@@ -98,6 +117,7 @@ except (ValueError, KeyError, TypeError):
 nodes = lambda o, k: ((o or {}).get(k) or {}).get("nodes") or []
 print("\n".join(sorted({p["id"] for n in issues if not nodes(n, "projectItems") for p in nodes(n, "projectsV2") if p})))
 ' 2>/dev/null)
+  [ -z "$PIN_ID" ] || BOARD_ARGS=(-f "ids[]=$PIN_ID")
   BOARD_JSON='{}'
   if [ ${#BOARD_ARGS[@]} -gt 0 ]; then
     # shortcut: first 100 open cards per board in a column that changes ranking; page once a board has more.

@@ -254,6 +254,19 @@ assert "hosts claude only: bootstrap links nothing into ~/.agents/skills" '[ ! -
 assert "hosts claude only: bootstrap keeps the project .cursor/skills" '[ -L "$H10/proj/.cursor/skills/demo-skill" ]'
 rm -rf "$H10"
 
+H16=$(mktemp -d)
+mkdir -p "$H16/.config/ai-kit"
+echo "claude" > "$H16/.config/ai-kit/hosts"
+NEWEST="$(cd "$CACHE" && pwd -P)/2.0.1"
+ln -s "$CACHE/2.0.0" "$H16/.config/ai-kit/plugin-current"
+run_hook "$H16"
+assert "hosts claude only: plugin-current re-pointed to the newest version" '[ "$(readlink "$H16/.config/ai-kit/plugin-current")" = "$NEWEST" ]'
+inode() { perl -e 'print((lstat shift)[1])' "$1"; }
+BEFORE="$(inode "$H16/.config/ai-kit/plugin-current")"
+run_hook "$H16"
+assert "hosts claude only: a current plugin-current is left untouched" '[ "$(inode "$H16/.config/ai-kit/plugin-current")" = "$BEFORE" ]'
+rm -rf "$H16"
+
 H11=$(mktemp -d)
 mkdir -p "$H11/.copilot"
 run_hook "$H11"

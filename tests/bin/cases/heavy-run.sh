@@ -46,7 +46,7 @@ assert "live holder: lock left in place" '[ -f "$LOCK/holder" ]'
 
 set +e
 START=$SECONDS
-OUT=$(AI_KIT_HEAVY_WAIT=1 bash "$WRAP" touch "$TMP/ran" 2>&1)
+OUT=$(AI_KIT_HEAVY_WAIT=2 bash "$WRAP" touch "$TMP/ran" 2>&1)
 RC=$?
 set -e
 assert "live holder past the wait limit: exit 75 after waiting" '[ "$RC" -eq 75 ] && [ $((SECONDS - START)) -ge 1 ]'

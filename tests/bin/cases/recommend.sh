@@ -239,7 +239,7 @@ rm -rf "$PAAS_COOLIFY"
 PAAS_ENV=$(mktemp -d)
 echo "FROM alpine" > "$PAAS_ENV/Dockerfile"
 echo "version: '3'" > "$PAAS_ENV/compose.yaml"
-JSON_PAAS_ENV="$(COOLIFY_API_KEY=test "$AIKIT/bin/recommend-tools.sh" "$PAAS_ENV" --json --kind paas)"
+JSON_PAAS_ENV="$(env COOLIFY_API_KEY=test "$AIKIT/bin/recommend-tools.sh" "$PAAS_ENV" --json --kind paas)"
 assert "paas: COOLIFY_API_KEY env adds env signal" 'echo "$JSON_PAAS_ENV" | python3 -c "import json,sys; d=json.load(sys.stdin); coolify=[r for r in d[\"recommendations\"] if r[\"name\"]==\"coolify\"][0]; assert \"env:COOLIFY_API_KEY\" in coolify[\"reason\"], coolify[\"reason\"]"'
 rm -rf "$PAAS_ENV"
 

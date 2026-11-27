@@ -142,6 +142,14 @@ denied "a parent: none line indented with a tab does not pass" "$NL" "gh issue c
 denied "of two creates, the one without --parent is denied" "$NL" "gh issue create -t x -F $B/story.md --parent 40 && gh issue create -t y -F $B/bug.md" "a Bug card"
 denied "an en bug without --parent is denied" "$EN" "gh issue create -t x -F $B/bug.en.md" "[no parent]"
 denied "a task without --parent is denied" "$NL" "gh issue create -t x -F $B/task.md" "[no parent]"
+grep -v '^## Definition of Done' "$B/task.md" >"$B/task-nodod.md"
+OUT=$(pre "$NL" "gh issue create -t x -F $B/task-nodod.md")
+assert "missing headings and no parent are named in one denial, in check order" 'grep -qF "issue-card [missing headings]:" <<<"$OUT" && grep -qF "issue-card [no parent]: a Task card" <<<"$OUT" && [ "$(grep -n "issue-card \[" <<<"$OUT" | cut -d: -f1 | tr "\n" " ")" = "1 2 " ] && grep -q "^issue-card \[missing" <<<"$OUT"'
+OUT=$(pre "$NL" "gh issue create -t x -F $B/task-nodod.md --parent 40")
+assert "missing headings with --parent is one reason" '[ "$(grep -c "issue-card \[" <<<"$OUT")" = 1 ] && grep -qF "issue-card [missing headings]:" <<<"$OUT"'
+grep -v '^## Buiten scope' "$B/epic.md" >"$B/epic-partial.md"
+OUT=$(pre "$NL" "gh issue create -t x -F $B/epic-partial.md")
+assert "an epic body missing a heading gives no parent reason" 'grep -qF "ISSUE_TEMPLATE/epic.md" <<<"$OUT" && ! grep -qF "[no parent]" <<<"$OUT"'
 silent "a story with --parent passes" "$NL" "gh issue create -t x -F $B/story.md --parent 40"
 silent "a variable --parent counts as a parent" "$NL" 'gh issue create -t x -F '"$B"'/story.md --parent "$E"'
 silent "an epic needs no parent" "$NL" "gh issue create -t x -F $B/epic.md"

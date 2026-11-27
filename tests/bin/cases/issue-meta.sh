@@ -375,6 +375,18 @@ OUT="$(cd "$TMP_IM" && STUB_FAIL_LINK=1 STUB_DATA="$TMP_IM" PATH="$TMP_IM/stubs:
 assert "issue-meta: a failed link exits non-zero and says so" '[ "$RC" -eq 1 ] && echo "$OUT" | grep -q "linking #108 under #40 failed: HTTP 422: Validation Failed"'
 
 echo ""
+echo "=== ai-kit-issue-meta: --priority and --parent without --type ==="
+write_meta "$TYPES" "$PRIO" "$BOARDS" "" false "$ITEMS"
+run_meta 120 --status Backlog --priority Low
+assert "issue-meta: --priority without --type sets Priority and Status" '[ "$RC" -eq 0 ] && echo "$CALLS" | grep "setIssueFieldValue" | grep -q "optionId=O_l" && echo "$CALLS" | grep "updateProjectV2ItemFieldValue" | grep -q "optionId=S_bl" && ! echo "$CALLS" | grep -q "type=" && echo "$OUT" | grep -q "#120 set Priority Low, Status Backlog$"'
+write_meta "$TYPES" "" "$BOARDS" "" false "$ITEMS"
+run_meta 121 --status Backlog --priority Low
+assert "issue-meta: no Priority field and no --type adds the P label" '[ "$RC" -eq 0 ] && echo "$CALLS" | grep -q "api -X POST repos/{owner}/{repo}/issues/121/labels -f labels\[\]=P3-low$" && echo "$OUT" | grep -q "no Priority field or no Low option" && echo "$CALLS" | grep "updateProjectV2ItemFieldValue" | grep -q "optionId=S_bl"'
+write_meta "$TYPES" "$PRIO" "$BOARDS" "" false "$ITEMS"
+run_meta 122 --status Next --parent 40
+assert "issue-meta: --parent without --type links and sets no Priority" '[ "$RC" -eq 0 ] && echo "$CALLS" | grep -q "issues/40/sub_issues -F sub_issue_id=9001$" && ! echo "$CALLS" | grep -q "setIssueFieldValue\|type=" && echo "$OUT" | grep -q "parent #40"'
+
+echo ""
 echo "=== ai-kit-issue-meta: argument guards ==="
 RC=0
 OUT="$(cd "$TMP_IM" && STUB_DATA="$TMP_IM" PATH="$TMP_IM/stubs:$PATH" "$AIKIT/bin/ai-kit-issue-meta.sh" 42 --type Feature --parent 40 2>&1)" || RC=$?
@@ -414,7 +426,7 @@ mv "$TMP_IM/gh.ok" "$TMP_IM/stubs/gh"
 rm -f "$TMP_IM/calls.log"
 for bad in "" "--type Task" "42" "42 --type Slice" "42 --type Task --priority P1" "42 --type Task --bogus" \
   "https://github.com/ac\$me/demo/issues/1 --type Task" "https://github.com/acme/demo/issues/45abc --type Task" \
-  "42 --status Doing2" "42 --priority High" "42 --status Next --parent 40" "42 --only-unset --type Task --priority High"; do
+  "42 --status Doing2" "42 --priority High" "42 --only-unset --type Task --priority High"; do
   RC_BAD=0
   # shellcheck disable=SC2086
   (cd "$TMP_IM" && STUB_DATA="$TMP_IM" PATH="$TMP_IM/stubs:$PATH" "$AIKIT/bin/ai-kit-issue-meta.sh" $bad >/dev/null 2>&1) || RC_BAD=$?

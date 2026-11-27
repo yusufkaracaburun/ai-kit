@@ -11,7 +11,8 @@
 #   the repo are on, else the only project linked to the repo; with --status, a board
 #   known to lack that column is passed over. None found, skipped.
 # Status: --status sets the card's Status column on that board, then removes labels
-#   that clash with the column. Without --type only the card moves. Doing also moves
+#   that clash with the column. Without --type only the card moves, plus an explicit
+#   --priority and the --parent link. Doing also moves
 #   the parent issue's card to Doing when it sits in Backlog or Next.
 # --only-unset: keeps the type and Status the issue already has, drops no label, and
 #   gives an issue without a Priority one, with or without --type.
@@ -27,13 +28,14 @@
 #                        [--priority Urgent|High|Medium|Low] [--parent <issue>]
 #                        [--status Backlog|Next|Doing|Blocked|Done] [--only-unset]
 #   ai-kit-issue-meta.sh <issue-number|issue-url> --status Backlog|Next|Doing|Blocked|Done
+#                        [--priority Urgent|High|Medium|Low] [--parent <issue>]
 #
 set -uo pipefail
 
 usage() {
   cat <<USAGE
 Usage: $0 <issue-number|issue-url> --type Epic|Story|Task|Bug [--priority Urgent|High|Medium|Low] [--parent <issue>] [--status <column>] [--only-unset]
-       $0 <issue-number|issue-url> --status Backlog|Next|Doing|Blocked|Done
+       $0 <issue-number|issue-url> --status Backlog|Next|Doing|Blocked|Done [--priority <p>] [--parent <issue>]
 
   --type      Epic (epic, PRD; alias Feature), Story (deliverable piece), Task (subtask, chore, spike, idea), Bug (fault)
   --priority  explicit Priority; default: keep the issue's own, else the parent's, else Medium
@@ -96,7 +98,6 @@ done
 case "$TYPE" in ""|Epic|Story|Task|Bug) ;; *) bad "--type must be Epic, Story, Task or Bug" ;; esac
 case "$PRIORITY" in ""|Urgent|High|Medium|Low) ;; *) bad "--priority must be Urgent, High, Medium or Low" ;; esac
 case "$STATUS" in ""|Backlog|Next|Doing|Blocked|Done) ;; *) bad "--status must be Backlog, Next, Doing, Blocked or Done" ;; esac
-[ -n "$TYPE$ONLY_UNSET" ] || [ -z "$PRIORITY$PARENT" ] || bad "--priority and --parent need --type"
 [ -z "$ONLY_UNSET" ] || [ -z "$PRIORITY" ] || bad "--priority overwrites, drop --only-unset"
 parse_ref "$ISSUE" || bad "not an issue number or URL: $ISSUE"
 OWNER="$REF_OWNER" NAME="$REF_NAME" NUM="$REF_NUM"
@@ -270,7 +271,7 @@ fi
 
 OPTION_ID=$(option_id "$PRIORITY" "$OPTIONS")
 [ -z "$ONLY_UNSET" ] || [ -n "$OPTION_ID" ] || KEEP_PRIORITY="${OWN_PRIORITY:-}"
-if [ -z "$TYPE$ONLY_UNSET" ]; then
+if [ -z "$TYPE$ONLY_UNSET$PRIORITY" ]; then
   :
 elif [ -n "$KEEP_PRIORITY" ]; then
   DONE+=("kept Priority $KEEP_PRIORITY")

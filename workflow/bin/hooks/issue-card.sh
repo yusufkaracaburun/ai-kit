@@ -74,12 +74,13 @@ while IFS=$'\x1f' read -r kind file detail parent any_parent; do
   type=""
   case "$kind" in
     '') continue ;;
-    ok) type="$(card_type "$file")"
-      [[ -n $has_epic && -z $any_parent && ${file##*/} =~ ^(story|task|bug)\. ]] &&
-        reasons+="issue-card [no parent]: a $type card in a repo with epics hangs under an epic. Add --parent <epic>: the epic of the area it touches, else the repo's maintenance epic. Only when no epic fits, put the line <!-- parent: none --> in the body."$'\n' ;;
+    ok) type="$(card_type "$file")" ;;
     unreadable) reasons+="issue-card [unreadable]: cannot read the body of this gh issue create: $detail. Write the body to a file in an earlier call and pass its literal path, for example: gh issue create --title \"Title\" --body-file /tmp/issue-body.md"$'\n' ;;
     missing) reasons+="issue-card [missing headings]: the body lacks $detail. Closest template: ${file#"$top"/}. Keep every ## heading of one template in .github/ISSUE_TEMPLATE, then create the issue again."$'\n' ;;
   esac
+  # a missing-headings card is judged by its closest template; an unreadable one has none
+  [[ -n $has_epic && -z $any_parent && ${file##*/} =~ ^(story|task|bug)\. ]] &&
+    reasons+="issue-card [no parent]: a $(card_type "$file") card in a repo with epics hangs under an epic. Add --parent <epic>: the epic of the area it touches, else the repo's maintenance epic. Only when no epic fits, put the line <!-- parent: none --> in the body."$'\n'
   types+=("$type") parents+=("$parent")
 done <<<"$found"
 

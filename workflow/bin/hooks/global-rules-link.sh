@@ -8,7 +8,7 @@
 # still runs, so re-pointing there lets the next session start on fresh rules.
 #
 # Opt-out, machine-wide: bin/ai-kit-no-global-rules.sh on
-# The Cursor/Copilot skill sync (~/.agents/skills, re-points plugin-current) runs regardless of that opt-out.
+# The plugin-current re-point and the Cursor/Copilot skill sync (~/.agents/skills) run regardless of that opt-out.
 #
 # Silent by design — a hook must never break a session. No rules dir
 # found, link already current, a real directory in the way (the user's
@@ -46,8 +46,8 @@ if [ -n "$newest" ] && [ -f "$lib/link-primitives.sh" ]; then
   source "$lib/ai-kit-root.sh"
   # shellcheck source=../lib/link-primitives.sh
   source "$lib/link-primitives.sh"
+  [ "$(readlink "${HOME}/.config/ai-kit/plugin-current" 2>/dev/null)" = "$cache/$newest" ] || sync_plugin_current_link "$cache/$newest"
   if aikit_agents_skills_wanted; then
-    sync_plugin_current_link "$cache/$newest"
     install_dir_to "$(resolve_primitives_root "${HOME}/.config/ai-kit/plugin-current")/skills" "${HOME}/.agents/skills" >/dev/null 2>&1
     prune_cursor_global_skills
   else
