@@ -30,6 +30,10 @@ The agent needs to know when it's done. Every agent brief must have concrete, te
 - **Good:** "Running `gh issue list --label needs-triage` returns issues that have been through initial classification (proof: that command's output)"
 - **Bad:** "Triage should work correctly"
 
+### Unreproduced bugs and device behaviour
+
+A bug that triage could not reproduce, with its cause read from the code only, gets no prescribed fix. Its first criterion is to show the bug through `diagnose`. For behaviour that exists only on a device (native layout, keyboard, insets and the like), the proof is a measurement on the device or an emulator, and a unit test is a guard only, because a test that feeds the code's own formula passes while the device still shows the bug.
+
 ### Explicit scope boundaries
 
 State what is out of scope. This prevents the agent from gold-plating or making assumptions about adjacent features.

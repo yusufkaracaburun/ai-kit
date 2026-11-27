@@ -3,8 +3,8 @@
 #
 # Type: set when the repo offers issue types, else skipped. A repo without the Epic type
 #   gets Feature, one without Story gets Task. --type Feature is an alias of Epic.
-# Priority: --priority, else the Priority the issue already has is kept, else the
-#   --parent issue's Priority, else Medium. Set as
+# Priority: --priority, else (only with --type or --only-unset) the Priority the issue
+#   already has is kept, else the --parent issue's Priority, else Medium. Set as
 #   the Priority issue field; repos without that field get the P label instead.
 # Board: the pinned board (AI_KIT_BOARD_URL, else .branches.board_url in the cwd repo's
 #   .ai-kit-setup, or the committed one of the issue's own repo), else the project the issue is on, else the one most open issues of
@@ -38,8 +38,8 @@ Usage: $0 <issue-number|issue-url> --type Epic|Story|Task|Bug [--priority Urgent
        $0 <issue-number|issue-url> --status Backlog|Next|Doing|Blocked|Done [--priority <p>] [--parent <issue>]
 
   --type      Epic (epic, PRD; alias Feature), Story (deliverable piece), Task (subtask, chore, spike, idea), Bug (fault)
-  --priority  explicit Priority; default: keep the issue's own, else the parent's, else Medium
-  --parent    PRD or epic issue: links the issue under it and inherits its Priority
+  --priority  explicit Priority; default with --type or --only-unset: keep the issue's own, else the parent's, else Medium
+  --parent    PRD or epic issue: links the issue under it; with --type or --only-unset an issue without a Priority inherits the parent's
   --status    board column to move the card to; drops labels that clash with it
   --only-unset  overwrite nothing: fill an empty type, Priority and Status
 USAGE

@@ -175,6 +175,11 @@ assert "next: a pinned board's Status wins over another linked board" '[ "$(pf_f
 printf '{"branches": {"board_url": "https://github.com/users/acme/projects/2"}}\n' > "$TMP_PF/.ai-kit-setup"
 OUT_PIN="$(pinned)"
 assert "next: .branches.board_url pins the board" '[ "$(pf_field "$OUT_PIN" 13 number)" = "absent" ] && [ "$(pf_field "$OUT_PIN" 17 score)" -eq 10 ]'
+command mv "$TMP_PF/pinboard.json" "$TMP_PF/pinboard.saved"
+RC_PF=0
+OUT_PIN="$(pinned)" || RC_PF=$?
+assert "next: a pinned board that cannot be read says Status is unknown" '[ "$RC_PF" -eq 0 ] && grep -qF "pinned board https://github.com/users/acme/projects/2 could not be read, Status unknown for this run" "$TMP_PF/err"'
+command mv "$TMP_PF/pinboard.saved" "$TMP_PF/pinboard.json"
 rm "$TMP_PF/pin.json"
 RC_PF=0
 OUT_PIN="$(pinned)" || RC_PF=$?

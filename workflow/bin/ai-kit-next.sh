@@ -125,6 +125,8 @@ print("\n".join(sorted({p["id"] for n in issues if not nodes(n, "projectItems") 
     BOARD_QUERY='query($ids:[ID!]!,$q:String!){nodes(ids:$ids){... on ProjectV2{items(first:100,query:$q){nodes{content{... on Issue{number}} status:fieldValueByName(name:"Status"){... on ProjectV2ItemFieldSingleSelectValue{name}}}}}}}'
     BOARD_JSON=$(cd "$TARGET" && gh api graphql "${BOARD_ARGS[@]}" -F q='repo:{owner}/{repo} is:open status:Doing,Next,Blocked,Done' -f query="$BOARD_QUERY" 2>/dev/null) || BOARD_JSON='{}'
   fi
+  [ -z "$PIN_ID" ] || BOARD_JSON="$BOARD_JSON" python3 -c 'import json, os; json.loads(os.environ["BOARD_JSON"])["data"]["nodes"][0]["items"]' 2>/dev/null ||
+    echo "ai-kit-next: pinned board $PIN_URL could not be read, Status unknown for this run" >&2
 else
   GH_JSON='[]'
   PRIORITY_JSON='{}'
