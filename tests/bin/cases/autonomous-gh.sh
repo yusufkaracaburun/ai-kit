@@ -197,6 +197,7 @@ assert "auto-promote checks area/ labels" 'grep -q "area/" "$TMP_GH_NL/.github/w
 
 # Placeholders remain when --no-project (script did not resolve them).
 assert "auto-promote keeps PROJECT_NUMBER placeholder" 'grep -q "AI_KIT_PROJECT_NUMBER" "$TMP_GH_NL/.github/workflows/auto-promote-ready.yml"'
+assert "no-project: config.yml carries no board placeholder" '! grep -q "AI_KIT_PROJECT_BOARD_URL" "$TMP_GH_NL/.github/ISSUE_TEMPLATE/config.yml"'
 
 # Idempotency — second run does not overwrite. Mutate the file, re-run, check.
 echo "USER_EDIT" >> "$TMP_GH_NL/.github/ISSUE_TEMPLATE/story.md"
@@ -337,7 +338,7 @@ assert "autonomous-queue falls back to a catalogued label" \
   'grep -qF "READY_LABEL:-ready-for-agent" "$AIKIT/bin/autonomous-queue.sh" && echo " $CATALOG_NAMES " | grep -q " ready-for-agent "'
 
 # Every P-label in the catalog must satisfy the auto-promote regex /^P[0-3]-/,
-# otherwise a correctly-labelled issue never promotes Todo -> Ready.
+# otherwise a correctly-labelled issue never promotes Backlog -> Next.
 assert "catalog P-labels match the auto-promote regex" \
   'python3 -c "
 import json, re, sys

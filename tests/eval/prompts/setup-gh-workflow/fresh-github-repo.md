@@ -8,7 +8,7 @@ expects:
   - copies dor-dod-enforcement.yml + auto-promote-ready.yml into .github/workflows/
   - never overwrites existing template files without --force
   - bulk-creates labels P0-P3 / epic/* / area/* / status:in-progress via gh label create --force
-  - detects existing project board for owner; resolves Status field + Todo/Ready option IDs via gh api graphql
+  - detects existing project board for owner; resolves Status field + Backlog/Next option IDs via gh api graphql
   - substitutes AI_KIT_PROJECT_* placeholders into auto-promote-ready.yml when project found
   - prints PROJECT_TOKEN secret setup reminder + manual gh project create command when no board exists
   - defaults to Dutch templates; --lang en swaps to English variants
@@ -27,7 +27,7 @@ The skill should:
 1. Detect the GitHub remote.
 2. Copy issue templates (epic + story + task + bug + spike + idea + config) into
    `.github/ISSUE_TEMPLATE/`.
-3. Copy workflows (DoR/DoD enforcement + auto-promote-to-Ready) into
+3. Copy workflows (DoR/DoD enforcement + auto-promote-to-Next) into
    `.github/workflows/`.
 4. Bulk-create the required labels.
 5. Print a reminder to create a project board + add the

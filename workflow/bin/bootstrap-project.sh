@@ -201,7 +201,7 @@ if [ "$EMIT_RULES" = true ]; then
 fi
 
 # Tier-A: GH workflow hygiene (issue templates + DoR/DoD enforcement +
-# auto-promote-to-Ready). The script silent-skips on non-GitHub remotes,
+# auto-promote Backlog to Next). The script silent-skips on non-GitHub remotes,
 # so it is safe to call unconditionally. Opt-out via --no-gh-workflow.
 if [ "$SETUP_GH_WORKFLOW" = true ]; then
   echo ""

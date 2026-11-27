@@ -98,7 +98,7 @@ For each approved story, publish a new issue to the issue tracker. Each story fo
 
 Publish issues in dependency order (blockers first) so you can reference real issue identifiers in the template's "Depends on" field; a template without that field gets a `**Depends on:** #N` line above its first heading.
 
-After each issue is created, give it its type, Priority and board spot. Type `Story`, or `Bug` when it fixes a fault; `--parent` is the PRD or epic issue; where the repo has an epic template and the issue-card hook is on, the hook denies a story, task or bug create without `--parent`, so when no epic fits put the line `<!-- parent: none -->` in the body. The script never fails the run; pass its stderr lines on to the user.
+After each issue is created, give it its type, Priority and board spot. Type `Story`, or `Bug` when it fixes a fault; `--parent` is the PRD or epic issue; where the repo has an epic template and the issue-card hook is on, the hook denies a story, task or bug create without `--parent`, so when no epic fits put the line `<!-- parent: none -->` in the body. The script links the issue under `--parent` and exits non-zero only when that link fails; pass its stderr lines on to the user.
 
 ```bash
 bash "${CLAUDE_PLUGIN_ROOT:-$HOME/.config/ai-kit/plugin-current}/bin/ai-kit-issue-meta.sh" <issue> --type Story --parent <parent-issue>

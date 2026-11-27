@@ -5,15 +5,17 @@
 #      TARGET/.github/ISSUE_TEMPLATE/ — Dutch by default, English via --lang en.
 #   2. Copy workflows (dor-dod-enforcement.yml + auto-promote-ready.yml) into
 #      TARGET/.github/workflows/. Both verbatim from the portal app — battle-tested
-#      DoR/DoD enforcement + auto-promote-to-Ready on project boards.
+#      DoR/DoD enforcement + auto-promote Backlog to Next on project boards.
 #      Plus gitleaks.yml — the secrets gate ai-kit-secrets-gate.sh checks for.
 #   3. Bulk-create labels (P0-P3 priorities, epic/* placeholders, area/*
 #      categories, status:in-progress, triage roles) via `gh label create`
 #      — idempotent. Repos with a board skip P0-P3 and status:in-progress.
-#   4. Detect existing GitHub Project for the repo owner; if found, resolve
-#      PROJECT_NUMBER / STATUS_FIELD_ID / option IDs via `gh api graphql`
-#      and substitute the AI_KIT_PROJECT_* placeholders in
-#      auto-promote-ready.yml. If no board, print the manual setup steps.
+#   4. Detect existing GitHub Project for the repo owner (user or org); if found,
+#      resolve PROJECT_NUMBER / STATUS_FIELD_ID / the Next option ID via
+#      `gh api graphql`, substitute the AI_KIT_* placeholders in
+#      auto-promote-ready.yml and config.yml, and pin the board URL in
+#      .ai-kit-setup (.branches.board_url) when that key is unset. If no board,
+#      print the manual setup steps; config.yml then gets no board link.
 #   5. Scaffold .github/PULL_REQUEST_TEMPLATE.md from the canonical template
 #      (only when missing at all three GitHub-honored paths).
 #   6. Apply branch protection on the default branch via `gh api PUT`;
@@ -151,8 +153,7 @@ for type in epic story task bug spike idea; do
   copy_template "$TEMPLATE_DIR/ISSUE_TEMPLATE/$type$TEMPLATE_SUFFIX.md" "$TARGET/.github/ISSUE_TEMPLATE/$type.md"
 done
 
-# config.yml uses placeholder AI_KIT_PROJECT_BOARD_URL — substitute later
-# once project board is detected. For now copy with placeholder intact.
+# config.yml carries placeholder AI_KIT_PROJECT_BOARD_URL until step 5 fills it or drops the board link.
 copy_template "$TEMPLATE_DIR/ISSUE_TEMPLATE/config.yml" "$TARGET/.github/ISSUE_TEMPLATE/config.yml"
 
 # ----------------------------------------------------------------------------
@@ -221,6 +222,26 @@ fi
 # ----------------------------------------------------------------------------
 # 5. Detect existing project board, resolve IDs, substitute placeholders.
 # ----------------------------------------------------------------------------
+# Writes the board URL to .ai-kit-setup .branches.board_url when the marker exists and the key is unset.
+pin_board_url() {
+  local marker="$TARGET/.ai-kit-setup" tmp
+  [ -n "$1" ] && [ -f "$marker" ] || return 0
+  if ! command -v jq >/dev/null 2>&1; then
+    log "  jq not found: set .branches.board_url to $1 in .ai-kit-setup yourself"
+    return 0
+  fi
+  [ -z "$(jq -r '.branches.board_url // empty' "$marker")" ] || return 0
+  tmp="$(mktemp)"
+  if jq --arg url "$1" '.branches.board_url = $url' "$marker" >"$tmp" && [ -s "$tmp" ]; then
+    cat "$tmp" >"$marker"
+    command rm -f "$tmp"
+    log "  pinned board_url in .ai-kit-setup"
+  else
+    command rm -f "$tmp"
+    log "  warn: could not pin board_url in .ai-kit-setup"
+  fi
+}
+
 if [ "$SKIP_PROJECT" = false ]; then
   if ! command -v gh >/dev/null 2>&1 || ! gh auth status --hostname github.com >/dev/null 2>&1; then
     log "gh CLI unavailable or unauthenticated — skipping project-board detection."
@@ -260,22 +281,25 @@ if match:
       log "  no existing project board found for $OWNER"
       log "  Create one with:"
       log "    gh project create --owner $OWNER --title \"$REPO board\""
-      log "  Add a Status field with options Todo / Ready / In Progress / Done."
+      log "  Add a Status field with options Backlog / Next / Doing / Blocked / Done."
       log "  Then re-run: $0 $TARGET --lang $LANG_VARIANT"
       log "  Also add a repo secret PROJECT_TOKEN (PAT with 'project' + 'repo' scope)."
     else
       log "  found project #$PROJECT_NUMBER for owner $OWNER"
-      # Fetch Status field + Todo + Ready option IDs.
+      # Fetch the board URL, Status field + Backlog + Next option IDs.
       GH_ERR="$(mktemp)"
       FIELDS_JSON="$(gh api graphql -f query='
         query($owner: String!, $number: Int!) {
-          user(login: $owner) {
-            projectV2(number: $number) {
-              id
-              field(name: "Status") {
-                ... on ProjectV2SingleSelectField {
-                  id
-                  options { id name }
+          repositoryOwner(login: $owner) {
+            ... on ProjectV2Owner {
+              projectV2(number: $number) {
+                id
+                url
+                field(name: "Status") {
+                  ... on ProjectV2SingleSelectField {
+                    id
+                    options { id name }
+                  }
                 }
               }
             }
@@ -289,24 +313,23 @@ try:
     d = json.loads(os.environ['FIELDS_JSON'])
 except Exception:
     sys.exit(0)
-pv = (d.get('data') or {}).get('user', {}).get('projectV2') or {}
+pv = ((d.get('data') or {}).get('repositoryOwner') or {}).get('projectV2') or {}
 field = pv.get('field') or {}
 if not field.get('id'):
     sys.exit(0)
-ready = next((o for o in field.get('options', []) if o['name'].lower() == 'ready'), None)
-todo  = next((o for o in field.get('options', []) if o['name'].lower() == 'todo'),  None)
-if not (ready and todo):
+nxt     = next((o for o in field.get('options', []) if o['name'].lower() == 'next'),    None)
+backlog = next((o for o in field.get('options', []) if o['name'].lower() == 'backlog'), None)
+if not (nxt and backlog):
     sys.exit(0)
-print(f\"{field['id']}|{ready['id']}|{todo['id']}\")
+print(f\"{field['id']}|{nxt['id']}|{backlog['id']}|{pv.get('url') or ''}\")
 " 2>/dev/null || true)"
 
       if [ -n "$RESOLVED" ]; then
-        IFS='|' read -r STATUS_FIELD_ID READY_OPTION_ID TODO_OPTION_ID <<<"$RESOLVED"
+        IFS='|' read -r STATUS_FIELD_ID NEXT_OPTION_ID BACKLOG_OPTION_ID PROJECT_URL <<<"$RESOLVED"
         WORKFLOW="$TARGET/.github/workflows/auto-promote-ready.yml"
         CONFIG_YML="$TARGET/.github/ISSUE_TEMPLATE/config.yml"
-        PROJECT_URL="https://github.com/users/$OWNER/projects/$PROJECT_NUMBER"
         if [ "$DRY_RUN" = true ]; then
-          log "  [dry-run] would substitute PROJECT_NUMBER=$PROJECT_NUMBER OWNER=$OWNER STATUS_FIELD_ID=$STATUS_FIELD_ID READY=$READY_OPTION_ID TODO=$TODO_OPTION_ID"
+          log "  [dry-run] would substitute PROJECT_NUMBER=$PROJECT_NUMBER OWNER=$OWNER STATUS_FIELD_ID=$STATUS_FIELD_ID NEXT=$NEXT_OPTION_ID BACKLOG=$BACKLOG_OPTION_ID URL=$PROJECT_URL"
         else
           # macOS-portable sed via python (avoids -i differences).
           python3 - "$WORKFLOW" <<PYEOF
@@ -316,18 +339,20 @@ s = open(p).read()
 s = s.replace('AI_KIT_PROJECT_NUMBER',  '$PROJECT_NUMBER')
 s = s.replace('AI_KIT_PROJECT_OWNER',   '$OWNER')
 s = s.replace('AI_KIT_STATUS_FIELD_ID', '$STATUS_FIELD_ID')
-s = s.replace('AI_KIT_READY_OPTION_ID', '$READY_OPTION_ID')
-s = s.replace('AI_KIT_TODO_OPTION_ID',  '$TODO_OPTION_ID')
+s = s.replace('AI_KIT_NEXT_OPTION_ID',  '$NEXT_OPTION_ID')
 open(p, 'w').write(s)
 PYEOF
-          python3 - "$CONFIG_YML" <<PYEOF
+          if [ -n "$PROJECT_URL" ]; then
+            python3 - "$CONFIG_YML" <<PYEOF
 import sys
 p = sys.argv[1]
 s = open(p).read()
 s = s.replace('AI_KIT_PROJECT_BOARD_URL', '$PROJECT_URL')
 open(p, 'w').write(s)
 PYEOF
+          fi
           log "  substituted project IDs into auto-promote-ready.yml + config.yml"
+          pin_board_url "$PROJECT_URL"
         fi
         log "  PROJECT_TOKEN secret required — add via:"
         log "    gh secret set PROJECT_TOKEN --repo $OWNER/$REPO"
@@ -335,10 +360,25 @@ PYEOF
       elif [ -n "$GH_FAILED" ]; then
         log "  gh api graphql failed: $GH_FAILED"
       else
-        log "  could not resolve Status field on project #$PROJECT_NUMBER — verify the board has a Status field with Todo/Ready/In Progress/Done options."
+        log "  could not resolve Status field on project #$PROJECT_NUMBER. Verify the board has a Status field with Backlog/Next/Doing/Blocked/Done options."
       fi
     fi
   fi
+fi
+
+# No board URL resolved: drop the board link rather than ship the placeholder.
+CONFIG_YML="$TARGET/.github/ISSUE_TEMPLATE/config.yml"
+if [ "$DRY_RUN" = false ] && [ -f "$CONFIG_YML" ] && grep -q AI_KIT_PROJECT_BOARD_URL "$CONFIG_YML"; then
+  python3 - "$CONFIG_YML" <<'PYEOF'
+import re, sys
+p = sys.argv[1]
+s = open(p).read()
+s = re.sub(r'  - name: [^\n]*\n    url: AI_KIT_PROJECT_BOARD_URL\n(    [^\n]*\n)*', '', s)
+s = re.sub(r'^contact_links:\n(?!  )', '', s, flags=re.M)
+open(p, 'w').write(s)
+PYEOF
+  log "  no board URL: dropped the board link from config.yml"
+  log "  a board added later needs --force to restore the link"
 fi
 
 # ----------------------------------------------------------------------------

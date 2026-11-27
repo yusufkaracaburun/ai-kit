@@ -9,13 +9,18 @@ mkdir -p "$TMP_IM/stubs"
 cat > "$TMP_IM/stubs/gh" <<'STUB'
 #!/usr/bin/env bash
 printf '%s\n' "$*" >> "$STUB_DATA/calls.log"
+# A child that outlives gh and holds stdout, as a gh update check or credential helper can.
+[ -z "${STUB_ORPHAN:-}" ] || sleep "$STUB_ORPHAN" &
 [ -z "${STUB_FAIL:-}" ] || { echo "HTTP 403: Resource not accessible" >&2; echo "second line" >&2; exit 1; }
 case "$*" in
   *updateProjectV2ItemFieldValue*) [ -z "${STUB_SLEEP:-}" ] || sleep "$STUB_SLEEP"; [ -z "${STUB_FAIL_STATUS:-}" ] || { echo "HTTP 403: Resource not accessible" >&2; exit 1; }; echo '{"data":{}}' ;;
   *addProjectV2ItemById*) [ -z "${STUB_FAIL_ADD:-}" ] || { echo "HTTP 403: Resource not accessible" >&2; exit 1; }; cat "$STUB_DATA/add.json" 2>/dev/null || echo '{"data":{}}' ;;
   *setIssueFieldValue*) echo '{"data":{}}' ;;
-  *'parent{'*) [ -z "${STUB_FAIL_PARENT:-}" ] || { echo "HTTP 502: Bad Gateway" >&2; exit 1; }; cat "$STUB_DATA/parent-status.json" 2>/dev/null || echo '{"data":{"repository":{"issue":{"parent":null}}}}' ;;
+  *contents/.ai-kit-setup*) cat "$STUB_DATA/remote-setup.json" 2>/dev/null || { echo "HTTP 404: Not Found" >&2; exit 1; } ;;
+  *'projectV2(number'*) cat "$STUB_DATA/pin.json" 2>/dev/null || { echo "HTTP 404: Could not resolve to a ProjectV2" >&2; exit 1; } ;;
+  *sub_issues*) [ -z "${STUB_FAIL_LINK:-}" ] || { echo "HTTP 422: Validation Failed" >&2; exit 1; }; echo '{}' ;;
   *issueTypes*) cat "$STUB_DATA/meta.json" ;;
+  *'parent{'*) [ -z "${STUB_FAIL_PARENT:-}" ] || { echo "HTTP 502: Bad Gateway" >&2; exit 1; }; cat "$STUB_DATA/parent-status.json" 2>/dev/null || echo '{"data":{"repository":{"issue":{"parent":null}}}}' ;;
   *issueFieldValues*) cat "$STUB_DATA/parent.json" ;;
   "api -X PATCH "*|"api -X POST "*|"api -X PUT "*|"api -X DELETE "*) echo '{}' ;;
   *) exit 1 ;;
@@ -32,7 +37,7 @@ write_meta() {
   "issueFields":{"nodes":[$fields]},
   "issues":{"nodes":[$projects]},
   "projectsV2":{"nodes":[$linked]},
-  "issue":{"id":"I_new","labels":{"nodes":[$own],"pageInfo":{"hasNextPage":$more}},"issueFieldValues":{"nodes":[$own]},"projectItems":{"nodes":[$items]},"projectsV2":{"nodes":[$boards]}}}}}
+  "issue":{"id":"I_new","databaseId":9001,"url":"https://github.com/acme/demo/issues/1","labels":{"nodes":[$own],"pageInfo":{"hasNextPage":$more}},"issueFieldValues":{"nodes":[$own]},"projectItems":{"nodes":[$items]},"projectsV2":{"nodes":[$boards]}}}}}
 JSON
 }
 TYPES='{"id":"IT_t","name":"Task"},{"id":"IT_b","name":"Bug"},{"id":"IT_f","name":"Feature"}'
@@ -172,7 +177,7 @@ write_meta "$TYPES" "$PRIO" "$BOARDS" '{"name":"area-x"}' false "$ITEMS"
 run_meta 69 --status Doing
 assert "issue-meta: --status Doing alone exits 0" '[ "$RC" -eq 0 ]'
 assert "issue-meta: --status Doing alone writes only Status" 'echo "$CALLS" | grep "updateProjectV2ItemFieldValue" | grep -q "optionId=S_doing" && ! echo "$CALLS" | grep -q "api -X PATCH\|setIssueFieldValue\|addProjectV2ItemById\|/labels" && [ "$(echo "$CALLS" | wc -l)" -eq 3 ]'
-assert "issue-meta: --status Doing looks up the parent once" '[ "$(echo "$CALLS" | grep -c "parent{")" -eq 1 ]'
+assert "issue-meta: --status Doing looks up the parent once" '[ "$(echo "$CALLS" | grep -c "parent{number")" -eq 1 ]'
 
 parent_status() {
   echo '{"data":{"repository":{"issue":{"parent":{"number":40,"projectItems":{"nodes":[{"id":"PVTI_par","fieldValueByName":{"name":"'"$1"'"},"project":{"id":"PVT_b","field":'"$STATUS_FIELD"'}}]}}}}}}' > "$TMP_IM/parent-status.json"
@@ -187,7 +192,7 @@ run_meta 69 --status Doing
 assert "issue-meta: Doing leaves a parent in Blocked alone" '! echo "$CALLS" | grep -q "itemId=PVTI_par" && echo "$OUT" | grep -q "#69 set Status Doing$"'
 parent_status Backlog
 run_meta 69 --status Next
-assert "issue-meta: Next does not look up the parent" '! echo "$CALLS" | grep -q "parent{"'
+assert "issue-meta: Next does not look up the parent" '! echo "$CALLS" | grep -q "parent{number"'
 RC=0
 OUT="$(cd "$TMP_IM" && STUB_FAIL_PARENT=1 STUB_DATA="$TMP_IM" PATH="$TMP_IM/stubs:$PATH" "$AIKIT/bin/ai-kit-issue-meta.sh" 69 --status Doing 2>&1)" || RC=$?
 assert "issue-meta: parent lookup failure warns and keeps the Status" '[ "$RC" -eq 0 ] && echo "$OUT" | grep -q "parent lookup failed, parent left alone: HTTP 502" && echo "$OUT" | grep -q "#69 set Status Doing$"'
@@ -219,11 +224,13 @@ run_meta 76 --status Doing
 assert "issue-meta: empty board linked to the repo is found and the issue added" 'echo "$CALLS" | grep "addProjectV2ItemById" | grep -q "projectId=PVT_linked" && echo "$CALLS" | grep "updateProjectV2ItemFieldValue" | grep "itemId=PVTI_linked" | grep -q "optionId=S_doing" && echo "$OUT" | grep -q "#76 set board, Status Doing$"'
 write_meta "$TYPES" "$PRIO" '{"projectsV2":{"nodes":[]}}' "" false "" "" '{"id":"PVT_l1"},{"id":"PVT_l2"}'
 run_meta 77 --status Doing
-assert "issue-meta: two linked boards and no issue on either is no board" '! echo "$CALLS" | grep -q addProjectV2ItemById && echo "$OUT" | grep -q "no board"'
+assert "issue-meta: two linked boards and no issue on either is no board" '[ "$RC" -eq 1 ] && ! echo "$CALLS" | grep -q addProjectV2ItemById && echo "$OUT" | grep -q "no board"'
+run_meta 77 --type Task
+assert "issue-meta: no board without --status says so and exits 0" '[ "$RC" -eq 0 ] && echo "$OUT" | grep -q "no board found on the open issues, board skipped"'
 write_meta "$TYPES" "$PRIO" "$BOARDS" "" false "" '{"id":"PVT_org"}'
 RC=0
 OUT="$(cd "$TMP_IM" && STUB_FAIL_ADD=1 STUB_DATA="$TMP_IM" PATH="$TMP_IM/stubs:$PATH" "$AIKIT/bin/ai-kit-issue-meta.sh" 73 --status Done 2>&1)" || RC=$?
-assert "issue-meta: hidden card lookup failure says reading, not adding" '[ "$RC" -eq 0 ] && echo "$OUT" | grep -q "reading the board card failed, Status skipped: HTTP 403" && ! echo "$OUT" | grep -q "adding to board"'
+assert "issue-meta: hidden card lookup failure says reading, not adding" '[ "$RC" -eq 1 ] && echo "$OUT" | grep -q "reading the board card failed, Status skipped: HTTP 403" && ! echo "$OUT" | grep -q "adding to board"'
 write_meta "$TYPES" "$PRIO" "$BOARDS" "" false "$ITEMS" '{"id":"PVT_b"}'
 run_meta 74 --status Next
 assert "issue-meta: same-owner card is used without an add call" '! echo "$CALLS" | grep -q addProjectV2ItemById && echo "$CALLS" | grep "updateProjectV2ItemFieldValue" | grep -q "itemId=PVTI_on"'
@@ -252,7 +259,7 @@ assert "issue-meta: Priority High listed before Very High still picks High" 'ech
 
 write_meta "$TYPES" "$PRIO" '{"projectsV2":{"nodes":[]}}' '{"name":"needs-triage"}'
 run_meta 65 --status Next
-assert "issue-meta: --status without board exits 0" '[ "$RC" -eq 0 ]'
+assert "issue-meta: --status without board exits 1" '[ "$RC" -eq 1 ]'
 assert "issue-meta: --status without board skips status and labels" '! echo "$CALLS" | grep -q "updateProjectV2ItemFieldValue\|/labels" && echo "$OUT" | grep -q "no board.*Status skipped"'
 
 write_meta "$TYPES" "$PRIO" "$BOARDS" '{"name":"needs-triage"}' false "$ITEMS"
@@ -261,6 +268,13 @@ OUT_ST="$(cd "$TMP_IM" && STUB_FAIL_STATUS=1 STUB_DATA="$TMP_IM" PATH="$TMP_IM/s
 assert "issue-meta: Status write failure exits 0" '[ "$RC_ST" -eq 0 ]'
 assert "issue-meta: Status failure carries gh's first stderr line" 'echo "$OUT_ST" | grep -q "setting Status Next failed: HTTP 403: Resource not accessible$"'
 assert "issue-meta: Status failure leaves labels alone" '! echo "$OUT_ST" | grep -q "removed"'
+
+echo ""
+echo "=== ai-kit-issue-meta: a child left behind by gh does not hold the output pipe ==="
+write_meta "$TYPES" "$PRIO" "$BOARDS" "" false "$ITEMS"
+RC=0 T0=$SECONDS
+OUT="$(cd "$TMP_IM" && STUB_ORPHAN=8 STUB_DATA="$TMP_IM" PATH="$TMP_IM/stubs:$PATH" "$AIKIT/bin/ai-kit-issue-meta.sh" 79 --status Next 2>&1 | cat)"
+assert "issue-meta: returns before gh's leftover child exits" '[ $((SECONDS - T0)) -le 4 ] && echo "$OUT" | grep -q "#79 set Status Next"'
 
 echo ""
 echo "=== ai-kit-issue-meta: a hanging gh call is cut off ==="
@@ -291,6 +305,88 @@ ONLY_VERY='{"id":"F_prio","name":"Priority","options":[{"id":"O_vh","name":"Very
 write_meta "$TYPES" "$ONLY_VERY" "$BOARDS" '{"name":"P1"},{"name":"area-x"}'
 run_meta 94 --only-unset --type Bug
 assert "issue-meta: --only-unset keeps a P label when the field lacks its option" '! echo "$CALLS" | grep -q "/labels" && echo "$OUT" | grep -q "kept Priority High"'
+
+echo ""
+echo "=== ai-kit-issue-meta: a pinned board wins ==="
+STATUS_FIELD_PIN='{"id":"F_pin","options":[{"id":"P_bl","name":"Backlog"},{"id":"P_doing","name":"Doing"}]}'
+OLD_FIELD='{"id":"F_old","options":[{"id":"T_todo","name":"Todo"},{"id":"T_done","name":"Done"}]}'
+OLD_ITEMS='{"id":"PVTI_old","project":{"id":"PVT_old","title":"Old board","url":"https://github.com/acme/demo/projects/2","field":'"$OLD_FIELD"'}}'
+echo '{"data":{"repositoryOwner":{"projectV2":{"id":"PVT_pin","title":"Acme","url":"https://github.com/orgs/acme/projects/1"}}}}' > "$TMP_IM/pin.json"
+echo '{"data":{"addProjectV2ItemById":{"item":{"id":"PVTI_pin","project":{"id":"PVT_pin","field":'"$STATUS_FIELD_PIN"'}}}}}' > "$TMP_IM/add.json"
+write_meta "$TYPES" "$PRIO" "$BOARDS" "" false "$OLD_ITEMS" '{"id":"PVT_old"}'
+RC=0
+OUT="$(cd "$TMP_IM" && AI_KIT_BOARD_URL=https://github.com/orgs/acme/projects/1 STUB_DATA="$TMP_IM" PATH="$TMP_IM/stubs:$PATH" "$AIKIT/bin/ai-kit-issue-meta.sh" 100 --status Doing 2>&1)" || RC=$?
+CALLS="$(cat "$TMP_IM/calls.log")"
+assert "issue-meta: pin from AI_KIT_BOARD_URL is looked up by owner and number" 'echo "$CALLS" | grep "projectV2(number" | grep -q "login=acme -F number=1"'
+assert "issue-meta: pinned board gets the card and its Status" 'echo "$CALLS" | grep "addProjectV2ItemById" | grep -q "projectId=PVT_pin" && echo "$CALLS" | grep "updateProjectV2ItemFieldValue" | grep "projectId=PVT_pin" | grep -q "optionId=P_doing"'
+assert "issue-meta: pinned board leaves the issue's own board alone" '! echo "$CALLS" | grep -q "projectId=PVT_old" && echo "$OUT" | grep -q "#100 set board, Status Doing$"'
+rm -f "$TMP_IM/calls.log"
+write_meta "$TYPES" "$PRIO" '{"projectsV2":{"nodes":[]}}'
+printf '{"branches":{"board_url":"https://github.com/users/acme/projects/3"}}\n' > "$TMP_IM/.ai-kit-setup"
+run_meta 101 --status Doing
+assert "issue-meta: pin from .ai-kit-setup works on a repo with no board items" 'echo "$CALLS" | grep "projectV2(number" | grep -q "login=acme -F number=3" && echo "$CALLS" | grep "updateProjectV2ItemFieldValue" | grep -q "projectId=PVT_pin" && ! echo "$OUT" | grep -q "no board"'
+run_meta 105 --status Blocked
+assert "issue-meta: pinned board without the column says to add it or change the pin" 'echo "$OUT" | grep -q "pinned board https://github.com/users/acme/projects/3 has no Status option Blocked; add the column or change the pin" && ! echo "$CALLS" | grep -q updateProjectV2ItemFieldValue'
+run_meta https://github.com/other/repo/issues/5 --status Doing
+assert "issue-meta: .ai-kit-setup pin is skipped for an issue of another repo" '! echo "$CALLS" | grep -q "projectV2(number" && ! echo "$CALLS" | grep -q "projectId=PVT_pin"'
+assert "issue-meta: the other repo's marker is read over REST" 'echo "$CALLS" | grep -q "^api repos/other/repo/contents/.ai-kit-setup -H Accept: application/vnd.github.raw$"'
+printf '{"branches":{"board_url":"https://github.com/orgs/other/projects/9"}}\n' > "$TMP_IM/remote-setup.json"
+run_meta https://github.com/other/repo/issues/5 --status Doing
+assert "issue-meta: an issue of another repo uses that repo's committed pin" 'echo "$CALLS" | grep "projectV2(number" | grep -q "login=other -F number=9" && echo "$CALLS" | grep "updateProjectV2ItemFieldValue" | grep -q "projectId=PVT_pin"'
+rm -f "$TMP_IM/remote-setup.json"
+run_meta 106 --status Doing
+assert "issue-meta: an issue of the cwd repo makes no REST marker call" '! echo "$CALLS" | grep -q "contents/.ai-kit-setup"'
+run_meta https://github.com/Acme/demo/issues/5 --status Doing
+assert "issue-meta: .ai-kit-setup pin applies to an issue URL of the cwd repo" 'echo "$CALLS" | grep "projectV2(number" | grep -q "login=acme -F number=3"'
+rm -f "$TMP_IM/calls.log"; touch "$TMP_IM/calls.log"
+OUT="$(cd "$TMP_IM" && AI_KIT_BOARD_URL=https://github.com/orgs/acme/projects/1 STUB_DATA="$TMP_IM" PATH="$TMP_IM/stubs:$PATH" "$AIKIT/bin/ai-kit-issue-meta.sh" https://github.com/other/repo/issues/5 --status Doing 2>&1)" || true
+CALLS="$(cat "$TMP_IM/calls.log")"
+assert "issue-meta: AI_KIT_BOARD_URL pin still applies to another repo" 'echo "$CALLS" | grep "projectV2(number" | grep -q "login=acme -F number=1"'
+rm -f "$TMP_IM/pin.json"
+run_meta 102 --status Doing
+assert "issue-meta: a pinned board that cannot be read is named and skipped" '[ "$RC" -eq 1 ] && echo "$OUT" | grep -q "pinned board https://github.com/users/acme/projects/3 not found, board and Status skipped: HTTP 404" && ! echo "$CALLS" | grep -q "addProjectV2ItemById\|updateProjectV2ItemFieldValue"'
+rm -f "$TMP_IM/.ai-kit-setup" "$TMP_IM/add.json"
+
+echo ""
+echo "=== ai-kit-issue-meta: without a pin, the board with the asked column wins ==="
+write_meta "$TYPES" "$PRIO" "$BOARDS" "" false "$OLD_ITEMS" '{"id":"PVT_old"}'
+echo '{"data":{"addProjectV2ItemById":{"item":{"id":"PVTI_b","project":{"id":"PVT_b","field":'"$STATUS_FIELD"'}}}}}' > "$TMP_IM/add.json"
+run_meta 103 --status Doing
+assert "issue-meta: own board without Doing loses to a board that may have it" 'echo "$CALLS" | grep "updateProjectV2ItemFieldValue" | grep "projectId=PVT_b" | grep -q "optionId=S_doing" && ! echo "$OUT" | grep -q "Status skipped"'
+write_meta "$TYPES" "$PRIO" '{"projectsV2":{"nodes":[]}}' "" false "$OLD_ITEMS" '{"id":"PVT_old"}'
+run_meta 104 --status Doing
+assert "issue-meta: skipped Status names the board and how to pin it" 'echo "$OUT" | grep -q "board Old board has no Status option Doing, Status skipped; pin the board with .branches.board_url in .ai-kit-setup or AI_KIT_BOARD_URL"'
+rm -f "$TMP_IM/add.json"
+
+echo ""
+echo "=== ai-kit-issue-meta: --parent links the sub-issue ==="
+write_meta "$TYPES" "$PRIO" "$BOARDS"
+echo '{"data":{"repository":{"issue":{"labels":{"nodes":[]},"issueFieldValues":{"nodes":[]}}}}}' > "$TMP_IM/parent.json"
+run_meta 105 --type Task --parent 40 --priority Low
+assert "issue-meta: --parent links by the child's numeric id" '[ "$RC" -eq 0 ] && echo "$CALLS" | grep -q "api -X POST repos/{owner}/{repo}/issues/40/sub_issues -F sub_issue_id=9001$" && echo "$OUT" | grep -q "parent #40"'
+run_meta https://github.com/acme/demo/issues/106 --type Task --parent https://github.com/acme/other/issues/7
+assert "issue-meta: --parent URL links under that repo" 'echo "$CALLS" | grep -q "api -X POST repos/acme/other/issues/7/sub_issues -F sub_issue_id=9001$"'
+sed -i.bak 's#"issue":{"id":"I_new",#&"parent":{"url":"https://github.com/acme/demo/issues/40"},#' "$TMP_IM/meta.json"
+run_meta 107 --type Task --parent 40
+assert "issue-meta: already linked to that parent makes no link call" '[ "$RC" -eq 0 ] && ! echo "$CALLS" | grep -q sub_issues'
+write_meta "$TYPES" "$PRIO" "$BOARDS"
+RC=0
+OUT="$(cd "$TMP_IM" && STUB_FAIL_LINK=1 STUB_DATA="$TMP_IM" PATH="$TMP_IM/stubs:$PATH" "$AIKIT/bin/ai-kit-issue-meta.sh" 108 --type Task --parent 40 2>&1)" || RC=$?
+assert "issue-meta: a failed link exits non-zero and says so" '[ "$RC" -eq 1 ] && echo "$OUT" | grep -q "linking #108 under #40 failed: HTTP 422: Validation Failed"'
+
+echo ""
+echo "=== ai-kit-issue-meta: argument guards ==="
+RC=0
+OUT="$(cd "$TMP_IM" && STUB_DATA="$TMP_IM" PATH="$TMP_IM/stubs:$PATH" "$AIKIT/bin/ai-kit-issue-meta.sh" 42 --type Feature --parent 40 2>&1)" || RC=$?
+assert "issue-meta: --type Feature with --parent is refused" '[ "$RC" -eq 2 ] && echo "$OUT" | grep -q "a sub-issue is a Story, Task or Bug"'
+RC=0
+OUT="$(cd "$TMP_IM" && STUB_DATA="$TMP_IM" PATH="$TMP_IM/stubs:$PATH" "$AIKIT/bin/ai-kit-issue-meta.sh" 42 --type Epic --parent 40 2>&1)" || RC=$?
+assert "issue-meta: --type Epic with --parent is refused" '[ "$RC" -eq 2 ] && echo "$OUT" | grep -q "a sub-issue is a Story, Task or Bug"'
+NOGIT=$(mktemp -d)
+RC=0
+OUT="$(cd "$NOGIT" && STUB_DATA="$TMP_IM" PATH="$TMP_IM/stubs:$PATH" "$AIKIT/bin/ai-kit-issue-meta.sh" 42 --status Next 2>&1)" || RC=$?
+assert "issue-meta: bare number outside a repo says how to fix it" '[ "$RC" -eq 2 ] && echo "$OUT" | grep -q "run inside the repo or pass the issue URL"'
+rm -rf "$NOGIT"
 
 echo ""
 echo "=== ai-kit-issue-meta: API failure and bad args ==="

@@ -1,14 +1,14 @@
-name: Auto-promote to Ready
+name: Auto-promote to Next
 
 # Wanneer alle DoR-vakjes in een issue body zijn afgevinkt EN priority (Priority-veld of P-label) en een area label zijn gezet,
-# verplaats het project-item automatisch naar de "Ready" kolom op het project board.
+# verplaats het project-item automatisch naar de "Next" kolom op het project board.
 #
 # Vereist secret: PROJECT_TOKEN — Personal Access Token (classic) met `project` + `repo` scope,
 # of fine-grained PAT met "Projects: read+write" + "Issues: read" voor deze repo en
-# user-projects scope. Default GITHUB_TOKEN heeft géén project-access.
+# user- of org-projects scope. Default GITHUB_TOKEN heeft géén project-access.
 #
-# Workflow promoveert alleen voorwaarts (Todo → Ready). Beweegt nooit terug bij broken DoR
-# en raakt items in "In Progress" / "Done" niet aan.
+# Workflow promoveert alleen voorwaarts (Backlog → Next). Beweegt nooit terug bij broken DoR
+# en raakt items in "Next" / "Doing" / "Blocked" / "Done" niet aan.
 #
 # AI_KIT_PROJECT_* placeholders worden door bin/setup-gh-workflow.sh ingevuld op basis
 # van `gh api graphql` queries tegen het bestaande project. Als het project later van
@@ -25,14 +25,13 @@ jobs:
   promote:
     runs-on: ubuntu-latest
     steps:
-      - name: Check DoR + promote to Ready
+      - name: Check DoR + promote to Next
         uses: actions/github-script@v7
         env:
           PROJECT_NUMBER: "AI_KIT_PROJECT_NUMBER"
           PROJECT_OWNER: "AI_KIT_PROJECT_OWNER"
           STATUS_FIELD_ID: "AI_KIT_STATUS_FIELD_ID"
-          READY_OPTION_ID: "AI_KIT_READY_OPTION_ID"
-          TODO_OPTION_ID: "AI_KIT_TODO_OPTION_ID"
+          NEXT_OPTION_ID: "AI_KIT_NEXT_OPTION_ID"
         with:
           github-token: ${{ secrets.PROJECT_TOKEN }}
           script: |
@@ -95,21 +94,14 @@ jobs:
               return;
             }
 
-            // 3. Find project item ID for this issue
-            const findItem = await github.graphql(`
+            // 3. Get this issue's card by its node id, so a same-number card from another repo never
+            //    matches. Not via issue.projectItems: that hides cards on a board of another owner.
+            //    addProjectV2ItemById returns the existing card when the issue is already on the board.
+            const board = await github.graphql(`
               query($owner: String!, $number: Int!) {
-                user(login: $owner) {
-                  projectV2(number: $number) {
-                    id
-                    items(first: 100) {
-                      nodes {
-                        id
-                        content { ... on Issue { number } }
-                        fieldValueByName(name: "Status") {
-                          ... on ProjectV2ItemFieldSingleSelectValue { name }
-                        }
-                      }
-                    }
+                repositoryOwner(login: $owner) {
+                  ... on ProjectV2Owner {
+                    projectV2(number: $number) { id }
                   }
                 }
               }
@@ -117,23 +109,34 @@ jobs:
               owner: process.env.PROJECT_OWNER,
               number: parseInt(process.env.PROJECT_NUMBER),
             });
+            const project = board.repositoryOwner.projectV2;
 
-            const project = findItem.user.projectV2;
-            const item = project.items.nodes.find(n => n.content?.number === issue.number);
-            if (!item) {
-              console.log(`#${issue.number}: not on project board — skip`);
+            const added = await github.graphql(`
+              mutation($project: ID!, $content: ID!) {
+                addProjectV2ItemById(input: { projectId: $project, contentId: $content }) {
+                  item {
+                    id
+                    fieldValueByName(name: "Status") {
+                      ... on ProjectV2ItemFieldSingleSelectValue { name }
+                    }
+                  }
+                }
+              }
+            `, {
+              project: project.id,
+              content: issue.node_id,
+            });
+            const item = added.addProjectV2ItemById.item;
+
+            const currentStatus = item.fieldValueByName?.name || 'Backlog';
+
+            // 4. Only forward-promote from Backlog. Never touch Next / Doing / Blocked / Done.
+            if (currentStatus !== 'Backlog') {
+              console.log(`#${issue.number}: status="${currentStatus}", skip (only promote from Backlog)`);
               return;
             }
 
-            const currentStatus = item.fieldValueByName?.name || 'Todo';
-
-            // 4. Only forward-promote from Todo. Never touch In Progress / Done / already-Ready.
-            if (currentStatus !== 'Todo') {
-              console.log(`#${issue.number}: status="${currentStatus}" — skip (only promote from Todo)`);
-              return;
-            }
-
-            // 5. Mutate Status field → Ready
+            // 5. Mutate Status field → Next
             await github.graphql(`
               mutation($project: ID!, $item: ID!, $field: ID!, $option: String!) {
                 updateProjectV2ItemFieldValue(input: {
@@ -147,15 +150,15 @@ jobs:
               project: project.id,
               item: item.id,
               field: process.env.STATUS_FIELD_ID,
-              option: process.env.READY_OPTION_ID,
+              option: process.env.NEXT_OPTION_ID,
             });
 
-            console.log(`✓ #${issue.number}: promoted Todo → Ready`);
+            console.log(`✓ #${issue.number}: promoted Backlog → Next`);
 
             // 6. Drop comment so user sees the move
             await github.rest.issues.createComment({
               owner: context.repo.owner,
               repo: context.repo.repo,
               issue_number: issue.number,
-              body: `✅ **Auto-promoted to Ready** — alle DoR-vakjes aangevinkt + priority (veld of label) en area label gezet. Pak op wanneer je In Progress wilt.`,
+              body: `✅ **Auto-promoted to Next**. Alle DoR-vakjes aangevinkt + priority (veld of label) en area label gezet. Zet op Doing wanneer je begint.`,
             });

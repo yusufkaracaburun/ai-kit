@@ -6,16 +6,21 @@
 # Priority: --priority, else the Priority the issue already has is kept, else the
 #   --parent issue's Priority, else Medium. Set as
 #   the Priority issue field; repos without that field get the P label instead.
-# Board: the project the issue is on, else the one most open issues of the repo are
-#   on, else the only project linked to the repo; none found, skipped.
+# Board: the pinned board (AI_KIT_BOARD_URL, else .branches.board_url in the cwd repo's
+#   .ai-kit-setup, or the committed one of the issue's own repo), else the project the issue is on, else the one most open issues of
+#   the repo are on, else the only project linked to the repo; with --status, a board
+#   known to lack that column is passed over. None found, skipped.
 # Status: --status sets the card's Status column on that board, then removes labels
 #   that clash with the column. Without --type only the card moves. Doing also moves
 #   the parent issue's card to Doing when it sits in Backlog or Next.
 # --only-unset: keeps the type and Status the issue already has, drops no label, and
 #   gives an issue without a Priority one, with or without --type.
 #
-# Never fails the caller: API failures print one line on stderr and exit 0.
-# Exits 2 only on bad arguments.
+# --parent: links the issue as a sub-issue of that parent unless it already is.
+#
+# API failures print one line on stderr and exit 0, except a failed --parent link, or
+#   --status with no board to put the card on: exit 1.
+# Exits 2 on bad arguments.
 #
 # Usage:
 #   ai-kit-issue-meta.sh <issue-number|issue-url> --type Epic|Story|Task|Bug
@@ -32,7 +37,7 @@ Usage: $0 <issue-number|issue-url> --type Epic|Story|Task|Bug [--priority Urgent
 
   --type      Epic (epic, PRD; alias Feature), Story (deliverable piece), Task (subtask, chore, spike, idea), Bug (fault)
   --priority  explicit Priority; default: keep the issue's own, else the parent's, else Medium
-  --parent    PRD or epic issue to inherit Priority from
+  --parent    PRD or epic issue: links the issue under it and inherits its Priority
   --status    board column to move the card to; drops labels that clash with it
   --only-unset  overwrite nothing: fill an empty type, Priority and Status
 USAGE
@@ -49,12 +54,13 @@ fail() {
   note "$1${err:+: $err}"
 }
 # Every gh call runs in its own process group, killed as a whole after AI_KIT_GH_TIMEOUT seconds.
+# The group is also killed once gh exits: a leftover child would hold the caller's output pipe open.
 # perl, not timeout(1): macOS ships no coreutils.
 gh() {
   # shellcheck disable=SC2016
   perl -e 'my $t = shift; my $p = fork // exit 1; if (!$p) { setpgrp(0, 0); exec @ARGV; exit 127 }
     $SIG{ALRM} = sub { kill "TERM", -$p; print STDERR "gh timed out after ${t}s\n"; exit 124 };
-    alarm $t; waitpid $p, 0; exit($? & 127 ? 128 + ($? & 127) : $? >> 8)' "${AI_KIT_GH_TIMEOUT:-30}" gh "$@"
+    alarm $t; waitpid $p, 0; my $rc = $? & 127 ? 128 + ($? & 127) : $? >> 8; kill "TERM", -$p; exit $rc' "${AI_KIT_GH_TIMEOUT:-30}" gh "$@"
 }
 
 # Sets REF_OWNER, REF_NAME, REF_NUM; a bare number uses gh's {owner}/{repo} of the cwd repo.
@@ -86,6 +92,7 @@ done
 [ -n "$ISSUE" ] || bad "missing issue"
 [ -n "$TYPE$STATUS" ] || bad "need --type, --status or both"
 [ "$TYPE" != Feature ] || TYPE=Epic
+[ "$TYPE" != Epic ] || [ -z "$PARENT" ] || bad "an Epic (or Feature) has no parent; a sub-issue is a Story, Task or Bug"
 case "$TYPE" in ""|Epic|Story|Task|Bug) ;; *) bad "--type must be Epic, Story, Task or Bug" ;; esac
 case "$PRIORITY" in ""|Urgent|High|Medium|Low) ;; *) bad "--priority must be Urgent, High, Medium or Low" ;; esac
 case "$STATUS" in ""|Backlog|Next|Doing|Blocked|Done) ;; *) bad "--status must be Backlog, Next, Doing, Blocked or Done" ;; esac
@@ -93,6 +100,7 @@ case "$STATUS" in ""|Backlog|Next|Doing|Blocked|Done) ;; *) bad "--status must b
 [ -z "$ONLY_UNSET" ] || [ -z "$PRIORITY" ] || bad "--priority overwrites, drop --only-unset"
 parse_ref "$ISSUE" || bad "not an issue number or URL: $ISSUE"
 OWNER="$REF_OWNER" NAME="$REF_NAME" NUM="$REF_NUM"
+[ "$OWNER" != '{owner}' ] || git rev-parse --git-dir >/dev/null 2>&1 || bad "$ISSUE is a bare number outside a git repo: run inside the repo or pass the issue URL"
 if [ -n "$PARENT" ]; then
   parse_ref "$PARENT" || bad "not an issue number or URL: $PARENT"
   [ "$REF_OWNER" != '{owner}' ] || { REF_OWNER="$OWNER"; REF_NAME="$NAME"; }
@@ -110,7 +118,7 @@ option_id() {
   done
 }
 
-# Prints "itemId|statusFieldId|current Status|options" (option_id format) for the issue's card on $PROJECT_ID, read from
+# Prints "itemId|statusFieldId|current Status|options|board title" (options in option_id format) for the issue's card on $PROJECT_ID, read from
 # the META reply's issue.projectItems or an addProjectV2ItemById reply in $1.
 status_item() {
   ITEM_JSON="$1" PROJECT_ID="$PROJECT_ID" python3 -c '
@@ -122,7 +130,7 @@ for item in items:
     project = (item or {}).get("project") or {}
     if project.get("id") == os.environ["PROJECT_ID"]:
         field = project.get("field") or {}
-        print("|".join([item.get("id", ""), field.get("id", ""), (item.get("fieldValueByName") or {}).get("name") or "", "\x1e".join(o["name"] + "\x1f" + o["id"] for o in field.get("options") or [])]))
+        print("|".join([item.get("id", ""), field.get("id", ""), (item.get("fieldValueByName") or {}).get("name") or "", "\x1e".join(o["name"] + "\x1f" + o["id"] for o in field.get("options") or []), project.get("title") or ""]))
         break
 ' 2>/dev/null
 }
@@ -143,12 +151,46 @@ for l in (issue.get("labels") or {}).get("nodes") or []:
 }
 
 ISSUE_PRIORITY_FIELDS='labels(first:100){nodes{name} pageInfo{hasNextPage}} issueFieldValues(first:10){nodes{... on IssueFieldSingleSelectValue{name field{... on IssueFieldSingleSelect{name}}}}}'
-ITEM_FIELDS='id fieldValueByName(name:"Status"){... on ProjectV2ItemFieldSingleSelectValue{name}} project{id field(name:"Status"){... on ProjectV2SingleSelectField{id options{id name}}}}'
+ITEM_FIELDS='id fieldValueByName(name:"Status"){... on ProjectV2ItemFieldSingleSelectValue{name}} project{id title field(name:"Status"){... on ProjectV2SingleSelectField{id options{id name}}}}'
+BOARD_FIELDS='id field(name:"Status"){... on ProjectV2SingleSelectField{options{name}}}'
 # shellcheck disable=SC2016
-META_QUERY='query($owner:String!,$name:String!,$number:Int!){repository(owner:$owner,name:$name){issueTypes(first:20){nodes{id name}} issueFields(first:20){nodes{... on IssueFieldSingleSelect{id name options{id name}}}} issues(states:OPEN,first:50,orderBy:{field:CREATED_AT,direction:DESC}){nodes{projectsV2(first:10){nodes{id}}}} projectsV2(first:2){nodes{id}} issue(number:$number){id issueType{name} '"$ISSUE_PRIORITY_FIELDS"' projectItems(first:10){nodes{'"$ITEM_FIELDS"'}} projectsV2(first:10){nodes{id}}}}}'
+META_QUERY='query($owner:String!,$name:String!,$number:Int!){repository(owner:$owner,name:$name){issueTypes(first:20){nodes{id name}} issueFields(first:20){nodes{... on IssueFieldSingleSelect{id name options{id name}}}} issues(states:OPEN,first:50,orderBy:{field:CREATED_AT,direction:DESC}){nodes{projectsV2(first:10){nodes{id}}}} projectsV2(first:2){nodes{'"$BOARD_FIELDS"'}} issue(number:$number){id databaseId url parent{url} issueType{name} '"$ISSUE_PRIORITY_FIELDS"' projectItems(first:10){nodes{'"$ITEM_FIELDS"'}} projectsV2(first:10){nodes{'"$BOARD_FIELDS"'}}}}}'
 if ! command -v python3 >/dev/null 2>&1; then
   note "python3 not found, nothing set"
   exit 0
+fi
+# True when the issue belongs to the cwd repo (origin remote), whose .ai-kit-setup pin applies.
+in_cwd_repo() {
+  [ "$OWNER" = '{owner}' ] && return
+  local origin
+  origin=$(git remote get-url origin 2>/dev/null | sed -E 's#\.git$##; s#/$##' | tr '[:upper:]' '[:lower:]')
+  case "$origin" in
+    *github.com[:/]"$(printf %s "$OWNER/$NAME" | tr '[:upper:]' '[:lower:]')") return 0 ;;
+    *) return 1 ;;
+  esac
+}
+PIN_URL="${AI_KIT_BOARD_URL:-}" PIN_ID=""
+READ_PIN='import json, sys; print((json.load(sys.stdin).get("branches") or {}).get("board_url") or "")'
+if [ -n "$PIN_URL" ]; then
+  :
+elif in_cwd_repo; then
+  TOP=$(git rev-parse --show-toplevel 2>/dev/null) && [ -f "$TOP/.ai-kit-setup" ] &&
+    PIN_URL=$(python3 -c "$READ_PIN" <"$TOP/.ai-kit-setup" 2>/dev/null)
+else
+  # The issue's own repo commits its .ai-kit-setup; a repo without one has no pin.
+  PIN_URL=$(gh api "repos/$OWNER/$NAME/contents/.ai-kit-setup" -H "Accept: application/vnd.github.raw" 2>/dev/null | python3 -c "$READ_PIN" 2>/dev/null)
+fi
+if [ -z "$PIN_URL" ]; then
+  :
+elif [[ ! "$PIN_URL" =~ ^https://github\.com/(orgs|users)/([A-Za-z0-9._-]+)/projects/([0-9]+)/?$ ]]; then
+  note "board pin $PIN_URL is not a project URL, pin ignored"
+  PIN_URL=""
+else
+  # shellcheck disable=SC2016
+  PIN_QUERY='query($login:String!,$number:Int!){repositoryOwner(login:$login){... on ProjectV2Owner{projectV2(number:$number){id}}}}'
+  PIN_JSON=$(gh api graphql -F login="${BASH_REMATCH[2]}" -F number="${BASH_REMATCH[3]}" -f query="$PIN_QUERY" 2>"$ERR_FILE") &&
+    PIN_ID=$(PIN_JSON="$PIN_JSON" python3 -c 'import json, os; print((((json.loads(os.environ["PIN_JSON"]).get("data") or {}).get("repositoryOwner") or {}).get("projectV2") or {}).get("id") or "")' 2>/dev/null)
+  PIN_ERR=$(head -n 1 "$ERR_FILE")
 fi
 if ! META_JSON=$(gh api graphql -F owner="$OWNER" -F name="$NAME" -F number="$NUM" -f query="$META_QUERY" 2>"$ERR_FILE"); then
   fail "reading #$NUM failed, nothing set"
@@ -156,7 +198,7 @@ if ! META_JSON=$(gh api graphql -F owner="$OWNER" -F name="$NAME" -F number="$NU
 fi
 # projectItems hides cards on a board of another owner (org board, user repo); projectsV2 lists every board.
 # shortcut: board = most common project over the 50 newest open issues; page if repos outgrow that.
-if ! PARSED=$(META_JSON="$META_JSON" TYPE="$TYPE" python3 -c '
+if ! PARSED=$(META_JSON="$META_JSON" TYPE="$TYPE" STATUS="$STATUS" PIN_ID="$PIN_ID" python3 -c '
 import json, os
 from collections import Counter
 repo = (json.loads(os.environ["META_JSON"]).get("data") or {}).get("repository") or {}
@@ -169,13 +211,20 @@ options = "\x1e".join(o["name"] + "\x1f" + o["id"] for o in field.get("options")
 boards = Counter(p["id"] for n in nodes(repo, "issues") for p in nodes(n, "projectsV2") if p)
 own = [p["id"] for p in nodes(repo.get("issue"), "projectsV2") if p]
 linked = [p["id"] for p in nodes(repo, "projectsV2") if p]
-board = max(own, key=lambda p: boards[p]) if own else (boards.most_common(1)[0][0] if boards else (linked[0] if len(linked) == 1 else ""))
-print("|".join([(repo.get("issue") or {}).get("id", ""), repo_type, field.get("id", ""), options, board, "1" if own else "", ((repo.get("issue") or {}).get("issueType") or {}).get("name") or ""]))
+columns = {}
+for p in [i.get("project") or {} for i in nodes(repo.get("issue"), "projectItems") if i] + [p for p in nodes(repo.get("issue"), "projectsV2") + nodes(repo, "projectsV2") if p]:
+    if "field" in p:
+        columns[p.get("id")] = {o["name"] for o in (p.get("field") or {}).get("options") or []}
+candidates = sorted(own, key=lambda p: -boards[p]) + [p for p, _ in boards.most_common()] + (linked if len(linked) == 1 else [])
+fits = [p for p in candidates if not os.environ["STATUS"] or os.environ["STATUS"] in columns.get(p, {os.environ["STATUS"]})]
+board = os.environ["PIN_ID"] or (fits or candidates or [""])[0]
+issue = repo.get("issue") or {}
+print("|".join([issue.get("id", ""), repo_type, field.get("id", ""), options, board, "1" if board in own else "", (issue.get("issueType") or {}).get("name") or "", str(issue.get("databaseId") or ""), issue.get("url") or "", (issue.get("parent") or {}).get("url") or ""]))
 ' 2>/dev/null); then
   note "could not parse gh's reply for #$NUM, nothing set"
   exit 0
 fi
-IFS='|' read -r ISSUE_ID REPO_TYPE FIELD_ID OPTIONS PROJECT_ID ON_BOARD OWN_TYPE <<<"$PARSED"
+IFS='|' read -r ISSUE_ID REPO_TYPE FIELD_ID OPTIONS PROJECT_ID ON_BOARD OWN_TYPE ISSUE_DB_ID ISSUE_URL OWN_PARENT <<<"$PARSED"
 if [ -z "${ISSUE_ID:-}" ]; then
   note "#$NUM not found, nothing set"
   exit 0
@@ -241,6 +290,23 @@ else
   note "no Priority field or no $PRIORITY option, adding label $ADD_LABEL instead"
 fi
 
+LINK_FAILED=""
+if [ -n "$PARENT" ]; then
+  if [ "$REF_OWNER" = '{owner}' ]; then
+    WANT_PARENT="${ISSUE_URL%/*}/$REF_NUM"
+  else
+    WANT_PARENT="https://github.com/$REF_OWNER/$REF_NAME/issues/$REF_NUM"
+  fi
+  if [ "$(printf %s "$OWN_PARENT" | tr '[:upper:]' '[:lower:]')" = "$(printf %s "$WANT_PARENT" | tr '[:upper:]' '[:lower:]')" ]; then
+    :
+  elif gh api -X POST "repos/$REF_OWNER/$REF_NAME/issues/$REF_NUM/sub_issues" -F sub_issue_id="$ISSUE_DB_ID" >/dev/null 2>"$ERR_FILE"; then
+    DONE+=("parent #$REF_NUM")
+  else
+    fail "linking #$NUM under #$REF_NUM failed"
+    LINK_FAILED=1
+  fi
+fi
+
 # shellcheck disable=SC2016
 PARENT_STATUS_QUERY='query($owner:String!,$name:String!,$number:Int!){repository(owner:$owner,name:$name){issue(number:$number){parent{number projectItems(first:10){nodes{'"$ITEM_FIELDS"'}}}}}}'
 # Moves the parent's card on $PROJECT_ID to Doing when it sits in Backlog or Next.
@@ -271,27 +337,34 @@ if parent:
   fi
 }
 
-if [ -n "$PROJECT_ID" ]; then
-  IFS='|' read -r ITEM_ID STATUS_FIELD_ID OWN_STATUS STATUS_OPTIONS <<<"$(status_item "$META_JSON")"
+NO_BOARD=""
+if [ -n "$PIN_URL" ] && [ -z "$PIN_ID" ]; then
+  note "pinned board $PIN_URL not found, board${STATUS:+ and Status} skipped${PIN_ERR:+: $PIN_ERR}"
+  NO_BOARD=1
+elif [ -n "$PROJECT_ID" ]; then
+  IFS='|' read -r ITEM_ID STATUS_FIELD_ID OWN_STATUS STATUS_OPTIONS BOARD_TITLE <<<"$(status_item "$META_JSON")"
   if [ -z "${ITEM_ID:-}" ]; then
     # Already on the board but hidden from projectItems: the add returns the existing card.
     # shellcheck disable=SC2016
     ADD_QUERY='mutation($projectId:ID!,$contentId:ID!){addProjectV2ItemById(input:{projectId:$projectId,contentId:$contentId}){item{'"$ITEM_FIELDS"'}}}'
     if ADD_JSON=$(gh api graphql -f projectId="$PROJECT_ID" -f contentId="$ISSUE_ID" -f query="$ADD_QUERY" 2>"$ERR_FILE"); then
       [ -n "$ON_BOARD" ] || DONE+=("board")
-      IFS='|' read -r ITEM_ID STATUS_FIELD_ID OWN_STATUS STATUS_OPTIONS <<<"$(status_item "$ADD_JSON")"
+      IFS='|' read -r ITEM_ID STATUS_FIELD_ID OWN_STATUS STATUS_OPTIONS BOARD_TITLE <<<"$(status_item "$ADD_JSON")"
     else
       ADD_STEP="adding to board"
       [ -z "$ON_BOARD" ] || ADD_STEP="reading the board card"
       fail "$ADD_STEP failed${STATUS:+, Status skipped}"
+      NO_BOARD=1
     fi
   fi
   [ -z "$ONLY_UNSET" ] || [ -z "${OWN_STATUS:-}" ] || { DONE+=("kept Status $OWN_STATUS"); STATUS=""; }
   STATUS_OPTION=$(option_id "$STATUS" "${STATUS_OPTIONS:-}")
   if [ -z "$STATUS" ] || [ -z "${ITEM_ID:-}" ]; then
     :
+  elif [ -n "$PIN_ID" ] && { [ -z "${STATUS_FIELD_ID:-}" ] || [ -z "$STATUS_OPTION" ]; }; then
+    note "pinned board $PIN_URL has no Status option $STATUS; add the column or change the pin"
   elif [ -z "${STATUS_FIELD_ID:-}" ] || [ -z "$STATUS_OPTION" ]; then
-    note "board has no Status option $STATUS, Status skipped"
+    note "board ${BOARD_TITLE:-$PROJECT_ID} has no Status option $STATUS, Status skipped; pin the board with .branches.board_url in .ai-kit-setup or AI_KIT_BOARD_URL"
   else
     # shellcheck disable=SC2016
     STATUS_QUERY='mutation($projectId:ID!,$itemId:ID!,$fieldId:ID!,$optionId:String!){updateProjectV2ItemFieldValue(input:{projectId:$projectId,itemId:$itemId,fieldId:$fieldId,value:{singleSelectOptionId:$optionId}}){clientMutationId}}'
@@ -311,6 +384,7 @@ if [ -n "$PROJECT_ID" ]; then
   fi
 else
   note "no board found on the open issues, board${STATUS:+ and Status} skipped"
+  NO_BOARD=1
 fi
 
 if [ -n "$ADD_LABEL$CLASH" ]; then
@@ -375,4 +449,6 @@ if [ ${#DONE[@]} -gt 0 ]; then
   SUMMARY=$(printf ', %s' "${DONE[@]}")
   echo "issue-meta: #$NUM set ${SUMMARY#, }"
 fi
+[ -z "$LINK_FAILED" ] || exit 1
+[ -z "$STATUS" ] || [ -z "$NO_BOARD" ] || exit 1
 exit 0

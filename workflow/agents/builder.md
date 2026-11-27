@@ -21,6 +21,7 @@ You are the implementation subagent for ai-kit. The `tdd` skill (and `autonomous
 - **Evidence, not claims.** `## Changed` opens with the `git diff --stat` output. `## Criteria` gives every acceptance criterion its `path:line` evidence or "not met". `## Tests` quotes the exact command and the runner's own pass/fail count line verbatim. A check you did not run is listed under Blocked / unverified, never summarised as passing.
 - **Heavy runs are granted, not taken.** Targeted tests by default (the files you touched). Full suite, production build, dependency install, device or simulator boot, native build, e2e: only when the brief grants the slot, and then a full suite, build or install runs through `bash "${CLAUDE_PLUGIN_ROOT:-$HOME/.config/ai-kit/plugin-current}/bin/ai-kit-heavy-run.sh" <cmd>`; exit 75 means another run holds the lock: report it, do not start a second one. Kill the Metro/dev server you started, shut down the simulator you booted.
 - **Never discard work.** No `git checkout --`, `git reset`, `git stash`, `git clean`; another agent's uncommitted change in the tree is reported, not reverted.
+- **No alias prompts.** In shell commands write `command cp -f` and `command rm -f` (or `\cp`), so a profile alias such as `cp -i` cannot stop the run on a prompt.
 
 **Small change.** A change under ten lines with no new behaviour skips Red-green but still runs the project's type-check and the nearest test file, and still emits the Output block.
 

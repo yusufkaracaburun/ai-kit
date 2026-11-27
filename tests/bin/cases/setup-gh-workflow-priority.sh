@@ -14,24 +14,35 @@ echo "=== auto-promote-priority ==="
 WORKFLOW="$AIKIT/context/templates/github/workflows/auto-promote-ready.yml"
 sed -n '/^          script: |$/,$p' "$WORKFLOW" | sed '1d; s/^            //' > "$TMP/script.js"
 
-# $1 = labels (JSON array), $2 = field|none|error
+# $1 = labels (JSON array), $2 = field|none|error, $3 = board (default, the
+# issue already has a card) or off (not on the board yet)
 run_promote() {
-  LABELS="$1" FIELD_MODE="$2" SCRIPT_JS="$TMP/script.js" node -e '
+  PROJECT_OWNER=org PROJECT_NUMBER=3 LABELS="$1" FIELD_MODE="$2" CARD_MODE="${3:-board}" SCRIPT_JS="$TMP/script.js" node -e '
 const fs = require("fs");
 const body = "## Definition of Ready\n- [x] done\n";
 const context = {
-  payload: { issue: { number: 7, body, labels: JSON.parse(process.env.LABELS).map(name => ({ name })) } },
+  payload: { issue: { number: 7, node_id: "I_demo_7", body, labels: JSON.parse(process.env.LABELS).map(name => ({ name })) } },
   repo: { owner: "acme", repo: "demo" },
 };
 const github = {
-  graphql: async (q) => {
+  graphql: async (q, vars = {}) => {
     if (q.includes("issueFieldValues")) {
       if (process.env.FIELD_MODE === "error") throw new Error("Field unknown");
       const nodes = process.env.FIELD_MODE === "field" ? [{ name: "High", field: { name: "Priority" } }] : [];
       return { repository: { issue: { issueFieldValues: { nodes } } } };
     }
-    if (q.includes("mutation")) return {};
-    return { user: { projectV2: { id: "P1", items: { nodes: [{ id: "I1", content: { number: 7 }, fieldValueByName: { name: "Todo" } }] } } } };
+    if (q.includes("updateProjectV2ItemFieldValue")) { console.log("MOVED " + vars.item); return {}; }
+    // The board is owned by an org, the repo by a user: projectItems shows no cards, as on GitHub.
+    if (q.includes("projectItems")) return { repository: { issue: { projectItems: { nodes: [] } } } };
+    if (q.includes("addProjectV2ItemById")) {
+      console.log("ADDED " + vars.project + " " + vars.content);
+      // Board cards by content node id; another repo has an issue #7 on the same board.
+      const cards = { I_other_7: { id: "OTHER_REPO", fieldValueByName: { name: "Backlog" } } };
+      if (process.env.CARD_MODE === "board") cards.I_demo_7 = { id: "I1", fieldValueByName: { name: "Backlog" } };
+      return { addProjectV2ItemById: { item: cards[vars.content] || { id: "I_NEW", fieldValueByName: null } } };
+    }
+    if (vars.owner === "org" && vars.number === 3) return { repositoryOwner: { projectV2: { id: "P1" } } };
+    throw new Error("unexpected query " + JSON.stringify(vars));
   },
   rest: { issues: { createComment: async () => ({}) } },
 };
@@ -44,19 +55,24 @@ if ! command -v node >/dev/null 2>&1; then
   echo "  SKIP: auto-promote script tests (node not installed)"
 else
   OUT="$(run_promote '["epic/core","area/docs"]' field)"
-  assert "Priority field without P label promotes" 'echo "$OUT" | grep -q "promoted Todo"'
+  assert "Priority field without P label promotes" 'echo "$OUT" | grep -q "promoted Backlog → Next"'
   OUT="$(run_promote '["P2-medium","epic/core","area/docs"]' none)"
-  assert "P label without Priority field promotes" 'echo "$OUT" | grep -q "promoted Todo"'
+  assert "P label without Priority field promotes" 'echo "$OUT" | grep -q "promoted Backlog → Next"'
   OUT="$(run_promote '["area/docs"]' field)"
-  assert "card without an epic label promotes" 'echo "$OUT" | grep -q "promoted Todo"'
+  assert "card without an epic label promotes" 'echo "$OUT" | grep -q "promoted Backlog → Next"'
   OUT="$(run_promote '["epic/core"]' field)"
-  assert "card without an area label blocks" 'echo "$OUT" | grep -q "area=false" && ! echo "$OUT" | grep -q "promoted Todo"'
+  assert "card without an area label blocks" 'echo "$OUT" | grep -q "area=false" && ! echo "$OUT" | grep -q "promoted Backlog → Next"'
   OUT="$(run_promote '["epic/core","area/docs"]' none)"
-  assert "neither field nor P label blocks" 'echo "$OUT" | grep -q "priority=false" && ! echo "$OUT" | grep -q "promoted Todo"'
+  assert "neither field nor P label blocks" 'echo "$OUT" | grep -q "priority=false" && ! echo "$OUT" | grep -q "promoted Backlog → Next"'
   OUT="$(run_promote '["P1-high","epic/core","area/docs"]' error)"
-  assert "field read failure falls back to the P label" 'echo "$OUT" | grep -q "promoted Todo"'
+  assert "field read failure falls back to the P label" 'echo "$OUT" | grep -q "promoted Backlog → Next"'
   OUT="$(run_promote '["epic/core","area/docs"]' error)"
   assert "field read failure without P label blocks" 'echo "$OUT" | grep -q "priority=false"'
+  OUT="$(run_promote '["P1-high","area/docs"]' none)"
+  assert "card on an org board of a user repo is found without projectItems" 'echo "$OUT" | grep -q "ADDED P1 I_demo_7$" && echo "$OUT" | grep -q "MOVED I1$"'
+  assert "same-number card from another repo is never moved" '! echo "$OUT" | grep -q "MOVED OTHER_REPO"'
+  OUT="$(run_promote '["P1-high","area/docs"]' none off)"
+  assert "issue not yet on the board is added and promoted" 'echo "$OUT" | grep -q "ADDED P1 I_demo_7$" && echo "$OUT" | grep -q "MOVED I_NEW$"'
 fi
 
 echo "=== setup-gh-workflow-board-labels ==="

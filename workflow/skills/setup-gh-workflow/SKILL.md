@@ -1,11 +1,11 @@
 ---
 name: setup-gh-workflow
-description: Install ai-kit's GitHub workflow hygiene — issue templates with DoR/DoD checklists, two workflows (close→DoD check, label→DoR check, auto-promote Todo→Ready), epic/* + area/* + triage labels (P0-P3 + status:in-progress only without a board), a PR template, and branch protection. Tier-A — fires from `/ai:setup` when a GitHub remote is detected. Dutch default; `--lang en` for English. Use when user wants to set up GH issues + Projects with enforced DoR/DoD, or invokes `/ai:setup-gh-workflow`.
+description: Install ai-kit's GitHub workflow hygiene, issue templates with DoR/DoD checklists, two workflows (close→DoD check, label→DoR check, auto-promote Backlog→Next), epic/* + area/* + triage labels (P0-P3 + status:in-progress only without a board), a PR template, and branch protection. Tier-A, fires from `/ai:setup` when a GitHub remote is detected. Dutch default; `--lang en` for English. Use when user wants to set up GH issues + Projects with enforced DoR/DoD, or invokes `/ai:setup-gh-workflow`.
 ---
 
 # Setup GitHub workflow
 
-Install `.github/ISSUE_TEMPLATE/` (epic, story, task, bug, spike and idea templates; all but idea carry a DoD, story and spike also a DoR), two `.github/workflows/` files (DoR/DoD enforcement + auto-promote-to-Ready), a PR template, branch protection, and a bulk label set into the current project. Adopt-as-pattern from the portal app (`/should-i-use` verdict 2026-05-23) — battle-tested, parsing logic verbatim.
+Install `.github/ISSUE_TEMPLATE/` (epic, story, task, bug, spike and idea templates; all but idea carry a DoD, story and spike also a DoR), two `.github/workflows/` files (DoR/DoD enforcement + auto-promote Backlog to Next), a PR template, branch protection, and a bulk label set into the current project. Adopt-as-pattern from the portal app (`/should-i-use` verdict 2026-05-23), battle-tested, parsing logic verbatim.
 
 ## When to invoke
 
@@ -31,10 +31,10 @@ Also fires automatically as part of `/ai:setup` when the project has a GitHub re
 | `.github/ISSUE_TEMPLATE/spike.md` | Time-boxed research template — adds Time-box + ADR-output DoD |
 | `.github/ISSUE_TEMPLATE/bug.md` | Bug template: steps, expected, actual, where, acceptance criteria with a regression test, DoD |
 | `.github/ISSUE_TEMPLATE/idea.md` | Not decided or started: what, why, when to pick up. No DoR/DoD |
-| `.github/ISSUE_TEMPLATE/config.yml` | Disables blank issues; links to project board |
+| `.github/ISSUE_TEMPLATE/config.yml` | Disables blank issues; links to the project board when one is found, else carries no board link |
 | `.github/workflows/dor-dod-enforcement.yml` | On close → check DoD, reopen if unchecked. On close of an epic (issue type Epic or Feature) → reopen it and comment its open sub-issues that lack a later label (`na-migratie` by default, repo variable `LATER_LABEL` overrides). The list has number and title, no board Status: `GITHUB_TOKEN` cannot read Projects boards. On `labeled status:in-progress` → check DoR, strip label if unchecked. |
 | `.github/scripts/epic-open-sub-issues.sh` | The epic close check the workflow runs |
-| `.github/workflows/auto-promote-ready.yml` | Todo → Ready on board when DoR all checked + priority (Priority issue field, or a `P[0-3]-*` label) + an `area/*` label set. Forward-only. |
+| `.github/workflows/auto-promote-ready.yml` | Backlog → Next on board when DoR all checked + priority (Priority issue field, or a `P[0-3]-*` label) + an `area/*` label set. Forward-only. |
 | `.github/workflows/gitleaks.yml` | Blocks secrets *added* by the pushed range — not full history, which goes red forever on any pre-existing finding. `ai-kit-secrets-gate.sh` checks for this file. |
 | `.github/PULL_REQUEST_TEMPLATE.md` | DoR/DoD PR checklist — scaffolded only when absent from all three GitHub-honored paths |
 | Branch protection on the default branch | `gh api PUT` — ≥1 approving review, no force-push, no deletion. 403 → prints manual checklist, exits 0 |
@@ -55,7 +55,7 @@ The script:
 1. **Detects** the GitHub remote (`git remote get-url origin`). Silent exit if not `github.com`.
 2. **Copies** templates + workflows from `context/templates/github/`. **Never overwrites** existing files — pass `--force` to opt in. A repo that still has `feature.md` gets one line saying `story.md` replaces it; nothing is renamed.
 3. **Bulk-creates labels** via `gh label create --force` (idempotent — updates color/description on re-run). When the repo's open issues are on a Projects v2 board, it skips `P0-P3` and `status:in-progress` and prints one line why: the Priority field and the Doing column are the source there.
-4. **Detects** existing GitHub Project for the repo owner; if found, resolves the Status field ID + Todo/Ready option IDs via `gh api graphql` and substitutes them into `auto-promote-ready.yml`. If no project board, prints the manual setup steps.
+4. **Detects** existing GitHub Project for the repo owner (user or org); if found, resolves the Status field ID + the Next option ID via `gh api graphql`, substitutes them into `auto-promote-ready.yml`, puts the board URL in `config.yml`, and pins it as `.branches.board_url` in `.ai-kit-setup` when that marker exists and the key is unset (`ai-kit-issue-meta.sh` then uses that board). If no project board, prints the manual setup steps and drops the board link from `config.yml`.
 5. **Scaffolds** `.github/PULL_REQUEST_TEMPLATE.md` — skipped when a template already sits at any of the three paths GitHub honors.
 6. **Applies** branch protection on the default branch (≥1 approving review). A 403 means no admin scope: the script prints the exact `gh api PUT` command for an admin and exits 0. Drift warns, never breaks.
 
@@ -67,7 +67,7 @@ Two things the script intentionally does not do silently (config anti-pattern):
   ```bash
   gh project create --owner <owner> --title "<repo> board"
   ```
-  After creating it, add a Status field with options Todo / Ready / In Progress / Done, then re-run `setup-gh-workflow.sh` to substitute the resolved IDs.
+  After creating it, add a Status field with options Backlog / Next / Doing / Blocked / Done, then re-run `setup-gh-workflow.sh` to substitute the resolved IDs.
 
 - **`PROJECT_TOKEN` secret** — `auto-promote-ready.yml` needs a PAT (Personal Access Token classic with `project` + `repo` scope, OR fine-grained PAT with Projects:read+write + Issues:read + user-projects scope). `GITHUB_TOKEN` cannot touch Projects v2. The script prints:
   ```bash
@@ -90,7 +90,7 @@ Every new issue must carry:
 
 To start work, move the card to Doing on the board. In a repo without a board, add `status:in-progress`. The DoR workflow strips the label if any DoR checkbox is unchecked. To close, every DoD checkbox the issue has must be ticked or the close workflow reopens the issue. An epic also needs its sub-issues closed, or labelled with the later label when they may land after it.
 
-Issues already on the project board with all DoR checkboxes + a priority and an `area/*` label auto-promote Todo → Ready. Cards without a DoR (epic, task, bug, idea) do not auto-promote; move them by hand.
+Issues already on the project board with all DoR checkboxes + a priority and an `area/*` label auto-promote Backlog → Next. Cards without a DoR (epic, task, bug, idea) do not auto-promote; move them by hand.
 
 ## Boundaries
 
