@@ -277,8 +277,7 @@ plugin lifecycle + ~/.claude/** writes):
      /reload-plugins does not register new hook events.
      /reload-plugins does not re-point ~/.config/ai-kit/plugin-current
      either: run any ai-kit script (/ai:status) before scripts called
-     through it use v$NEW_VERSION. A new session re-points it only when
-     a host other than Claude Code reads ~/.agents/skills.
+     through it use v$NEW_VERSION. A new session re-points it itself.
   4. In downstream projects already on ai-kit, re-stamp the marker:
        /ai:upgrade
 
