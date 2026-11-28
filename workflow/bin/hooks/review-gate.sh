@@ -5,12 +5,16 @@
 #   review-gate.sh                                       hook mode, payload on stdin
 #   review-gate.sh --approve [--skip "<reason>"] [<dir>] write the marker
 #
-# The key is `git write-tree` of the index, kept as line 1 of
-# <git-dir>/ai-kit/review-ok (line 2: date and reason). The git-dir is per
-# worktree, so an approval in one worktree never unlocks another. Only the
-# review skill writes it, after the verify pass re-derives APPROVE. `--skip`
-# is the one override, a user-only step, logged to <git-dir>/ai-kit/gate-log.
-# A commit is checked against the index, a push against HEAD^{tree}.
+# The key is `git write-tree` of the index. <git-dir>/ai-kit/review-ok keeps the
+# last 50 approved trees, one `<tree> <date> <reason>` line each; a line counts
+# only when it starts with a full tree id and a space or its end, so the
+# released two-line marker still counts. The git-dir is per worktree, so an
+# approval in one worktree never unlocks another. Only the review skill writes
+# it, after the verify pass re-derives APPROVE. `--skip` is the one override,
+# a user-only step, logged to <git-dir>/ai-kit/gate-log.
+# A commit is checked against the index. A push is checked per refspec against
+# the tree of its source (a delete passes), with no refspec against HEAD^{tree};
+# `--all`, `--mirror`, globs, variables, unknown refs or options are denied.
 # When the hook cannot tell which tree ships to which repo (a quoted or
 # variable target, a shell wrapper, staging in the same command) it denies
 # and names the plain form. It does not parse shell beyond that.
@@ -20,9 +24,15 @@
 #   passthrough never reach this hook; Cursor ships no hooks, so no gate there;
 # - `--approve` is an honour system: any agent can run it, only `--skip` is
 #   logged, and a non-lead subagent can write the marker file directly;
-# - a push compares HEAD only: other refspecs, `--all` and `--tags` are not.
+# - `--tags` and `--follow-tags` add no check: only the named refspecs or HEAD are.
+# - a push with no refspec checks HEAD only, though push.default=matching or a
+#   remote.<name>.push config can ship other branches;
+# - `-d` or `--delete` anywhere in the push args (also as the value of `-o`)
+#   passes the whole push unchecked;
 # - a case arm written as `a | b)` (spaces around `|`) or ended by `;;&` / `;&`
-#   hides a local `git commit` in it; a later push in its own call is still checked.
+#   hides a local `git commit` in it; a later push in its own call is still checked;
+# - `git -C <ungated> commit && git -C <gated> push origin HEAD` pushes an
+#   unreviewed HEAD: the committed flag is not tied to one repo.
 #
 # Gated on .ai-kit-setup branches.review_gate_hook (default wired); silent
 # without a marker. Always exits 0 in hook mode. Fails open (silent) without
@@ -43,7 +53,13 @@ if [ "${1:-}" = --approve ]; then
   tree="$(git -C "$d" write-tree)" || exit 1
   now="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
   mkdir -p "$gd/ai-kit"
-  printf '%s\n%s %s\n' "$tree" "$now" "$reason" >"$gd/ai-kit/review-ok"
+  f="$gd/ai-kit/review-ok"
+  tmp="$(mktemp "$f.XXXXXX")" || exit 1
+  # Keep only entry lines, drop this tree's old one, append it, cap at 50; mv keeps a concurrent write whole.
+  { if [ -f "$f" ]; then
+      awk -v t="$tree" 'match($0, /^[0-9a-f]+/) && (RLENGTH == 40 || RLENGTH == 64) && (length($0) == RLENGTH || substr($0, RLENGTH + 1, 1) == " ") && substr($0, 1, RLENGTH) != t' "$f" || exit 1
+    fi
+    printf '%s %s %s\n' "$tree" "$now" "$reason"; } | tail -n 50 >"$tmp" && mv -f "$tmp" "$f" || { command rm -f "$tmp"; exit 1; }
   [ -n "$skip" ] && printf '%s %s %s\n' "$now" "$tree" "$skip" >>"$gd/ai-kit/gate-log"
   echo "review-gate: approved tree ${tree:0:7} ($reason)"
   exit 0
@@ -98,7 +114,7 @@ deny() {
 outside_index() {
   local w i takes=0 words
   read -r -a words <<<"$1"
-  for w in "${words[@]}"; do
+  for w in ${words[@]+"${words[@]}"}; do
     if ((takes)); then takes=0; continue; fi
     case "$w" in
       --|--all|--include|--only|--pathspec-from-file*) return 0 ;;
@@ -119,11 +135,14 @@ outside_index() {
   return 1
 }
 
+approved() { [ -n "$1" ] && [[ $nl$list$nl == *"$nl$1 "* || $nl$list$nl == *"$nl$1$nl"* ]]; }
+
 # check <dir> <verb> <args>: deny unless the tree it ships carries an APPROVE
 check() {
-  local dir="$1" gd tree
+  local dir="$1" gd tree list w words src branch takes=0 remote=0 refs=0
   gd="$(git -C "$dir" rev-parse --absolute-git-dir 2>/dev/null)" || return 0
   marker_hook_on "$(git -C "$dir" rev-parse --show-toplevel)" review-gate wired || return 0
+  list="$(cat "$gd/ai-kit/review-ok" 2>/dev/null)"
   if [ "$2" = commit ]; then
     outside_index "$3" &&
       deny "review-gate: git commit with -a, -i, -o or a pathspec ships files the review never saw: stage explicitly, then /ai:review."
@@ -131,12 +150,44 @@ check() {
     tree="$(git -C "$dir" write-tree 2>/dev/null)" what="staged tree"
   else
     [[ " $3 " =~ [[:space:]](-d|--delete)[[:space:]] ]] && return 0
-    ((committed)) && return 0
     ((moved)) && deny "review-gate: this command moves HEAD before it pushes. After a rebase, pull or merge, run /ai:review on the result, then push in a separate command."
-    # shortcut: compares HEAD only; other refspecs, --all and --tags are not compared.
+    local unread="review-gate: cannot tell which refs this push ships: name each branch, as in git -C /literal/absolute/path push origin <branch>; --all, --mirror, a bare :, globs and variables are denied."
+    branch="$(git -C "$dir" symbolic-ref -q --short HEAD)"
+    read -r -a words <<<"$3"
+    for w in ${words[@]+"${words[@]}"}; do
+      if ((takes)); then takes=0; continue; fi
+      # A redirect glued to a refspec (`d>/dev/null`) still pushes `d`; `2>&1` is redirect-only.
+      if [[ $w == *[\<\>]* ]]; then
+        [[ $w == *[\<\>] ]] && takes=1
+        w="${w%%[<>]*}"
+        [[ $w =~ ^[0-9]*$ ]] && continue
+      fi
+      [[ $w =~ ^-[vqdnfu46]*o$ ]] && { takes=1; continue; }
+      [[ $w =~ ^-[vqdnfu46]+$ || $w =~ ^-[vqdnfu46]*o. ]] && continue
+      case "$w" in
+        --repo|--receive-pack|--exec|--push-option|--recurse-submodules) takes=1 ;;
+        --repo=*|--receive-pack=*|--exec=*|--push-option=*|--recurse-submodules=*|--force-with-lease=*|--signed=*) ;;
+        --no-repo|--no-receive-pack|--no-exec|--no-push-option|--no-recurse-submodules|--no-force-with-lease|--no-signed) ;;
+        --verbose|--quiet|--tags|--dry-run|--porcelain|--force|--force-with-lease|--force-if-includes|--thin|--set-upstream|--progress|--prune|--verify|--follow-tags|--signed|--atomic|--ipv4|--ipv6) ;;
+        --no-verbose|--no-quiet|--no-tags|--no-dry-run|--no-porcelain|--no-force|--no-force-if-includes|--no-thin|--no-set-upstream|--no-progress|--no-prune|--no-verify|--no-follow-tags|--no-atomic) ;;
+        -*|*[\$\`*?[]*|'""') deny "$unread" ;;
+        *)
+          ((remote)) || { remote=1; continue; }
+          refs=1 w="${w#+}" src="${w%%:*}"
+          # Empty src deletes `:dst`; a bare `:` is git's matching refspec and ships every branch.
+          if [ -z "$src" ]; then [[ $w == :?* ]] && continue; deny "$unread"; fi
+          ((committed)) && [[ $src == HEAD || $src == "$branch" ]] && continue
+          tree="$(git -C "$dir" rev-parse --verify -q "$src^{tree}")" || deny "$unread"
+          approved "$tree" && continue
+          git check-ref-format --branch "$src" >/dev/null 2>&1 || src="(a name the gate does not echo)"
+          deny "review-gate: pushed ref $src (tree ${tree:0:7}) has no APPROVE. Run /ai:review on that branch (verdict APPROVE), then retry.$skip_hint$approve_hint"
+          ;;
+      esac
+    done
+    ((refs || committed)) && return 0
     tree="$(git -C "$dir" rev-parse 'HEAD^{tree}' 2>/dev/null)" what="HEAD tree"
   fi
-  [ -n "$tree" ] && [ "$tree" = "$(head -1 "$gd/ai-kit/review-ok" 2>/dev/null)" ] && return 0
+  approved "$tree" && return 0
   deny "review-gate: $what ${tree:0:7} has no APPROVE. Run /ai:review (verdict APPROVE), then retry; a rebase, pull or merge needs a fresh review before push.$skip_hint$approve_hint"
 }
 
@@ -176,6 +227,8 @@ unquoted="$(perl -0777 -pe '
   s/`([^`]*)`|\$\(([^()]*)\)/push @sub, (defined $1 ? $1 : $2); q{$SUB}/ge;
   $_ .= "\n" . join("\n", @sub) . "\n";
   s/(?:\bcase\s+\S+\s+in|;;)\s*\(?[^\s();&]+\)/;/g;
+  # `2>&1`, `>&2`, `&>`, `>|` are redirects, not separators: without this the split below hides every refspec after them.
+  s/([<>])&/$1/g; s/(?<!&)&(>>?)/$1/g; s/>\|/>/g;
 ' <<<"$code")"
 prefix_re='^[[:space:]]*(\{|!|then|do|else|time|env|command|eval|exec|nice|sudo|xargs)[[:space:]]+(.*)$'
 git_re='^[[:space:]]*(([A-Za-z_][A-Za-z0-9_]*=[^[:space:]]*[[:space:]]+)*)([^[:space:]]*/)?git(([[:space:]]+(-[Cc][[:space:]]+[^[:space:]]+|--(git-dir|work-tree|namespace)[[:space:]]+[^[:space:]]+|--[a-z-]+(=[^[:space:]]+)?|-[A-Za-z]))*)[[:space:]]+([a-z-]+)([[:space:]]+(.*))?$'
@@ -218,5 +271,6 @@ while IFS= read -r seg; do
   ((ok)) || { unsure "$verb"; continue; }
   check "$dir" "$verb" "$args"
   [ "$verb" = commit ] && committed=1 moved=0
-done <<<"${unquoted//[;&|(]/$nl}"
+# bash 3.2 runs ${var//pat/} in quadratic time; tr is linear, and LC_ALL=C keeps odd bytes.
+done < <(LC_ALL=C tr ';&|(' '\n\n\n\n' <<<"$unquoted")
 exit 0

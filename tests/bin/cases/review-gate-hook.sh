@@ -42,8 +42,8 @@ assert "other git commands are silent" '[ -z "$OUT" ]'
 OUT=$(fire "$R" "echo 'git commit -m x'")
 assert "quoted git commit is silent" '[ -z "$OUT" ]'
 bash "$HOOK" --approve "$R" >/dev/null
-assert "approve writes the staged tree to the marker" \
-  '[ "$(head -1 "$R/.git/ai-kit/review-ok")" = "$(git -C "$R" write-tree)" ]'
+assert "approve appends the staged tree as the marker's last entry" \
+  '[ "$(tail -1 "$R/.git/ai-kit/review-ok" | cut -d" " -f1)" = "$(git -C "$R" write-tree)" ]'
 OUT=$(fire "$R" "git commit -m x")
 assert "commit of the approved tree is silent" '[ -z "$OUT" ]'
 OUT=$(fire "$R" "git -c core.editor=true --no-pager commit -m 'a; b'")
@@ -63,7 +63,7 @@ OUT=$(fire "$R" "git commit -m x")
 assert "commit after --approve --skip is silent" '[ -z "$OUT" ]'
 assert "skip appends date, tree and reason to gate-log" \
   'grep -qE "^[0-9T:Z-]+ $(git -C "$R" write-tree) hotfix, reviewer down$" "$R/.git/ai-kit/gate-log"'
-assert "skip reason lands on marker line 2" 'sed -n 2p "$R/.git/ai-kit/review-ok" | grep -q "hotfix, reviewer down"'
+assert "skip reason lands on the marker's last entry" 'tail -1 "$R/.git/ai-kit/review-ok" | grep -q "^$(git -C "$R" write-tree) .*hotfix, reviewer down$"'
 
 echo "=== review-gate: commit outside the index ==="
 # section: review-gate-commit-all
@@ -218,16 +218,16 @@ for c in 'git commit -m "a \" b" -a' "git commit --message=x --all" "git commit 
   OUT=$(fire "$H" "$c")
   assert "approved tree, still denied: $c" 'grep -q "stage explicitly, then /ai:review" <<<"$OUT"'
 done
-STDIN_HEREDOC="git commit -F- <<'EOF' && git push origin master
+STDIN_HEREDOC="git commit -F- <<'EOF' && git push origin main
 fix: it doesn't break
 EOF"
-STDIN_HEREDOC_SEPS="git commit -F- <<'EOF' && git push origin master
+STDIN_HEREDOC_SEPS="git commit -F- <<'EOF' && git push origin main
 fix: a; b | c, it's fine
 EOF"
 CASE_ARM="cd $H; t=\$(git write-tree); echo \$t; case \$t in abc*) git commit -m \"\$(cat <<'EOF'
 refactor(x): body with a ; and the server's value
 EOF
-)\" && git rev-parse HEAD && git push origin master 2>&1 | tail -5;; *) echo MISMATCH;; esac"
+)\" && git rev-parse HEAD && git push origin main 2>&1 | tail -5;; *) echo MISMATCH;; esac"
 for c in "$STDIN_HEREDOC" "$STDIN_HEREDOC_SEPS" "$CASE_ARM"; do
   OUT=$(fire "$H" "$c")
   assert "approved, heredoc commit then push is silent: ${c#*$'\n'}" '[ -z "$OUT" ]'
@@ -240,6 +240,119 @@ assert "unapproved, commit inside a case arm is denied" 'grep -q "staged tree .*
 OUT=$(fire "$H" "bash \"\${CLAUDE_PLUGIN_ROOT}/bin/hooks/review-gate.sh\" --approve && git commit -m x")
 assert "approve and commit in one call: deny says to approve in its own call" \
   'grep -q "Run the approve step as its own call, then commit or push." <<<"$OUT"'
+
+echo "=== review-gate: approved-tree list ==="
+# section: review-gate-list
+L="$TMP/list"
+git init -q "$L"
+echo '{"branches": {}}' >"$L/.ai-kit-setup"
+LM="$L/.git/ai-kit/review-ok"
+TREES=()
+for i in $(seq 1 51); do
+  echo "$i" >"$L/f"
+  git -C "$L" add f
+  TREES+=("$(git -C "$L" write-tree)")
+  bash "$HOOK" --approve "$L" >/dev/null
+done
+assert "51 approvals keep the newest 50" '[ "$(wc -l <"$LM" | tr -d " ")" = 50 ]'
+assert "the oldest approval is dropped" '! grep -q "^${TREES[0]}" "$LM" && grep -q "^${TREES[1]} " "$LM"'
+OUT=$(fire "$L" "git commit -m x")
+assert "commit of the newest approved tree is silent" '[ -z "$OUT" ]'
+echo 2 >"$L/f"
+git -C "$L" add f
+OUT=$(fire "$L" "git commit -m x")
+assert "commit of an older approved tree is silent" '[ -z "$OUT" ]'
+OUT=$(bash "$HOOK" --approve "$L")
+assert "approve stdout keeps its form" '[ "$OUT" = "review-gate: approved tree ${TREES[1]:0:7} (review APPROVE)" ]'
+assert "re-approving an old tree moves it to the end, no duplicate" \
+  '[ "$(tail -1 "$LM" | cut -d" " -f1)" = "${TREES[1]}" ] && [ "$(grep -c "^${TREES[1]}" "$LM")" = 1 ] && [ "$(wc -l <"$LM" | tr -d " ")" = 50 ]'
+echo 1 >"$L/f"
+git -C "$L" add f
+T1="${TREES[0]}"
+printf '%s\n%s\n' "$T1" "2026-01-01T00:00:00Z review APPROVE" >"$LM"
+OUT=$(fire "$L" "git commit -m x")
+assert "an old two-line marker still approves its tree" '[ -z "$OUT" ]'
+echo 3 >"$L/f"
+git -C "$L" add f
+bash "$HOOK" --approve "$L" >/dev/null
+assert "approve converts an old marker and keeps its tree" \
+  '[ "$(wc -l <"$LM" | tr -d " ")" = 2 ] && grep -qx "$T1" "$LM" && ! grep -q "^2026-01-01" "$LM"'
+echo 1 >"$L/f"
+git -C "$L" add f
+OUT=$(fire "$L" "git commit -m x")
+assert "the converted tree still approves a commit" '[ -z "$OUT" ]'
+for m in "${T1:0:7} x" "a$T1 x" "${T1}0 x" "x $T1" ""; do
+  printf '%s\n' "$m" >"$LM"
+  OUT=$(fire "$L" "git commit -m x")
+  assert "marker line '${m:0:12}...' does not approve" '[ -n "$OUT" ]'
+done
+: >"$LM"
+OUT=$(fire "$L" "git commit -m x")
+assert "an empty marker denies" '[ -n "$OUT" ]'
+
+echo "=== review-gate: push checks each pushed ref ==="
+# section: review-gate-push-refs
+S="$TMP/ship"
+git init -q "$S"
+echo '{"branches": {}}' >"$S/.ai-kit-setup"
+echo base >"$S/base.txt"
+git -C "$S" add base.txt
+git -C "$S" commit -qm base
+for b in a b c d; do
+  git -C "$S" switch -qc "$b" main
+  echo "$b" >"$S/$b.txt"
+  git -C "$S" add "$b.txt"
+  [ "$b" = d ] || bash "$HOOK" --approve "$S" >/dev/null
+  git -C "$S" commit -qm "$b"
+done
+git -C "$S" tag -a -m v v1.0.0 a
+git -C "$S" switch -qc e main
+named="name each branch"
+for c in "git push origin a" "git push origin b" "git push origin c" "git push origin a b c" \
+  "git push origin :gone" "git push origin -d gone" "git push --delete origin gone" \
+  "git push -o ci.skip origin a" "git push --force-with-lease origin a" "git push --force-with-lease=a:abc origin a" \
+  "git push -u origin a" "git push --push-option ci.skip origin a" "git push origin v1.0.0" "git push origin a v1.0.0" \
+  "git push --no-verify -fu origin +a:main 2>&1 | tail -3" "git push origin a 2>&1" "git push origin a >/dev/null" \
+  "git push origin a > $TMP/out" "git push origin a>/dev/null"; do
+  OUT=$(fire "$S" "$c")
+  assert "unreviewed HEAD, push of reviewed refs is silent: $c" '[ -z "$OUT" ]'
+done
+OUT=$(fire "$TMP" "git -C $S push origin a")
+assert "git -C <dir> push of a reviewed ref is silent" '[ -z "$OUT" ]'
+OUT=$(fire "$S" "git push origin a d")
+assert "push of a reviewed and an unreviewed ref is denied, naming the ref" \
+  'grep -q "ref d " <<<"$OUT" && grep -q "$(git -C "$S" rev-parse "d^{tree}" | cut -c1-7)" <<<"$OUT"'
+for c in "git push" "git push origin" "git push -u origin"; do
+  OUT=$(fire "$S" "$c")
+  assert "unreviewed HEAD, push without refspec is denied: $c" 'grep -q "HEAD tree .* has no APPROVE" <<<"$OUT"'
+done
+git -C "$S" switch -q c
+DSHA="$(git -C "$S" rev-parse d)"
+for c in "git push origin $DSHA:refs/heads/x" "git push origin d" "git push origin +d:main" "git push origin HEAD~1:main" \
+  "git push -o ci.skip origin d" "git push --repo=x origin d" "git push origin d>/dev/null" "git push origin d> $TMP/out" \
+  "git push origin d 2>&1" "git push origin d>>$TMP/out" "git push origin a 2>&1 d" "git push origin a >&2 d" \
+  "git push origin a &> /dev/null d" "git push origin a >| /dev/null d"; do
+  OUT=$(fire "$S" "$c")
+  assert "reviewed HEAD, push of an unreviewed ref is denied: $c" 'grep -q "has no APPROVE" <<<"$OUT"'
+done
+for c in "git push --all" "git push --mirror origin" "git push --branches origin" "git push origin 'refs/heads/*:refs/heads/*'" \
+  "git push origin refs/heads/*" 'git push origin "$B"' 'git push origin $(git branch --show-current)' "git push origin nosuch" \
+  "git push --frobnicate origin a" "git push -x origin a" "git push -- origin a" "git push origin :" "git push origin +:"; do
+  OUT=$(fire "$S" "$c")
+  assert "reviewed HEAD, push the gate cannot read is denied: $c" 'grep -q "$named" <<<"$OUT"'
+done
+git -C "$S" branch 'q"x' d
+git -C "$S" branch "ünï" d
+for c in 'git push origin q"x' "git push origin ünï"; do
+  OUT=$(fire "$S" "$c")
+  assert "deny for an odd ref name is valid JSON: $c" 'grep -q "has no APPROVE" <<<"$OUT"'
+done
+OUT=$(fire "$S" "git commit -m x && git push origin d")
+assert "commit then a push of another unreviewed ref is denied" 'grep -q "ref d " <<<"$OUT"'
+for c in "git commit -m x && git push origin c" "git commit -m x && git push origin HEAD"; do
+  OUT=$(fire "$S" "$c")
+  assert "commit then push of the current branch is silent: $c" '[ -z "$OUT" ]'
+done
 
 echo "=== review-gate: marker gate and failure safety ==="
 # section: review-gate-safety
@@ -269,6 +382,27 @@ JUNK_RC=$?
 set -e
 assert "empty payload exits 0 silent" '[ "$EMPTY_RC" -eq 0 ] && [ -z "$EMPTY_OUT" ]'
 assert "malformed payload exits 0 silent" '[ "$JUNK_RC" -eq 0 ] && [ -z "$JUNK_OUT" ]'
+fire32() {
+  jq -n --arg c "$2" --arg d "$1" '{tool_name: "Bash", tool_input: {command: $c}, cwd: $d}' |
+    /bin/bash "$HOOK" | jq -r '.hookSpecificOutput.permissionDecisionReason // empty' 2>/dev/null || true
+}
+B32="$TMP/bare"
+git init -q "$B32"
+echo '{"branches": {}}' >"$B32/.ai-kit-setup"
+echo x >"$B32/x"
+git -C "$B32" add x
+for c in "git commit" "git commit && git push"; do
+  OUT=$(fire32 "$B32" "$c")
+  assert "/bin/bash, unreviewed index, denied: $c" 'grep -q "staged tree .* has no APPROVE" <<<"$OUT"'
+done
+bash "$HOOK" --approve "$B32" >/dev/null
+OUT=$(fire32 "$B32" "git commit")
+assert "/bin/bash, approved index, bare git commit is silent" '[ -z "$OUT" ]'
+LONG="$(printf 'echo abcdefgh; %.0s' $(seq 1000))git push origin nosuch"
+START=$SECONDS
+OUT=$(fire32 "$B32" "$LONG")
+assert "/bin/bash, a 15 KB command with 1000 separators is checked within 15 s" \
+  'grep -q "name each branch" <<<"$OUT" && [ $((SECONDS - START)) -le 15 ]'
 
 echo "=== review-gate: lead-guard lets the lead approve ==="
 # section: review-gate-lead

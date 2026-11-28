@@ -1,12 +1,13 @@
 # Ship brief
 
-One change gets one ship brief. A single general-purpose subagent (Task tool) runs commit, PR, merge and deploy, in that order, and stops at the first red check or at a deploy the user has not approved. The lead writes the brief and reads the report; it never runs these steps itself. One spawn for the whole chain, because a spawn per step mostly pays start-up cost.
+One change gets one ship brief. A single general-purpose subagent (Task tool) runs commit, PR, merge and deploy, in that order, and stops at the first red check or at a deploy the user has not approved. A batch is the one exception to one change per brief: several branches, each reviewed and approved in turn in this worktree, ship in one run. The lead writes the brief and reads the report; it never runs these steps itself. One spawn for the whole chain, because a spawn per step mostly pays start-up cost.
 
 Skills that hand off to it: `to-prd` (Idea mode), `autonomous`, `harvest`, `diagnose`.
 
 ## Rules for the subagent
 
-- Precondition: the staged tree carries a `/ai:review` APPROVE; stage nothing beyond the reviewed paths.
+- Precondition: the staged tree carries a `/ai:review` APPROVE; stage nothing beyond the reviewed paths. In a batch this holds per branch.
+- Batch: push each branch by name in one command, `git -C <path> push origin a b c`; never `--all` or a bare `:`, which the review gate denies.
 - Run the steps in order; skip a step only when its field says `none`.
 - Stage by path and read `git diff --staged` before the commit. Never `git commit -a`, `--no-verify` or a force push.
 - Run git as `git -C <literal absolute path>`, no `cd … &&`, no shell variables: the review gate denies a commit or push whose repo it cannot read from the command.
@@ -30,7 +31,7 @@ Skills that hand off to it: `to-prd` (Idea mode), `autonomous`, `harvest`, `diag
 **Change:** one line, plus the issue it closes (`Fixes #N`) or refers to (`refs #N`)
 **Boxes:** the verifier's `## Boxes` entries and the review verdict, or `own evidence`, or `none` (no card, or no boxes on it)
 **Paths to stage:** every path, one per line
-**Branch:** `<name>` from `<base>`; `git switch -c` when HEAD is not on it (uncommitted work carries over), or `none` to commit on the current branch
+**Branch:** `<name>` from `<base>` (batch: every branch, one per line); `git switch -c` when HEAD is not on it (uncommitted work carries over), or `none` to commit on the current branch
 **Commit message:** Conventional Commits subject, body says why
 **PR:** title and body (Summary, Test plan, Out of scope) against `<base>`, or `none`
 **Merge:** `squash` / `rebase` / `none`
