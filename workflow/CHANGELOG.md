@@ -1,5 +1,36 @@
 # Changelog
 
+## 2.40.0 — 2026-11-28
+
+### Added
+- Review gate keeps the last 50 approved trees per worktree, so several reviewed branches ship in one push by name (`git -C <path> push origin a b c`); the ship brief documents the batch (#354).
+- `git push` is checked per pushed ref against that ref's tree; a push the gate cannot read (`--all`, `--mirror`, a bare `:`, globs, variables, unknown options) is denied.
+- deployment-on-demand: number + title tables for every PR and issue overview, a deploy agent behind hard gates (remote head, exact file list, syntax check, suite green on that SHA), one read-only post-deploy check, no self-rollback, a fixed deploy report.
+- `ai-kit-issue-meta.sh` and `ai-kit-next.sh` use the pinned board (`AI_KIT_BOARD_URL`, `.branches.board_url`, or the pin in the issue's repo); `setup-gh-workflow` pins it when unset.
+- `ai-kit-issue-meta.sh --parent` links a sub-issue; `--priority` and `--parent` work without `--type`.
+- `/ai:resume` counts commits since the memo and flags closed issues under "Open / next".
+- Doctor checks jest configs for agent worktree excludes.
+- Design builds run independent screens in parallel with one OK per module; the designer gathers the audit evidence.
+
+### Changed
+- Triage reproduces bugs through subagents; a bug that was not reproduced gets no prescribed fix.
+- The heavy-run wrapper treats a heavy run started outside it as holding the lock.
+- git-hygiene: worktrees under `.agents/worktrees/` get a real node install, never a symlinked `node_modules`.
+
+### Fixed
+- Auto-promote moves Backlog to Next and works on org boards. Repos with the old workflow file need `setup-gh-workflow.sh --force`.
+- `setup-gh-workflow` resolves user and org boards and drops the board link when none is found.
+- Epic gate: a duplicate close no longer reopens the epic, sub-issue titles are quoted, the later label is created; DoD check skips duplicates.
+- `ai-kit-issue-meta.sh` no longer stalls after exit, exits 1 on a failed `--parent` link or `--status` without a board, refuses a parent on an Epic.
+- Heavy-run gate sees through `sh -c`, `nohup`, `xargs`, line joins and `$'...'` quotes.
+- Indented card markers count; the issue-card hook names every failing check at once.
+- lead-guard names the rejected segment, reads quoted `printf`/`echo` text as data, accepts the `GH_HOST=github.com` prefix.
+- Status and verify-setup recognise the ai-kit source tree.
+- Doctor recognises skill links into the ai-kit clone; its branch-protection 403 message no longer guesses.
+- `install-global.sh` removes ai-kit links from `~/.cursor/commands` when Cursor is not a host.
+- The session hook re-points `~/.config/ai-kit/plugin-current` on Claude-only machines too.
+- Shipping a closed issue moves its card to Done, also on another owner's board.
+
 ## 2.39.0 — 2026-11-26
 
 ### Added
