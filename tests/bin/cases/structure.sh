@@ -219,7 +219,7 @@ assert "builder no longer points at refactoring.md next to this skill" '! grep -
 assert "builder report gives per-criterion evidence" 'grep -q "^## Criteria" "$AG/builder.md"'
 assert "builder report opens with outcome and next action, before ## Changed" 'sed -n "/^\`\`\`markdown/{n;p;q;}" "$AG/builder.md" | grep -q "^<outcome.*next action"'
 for f in "$SK/review/SKILL.md" "$AG/reviewer.md"; do
-  for item in '"not met" (a blocker)' 'outside the brief' 'quality-floor violation' 'Parity sweep'; do
+  for item in '"not met" (a blocker)' 'outside the brief' 'quality-floor violation' 'Parity sweep' 'Leftovers'; do
     assert "${f##*/workflow/} checklist: $item" "grep -qF '$item' \"$f\""
   done
   assert "${f##*/workflow/} criteria have an unverified state" "grep -qF 'unverified (caller checks)' \"$f\""

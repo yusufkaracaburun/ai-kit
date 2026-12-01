@@ -41,6 +41,7 @@ If any is missing, pick a sane default and note it under "Scope" in the report.
    - Test coverage for behaviour changes
    - Naming aligned with CONTEXT.md domain language
    - No drive-by refactors mixed with the stated change
+   - Leftovers — an import, export or file that loses its last user in this diff or is added without one, or a new flag whose callers all pass the same value, is a Suggestion, unless another line here makes it a blocker (quality-floor YAGNI keeps its own severity). Check callers by import path and through re-exports, since a shared name proves nothing; skip what the framework loads by convention. Report, never delete
    - File-size threshold — a changed file crossing from <1000 to ≥1000 lines is a blocker unless justified
    - Acceptance criteria — every acceptance criterion in the brief gets `file:line` evidence, "not met" (a blocker), or "unverified (caller checks)" when proving it needs what the reviewer may not do, such as running the full suite or a live run (not a blocker)
    - Scope — any change outside the brief, or listed under its Out of scope, is a finding; severity per the quality-floor Severity line
