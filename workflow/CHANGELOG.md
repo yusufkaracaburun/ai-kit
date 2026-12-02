@@ -1,5 +1,11 @@
 # Changelog
 
+## 2.41.0 — 2026-12-02
+
+### Added
+- `optimize` skill: measure, remove in rounds, test and report the difference for dead code (including scripts), unused npm and Composer packages, and Docker builds. It refuses without a baseline, never deletes what it cannot prove unused, and hands the diff to review and the normal ship flow (#360).
+- `review`: a suggestion-level check for code a diff leaves without users (2d92a3b).
+
 ## 2.40.0 — 2026-11-28
 
 ### Added
