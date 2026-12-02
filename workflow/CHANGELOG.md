@@ -1,5 +1,16 @@
 # Changelog
 
+## 2.42.0 — 2026-12-02
+
+### Added
+- Hook: every issue created with `gh issue create` is added to the project board, in every repo.
+
+### Changed
+- Catalog excludes the firecrawl docker sandbox kit.
+
+### Fixed
+- Review gate: a leading redirect no longer hides `git` from the gate (#356).
+
 ## 2.41.0 — 2026-12-02
 
 ### Added
