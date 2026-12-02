@@ -1,6 +1,6 @@
 # Mental model
 
-How the 31 skills fit together, plus the 7 subagents and 9 slash commands they call. Read this once; refer back when picking the right skill (or subagent, or command) for a turn.
+How the 32 skills fit together, plus the 7 subagents and 9 slash commands they call. Read this once; refer back when picking the right skill (or subagent, or command) for a turn.
 
 For "what is a skill vs a subagent vs a slash command?" see [glossary.md](glossary.md). For "I want to add X — which primitive?" see [primitives.md](primitives.md).
 
@@ -23,7 +23,7 @@ For "what is a skill vs a subagent vs a slash command?" see [glossary.md](glossa
    │      │
    └──────┘
 
-   Cross-cutting:   setup · recommend-rules · recommend-tools
+   Cross-cutting:   setup · recommend-rules · recommend-tools · optimize
 ```
 
 ## Which skill, when
@@ -40,6 +40,7 @@ For "what is a skill vs a subagent vs a slash command?" see [glossary.md](glossa
 | Get a second pass on a diff before PR | `review` |
 | Smoke-test a running web app | `qa` |
 | Hunt a hard bug or perf regression | `diagnose` |
+| Remove dead code, unused packages or slow Docker layers, measured before and after | `optimize` |
 | Close a sprint or cycle | `retro` |
 | Audit the kit workflow and compare with the previous run | `workflow-audit` |
 | Transfer briefing to another machine / agent / teammate | `checkpoint --to tmp` |

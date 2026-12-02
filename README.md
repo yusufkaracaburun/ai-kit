@@ -23,7 +23,7 @@ Cursor and other hosts: see [Install](#install).
 
 | Primitive | Count | Reaches |
 | --------- | -----:| ------- |
-| Skills | 31 | Claude Code · Cursor |
+| Skills | 32 | Claude Code · Cursor |
 | Subagents | 7 | Claude Code |
 | Slash commands | 9 | Claude Code · Cursor |
 | Hooks | 19 plugin-wired entries over 15 scripts (`workflow/hooks/hooks.json`) | Claude Code |
@@ -80,7 +80,7 @@ First moves:
 
 ## The agile lifecycle
 
-31 skills covering one loop — idea to retro:
+32 skills covering one loop — idea to retro:
 
 | Phase | Skills |
 | ----- | ------ |
@@ -90,7 +90,7 @@ First moves:
 | Deployment | project release procedure (see `deployment-on-demand` rule) |
 | Ops & review | `retro` · `feedback` · `workflow-audit` |
 | Session continuity | `checkpoint` ↔ `resume` |
-| Cross-cutting | `setup` · `setup-gh-workflow` · `recommend-rules` · `recommend-tools` · `audit-architecture` |
+| Cross-cutting | `setup` · `setup-gh-workflow` · `recommend-rules` · `recommend-tools` · `audit-architecture` · `optimize` |
 | Automation | `autonomous` (AFK queue drainer — wraps `tdd` → `review` → PR) |
 
 9 slash commands: `/ai:doctor` · `/ai:dedupe` · `/ai:status` · `/ai:which` · `/ai:upgrade` · `/ai:no-globals` · `/ai:prefer-plugin` · `/ai:hygiene` · `/ai:phase`.
