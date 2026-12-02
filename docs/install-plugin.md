@@ -126,10 +126,13 @@ Bundled (via `workflow/.claude-plugin/plugin.json`):
   PostToolUse on Bash). Denies `gh issue create` when the body lacks the `##`
   headings of every `.github/ISSUE_TEMPLATE/*.md`, or cannot be read; where an
   `epic` template exists it also denies a story, task or bug without
-  `--parent`; after the create it sets type, Priority and Backlog where they are empty. Off unless
-  the marker has `branches.issue_card_hook` = `wired`
+  `--parent`; after the create it sets type, Priority and Backlog where they are empty. These
+  checks are off unless the marker has `branches.issue_card_hook` = `wired`
   (`write-setup-marker.sh --issue-card-hook=wired`) and the repo has `.md`
-  templates. It adds no new hook event, so `/reload-plugins` picks it up.
+  templates. The board step runs in every repo: each github.com issue URL a
+  create prints on its own line goes on that repo's board in Backlog, unless it
+  is already on a board; no board or a failed add is a message to the agent
+  with the issue URL. It adds no new hook event, so `/reload-plugins` picks it up.
 - The SessionStart and SessionEnd session-reap hook
   (`workflow/bin/hooks/session-reap.sh`). Kills detached processes an ended
   session left running and logs each kill to

@@ -5,27 +5,32 @@
 #                Where an epic template exists it also denies a story, task
 #                or bug without --parent or a `<!-- parent: none -->` line. A body line `<!-- card: other -->`
 #                passes.
-#   PostToolUse  gives the new issue its type (from the matched template),
-#                Priority and Backlog through ai-kit-issue-meta.sh
-#                --only-unset. A failure is a message, never a block.
+#   PostToolUse  puts each new github.com issue on its repo's board in
+#                Backlog through ai-kit-issue-meta.sh --only-unset, with the
+#                type of the matched template. An issue without a type that is
+#                already on a board is left alone. A failure is a message
+#                with the issue URL, never a block.
 #
-# A create in another repo (--repo, a leading cd), GH_REPO= in the call and
-# `--web` are let through. lib/issue-card.pl holds the parsing for both events,
-# and the known holes.
+# The template checks let a create in another repo (--repo, a leading cd),
+# GH_REPO= in the call and `--web` through; the board step takes them all.
+# lib/issue-card.pl holds the parsing for both events, and the known holes.
 #
-# Off by default: fires only where .ai-kit-setup has branches.issue_card_hook
-# = wired and the repo has .md templates with headings. Always exits 0; fails
-# open without jq or perl (silent) and past the 2s parser alarm (a message).
+# The template checks are off by default: they fire only where .ai-kit-setup
+# has branches.issue_card_hook = wired and the repo has .md templates with
+# headings. The board step runs in every repo. Always exits 0; fails open
+# without jq or perl (silent) and past the 2s parser alarm (a message).
 # Wired in workflow/hooks/hooks.json.
 set -uo pipefail
 
 payload="$(cat 2>/dev/null || true)"
-[[ $payload == *issue* ]] || exit 0
+[[ $payload =~ gh([[:space:]]|\\[nt])+issue([[:space:]]|\\[nt])+(create|new) ]] || exit 0
 command -v jq >/dev/null 2>&1 && command -v perl >/dev/null 2>&1 || exit 0
 cmd="$(jq -r '.tool_input.command // empty' <<<"$payload" 2>/dev/null)"
-[[ $cmd =~ gh[[:space:]]+issue[[:space:]]+(create|new) && $cmd != *GH_REPO=* ]] || exit 0
+[[ $cmd =~ gh[[:space:]]+issue[[:space:]]+(create|new) ]] || exit 0
+post=""
+[ "$(jq -r '.hook_event_name // empty' <<<"$payload" 2>/dev/null)" != PostToolUse ] || post=1
 
-# Marker, then templates; nothing is parsed before both are there.
+# Marker, then templates; no body is parsed before both are there.
 cwd="$(jq -r '.cwd // empty' <<<"$payload" 2>/dev/null)"
 dir="${cwd:-$PWD}"
 cd_re="^[[:space:]]*cd[[:space:]]+(\"([^\"\$\`\\]+)\"|'([^']+)'|([^][:space:]\"'\$\`\;&|()<>*?[]+))[[:space:]]*(&&|;|"$'\n'")"
@@ -35,17 +40,17 @@ if [[ $cmd =~ $cd_re ]]; then
   [[ $to == /* ]] || to="$dir/$to"
   [ -d "$to" ] && dir="$to"
 fi
-top="$(git -C "$dir" rev-parse --show-toplevel 2>/dev/null)" || exit 0
 HOOK_DIR="$(cd "$(dirname "$0")" && pwd)"
+card="" templates=()
 # shellcheck source=../lib/setup-marker.sh
-. "$HOOK_DIR/../lib/setup-marker.sh" 2>/dev/null || exit 0
-marker_hook_on "$top" issue-card skipped || exit 0
-templates=("$top"/.github/ISSUE_TEMPLATE/*.md)
-[ -f "${templates[0]}" ] || exit 0
+top="$(git -C "$dir" rev-parse --show-toplevel 2>/dev/null)" &&
+  . "$HOOK_DIR/../lib/setup-marker.sh" 2>/dev/null && marker_hook_on "$top" issue-card skipped &&
+  templates=("$top"/.github/ISSUE_TEMPLATE/*.md) && [ -f "${templates[0]}" ] && [[ $cmd != *GH_REPO=* ]] && card=1
+[ -n "$card$post" ] || exit 0
 # shellcheck source=../lib/shell-mask.sh
 . "$HOOK_DIR/../lib/shell-mask.sh" 2>/dev/null || exit 0
 
-origin="$(git -C "$top" remote get-url origin 2>/dev/null)"
+origin="$(git -C "${top:-/nonexistent}" remote get-url origin 2>/dev/null)"
 origin="${origin%/}" origin="${origin%.git}"
 [[ $origin =~ ([^/:]+/[^/]+)$ ]] && origin="$(tr '[:upper:]' '[:lower:]' <<<"${BASH_REMATCH[1]}")" || origin=""
 not_checked() {
@@ -55,7 +60,8 @@ not_checked() {
 # URL="$(gh issue create ...)" is read as URL=$(gh issue create ...).
 unwrap='BEGIN { alarm 2 } s/"\$\((?=\s*gh\s+issue\s)((?:[^()"\x27]++|"[^"]*+"|\x27[^\x27]*+\x27)*+)\)"/\$($1)/g'
 masked="$(perl -0777 -pe "$unwrap" <<<"$cmd" | mask_shell)" || not_checked
-found="$(perl "$HOOK_DIR/../lib/issue-card.pl" "$SHELL_PREFIX_RE" "$dir" "$origin" "${templates[@]}" <<<"$masked")" || not_checked
+found=""
+[ -z "$card" ] || found="$(perl "$HOOK_DIR/../lib/issue-card.pl" "$SHELL_PREFIX_RE" "$dir" "$origin" "${templates[@]}" <<<"$masked")" || not_checked
 
 # card_type <template>: the issue type its file name stands for, empty if unknown
 card_type() {
@@ -84,35 +90,55 @@ while IFS=$'\x1f' read -r kind file detail parent any_parent; do
   types+=("$type") parents+=("$parent")
 done <<<"$found"
 
-if [ "$(jq -r '.hook_event_name // empty' <<<"$payload" 2>/dev/null)" != PostToolUse ]; then
+if [ -z "$post" ]; then
   [ -z "$reasons" ] || jq -n --arg r "${reasons%$'\n'}" \
     '{hookSpecificOutput: {hookEventName: "PreToolUse", permissionDecision: "deny", permissionDecisionReason: $r}}'
   exit 0
 fi
 
-[ "${#types[@]}" -gt 0 ] && [ -n "$origin" ] || exit 0
-urls=() left="$(jq -r '.tool_response | if type == "object" then .stdout // empty else empty end' <<<"$payload" 2>/dev/null)"
-url_re='https://github\.com/([^/[:space:]]+/[^/[:space:]]+)/issues/[0-9]+(.*)'
-while [[ $left =~ $url_re ]]; do
-  left="${BASH_REMATCH[2]}" url="${BASH_REMATCH[0]%"${BASH_REMATCH[2]}"}"
-  [[ $left == '#'* || $(tr '[:upper:]' '[:lower:]' <<<"${BASH_REMATCH[1]}") != "$origin" ]] && continue
-  [[ " ${urls[*]-} " == *" $url "* ]] || urls+=("$url")
-done
+# Only creates outside quotes and heredocs count; each prints its URL as a line of its own.
+creates="$(grep -oE 'gh[[:space:]]+issue[[:space:]]+(create|new)([[:space:]]|$)' <<<"$masked" | wc -l | tr -d ' ')"
+[ "$creates" -gt 0 ] || exit 0
+urls=() repos=() other_hosts=0
+stdout="$(jq -r '.tool_response | if type == "object" then .stdout // empty else empty end' <<<"$payload" 2>/dev/null)"
+url_re='^https://([A-Za-z0-9.-]+)/([A-Za-z0-9._-]+/[A-Za-z0-9._-]+)/issues/[0-9]+$'
+while IFS= read -r line; do
+  line="${line%$'\r'}"
+  [[ $line =~ $url_re ]] || continue
+  if [ "${BASH_REMATCH[1]}" != github.com ]; then
+    other_hosts=$((other_hosts + 1))
+  elif [[ " ${urls[*]-} " != *" $line "* ]]; then
+    urls+=("$line") repos+=("$(tr '[:upper:]' '[:lower:]' <<<"${BASH_REMATCH[2]}")")
+  fi
+done <<<"$stdout"
+# The parser's types pair with this repo's URLs in order, so only a full match gets them.
+own=0
+for r in ${repos[@]+"${repos[@]}"}; do [ "$r" != "$origin" ] || own=$((own + 1)); done
+[ "$own" -eq "${#types[@]}" ] || types=() parents=()
 
 # Runs a command in its own process group, killed as a whole at the limit.
 # shellcheck disable=SC2016
 limit='my $t = shift; my $p = fork // exit 1; if (!$p) { setpgrp(0, 0); exec @ARGV; exit 127 }
   $SIG{ALRM} = sub { kill "TERM", -$p; print "issue-meta: timed out after ${t}s\n"; exit 124 };
   alarm $t; waitpid $p, 0; exit $? >> 8'
-out="" spent=$SECONDS
-if [ "${#urls[@]}" -ne "${#types[@]}" ]; then
-  out="found ${#urls[@]} issue URLs for ${#types[@]} gh issue create; nothing set. Run ai-kit-issue-meta.sh on the new issue."
+out="" spent=$SECONDS j=0
+if [ $((${#urls[@]} + other_hosts)) -ne "$creates" ]; then
+  out="found $((${#urls[@]} + other_hosts)) issue URLs for $creates gh issue create; nothing set. Run ai-kit-issue-meta.sh <url> --status Backlog on each new issue."
 else
   for i in "${!urls[@]}"; do
     # hooks.json cancels the hook at 60s and drops its output.
     ((SECONDS - spent < 35)) || { out+="out of time, nothing set on ${urls[i]}"$'\n'; continue; }
-    out+="$(perl -e "$limit" "${AI_KIT_ISSUE_CARD_TIMEOUT:-20}" bash "$HOOK_DIR/../ai-kit-issue-meta.sh" "${urls[i]}" --only-unset --status Backlog \
-      ${types[i]:+--type "${types[i]}"} ${parents[i]:+--parent "${parents[i]}"} 2>&1)"$'\n'
+    extra=()
+    if [ "${#types[@]}" -gt 0 ] && [ "${repos[i]}" = "$origin" ]; then
+      extra=(${types[j]:+--type "${types[j]}"} ${parents[j]:+--parent "${parents[j]}"})
+      j=$((j + 1))
+    else
+      # projectItems misses a card on another owner's board; issue-meta's add then returns that card.
+      on="$(perl -e "$limit" "${AI_KIT_GH_TIMEOUT:-10}" gh issue view "${urls[i]}" --json projectItems --jq '.projectItems | length' 2>/dev/null)"
+      [[ $on =~ ^[1-9] ]] && continue
+    fi
+    out+="${urls[i]}: $(perl -e "$limit" "${AI_KIT_ISSUE_CARD_TIMEOUT:-20}" bash "$HOOK_DIR/../ai-kit-issue-meta.sh" "${urls[i]}" --only-unset --status Backlog \
+      ${extra[@]+"${extra[@]}"} 2>&1)"$'\n'
   done
 fi
 [ -z "${out//$'\n'/}" ] || jq -n --arg c "issue-card: ${out%$'\n'}" \

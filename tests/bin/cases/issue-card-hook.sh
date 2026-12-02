@@ -57,9 +57,19 @@ printf '%s\n' "\$*" >>"$TMP/meta.log"
 echo "\${META_OUT:-issue-meta: #7 set type, board}" >&2
 exit "\${META_RC:-0}"
 STUB
+mkdir -p "$TMP/stubbin"
+cat >"$TMP/stubbin/gh" <<STUB
+#!/usr/bin/env bash
+printf '%s\n' "\$*" >>"$TMP/gh.log"
+[ "\$1 \$2" = "issue view" ] && echo "\${GH_ON_BOARD:-0}"
+exit 0
+STUB
+chmod +x "$TMP/stubbin/gh"
+export PATH="$TMP/stubbin:$PATH"
 post() {
   # post <cwd> <command> <stdout> -> additionalContext; the calls land in META
   : >"$TMP/meta.log"
+  : >"$TMP/gh.log"
   CTX=$(jq -n --arg c "$2" --arg d "$1" --arg o "$3" \
     '{hook_event_name: "PostToolUse", tool_name: "Bash", tool_input: {command: $c}, cwd: $d,
       tool_response: {stdout: $o, stderr: "", interrupted: false, isImage: false}}' |
@@ -330,15 +340,33 @@ post "$NL" "gh issue create -t x -F $B/bug.md; gh issue list" "$U/7"$'\n'"$U/8"
 assert "more URLs than creates sets nothing and says so" '[ -z "$META" ] && [ -n "$CTX" ]'
 post "$NL" "gh issue create -t x -F $B/bug.md || true" "HTTP 403"
 assert "no URL sets nothing and says so" '[ -z "$META" ] && [ -n "$CTX" ]'
-post "$NL" "gh issue create -t x -F $B/bug.md" "$U/7#issuecomment-1 $U/7"
+post "$NL" "gh issue create -t x -F $B/bug.md" "$U/7#issuecomment-1"$'\n'"$U/7"
 assert "a comment link is not a second URL" '[ "$META" = "$U/7 --only-unset --status Backlog --type Bug" ]'
 post "$NL" "gh issue create -t x -F $B/bug.md -R other/app" "https://github.com/other/app/issues/7"
-assert "another repo sets nothing" '[ -z "$META$CTX" ]'
+assert "-R other/app is boarded without a type" '[ "$META" = "https://github.com/other/app/issues/7 --only-unset --status Backlog" ]'
+post "$NL" "GH_REPO=other/app gh issue create -t x -F $B/bug.md" "https://github.com/other/app/issues/7"
+assert "a GH_REPO= create is boarded without a type" '[ "$META" = "https://github.com/other/app/issues/7 --only-unset --status Backlog" ]'
+post "$NL" "cd $TMP/nomarker && gh issue create -t x -b hi" "$U/7"
+assert "cd <repo> && gh issue create is boarded" '[ "$META" = "$U/7 --only-unset --status Backlog" ]'
+post "$NL" "gh issue create -t x -F $B/bug.md && gh issue view 12 --comments" "$U/7"$'\n'"See https://github.com/acme/demo/issues/12 for context"
+assert "a URL inside a line is not boarded" '[ "$META" = "$U/7 --only-unset --status Backlog --type Bug" ]'
+post "$NL" "rg 'gh issue create' docs" "$U/7"
+assert "gh issue create inside quotes boards nothing" '[ -z "$META$CTX" ]'
+post "$NL" "gh issue create -t x -b hi -R acme/ghe" "https://eneco-bv.ghe.com/acme/ghe/issues/7"
+assert "an issue on another host is ignored" '[ -z "$META$CTX" ]'
+post "$TMP/nomarker" "gh issue create -t x -b hi" "$U/7"$'\n'"$U/8"
+assert "unwired: more URLs than creates sets nothing and says so" '[ -z "$META" ] && grep -qF "found 2 issue URLs" <<<"$CTX"'
+GH_ON_BOARD=1 post "$TMP/nomarker" "gh issue create -t x -b hi --project Roadmap" "$U/7"
+assert "an issue already on a board is left alone" '[ -z "$META" ] && grep -qF "issue view $U/7" "$TMP/gh.log"'
+export META_RC=1 META_OUT="issue-meta: no board found on the open issues, board and Status skipped"
+post "$TMP/nomarker" "gh issue create -t x -b hi" "$U/7"
+assert "no board is a message with the URL" '[ "$RC" -eq 0 ] && [ -z "$BLOCK" ] && grep -qF "$U/7" <<<"$CTX" && grep -qF "no board found" <<<"$CTX"'
+unset META_RC META_OUT
 post "$NL" "gh issue list" "$U/7"
 assert "another command sets nothing" '[ -z "$META$CTX" ]'
-for d in skipped yml; do
+for d in skipped nomarker yml norepo; do
   post "$TMP/$d" "gh issue create -t x -F $B/bug.md" "$U/7"
-  assert "$d sets nothing" '[ -z "$META$CTX" ]'
+  assert "$d is boarded without a type" '[ "$META" = "$U/7 --only-unset --status Backlog" ]'
 done
 export META_RC=2 META_OUT="issue-meta: boom"
 post "$NL" "gh issue create -t x -F $B/bug.md" "$U/7"
