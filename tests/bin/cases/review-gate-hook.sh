@@ -326,6 +326,23 @@ for c in "git push" "git push origin" "git push -u origin"; do
   OUT=$(fire "$S" "$c")
   assert "unreviewed HEAD, push without refspec is denied: $c" 'grep -q "HEAD tree .* has no APPROVE" <<<"$OUT"'
 done
+for c in ">/dev/null git push origin" "2>/dev/null git push origin" "echo a && >x git push origin" \
+  "> /dev/null git push origin" "2> /dev/null git push origin" "&>x git push origin" ">>log git push origin" \
+  "2>/dev/null >x git push origin" "FOO=1 >x git push origin" "env FOO=1 >x git push origin" \
+  "FOO=1 2>/dev/null >x git push origin"; do
+  OUT=$(fire "$S" "$c")
+  assert "a leading redirect does not hide the git push: $c" 'grep -q "HEAD tree .* has no APPROVE" <<<"$OUT"'
+done
+for c in "x=1 >y git commit -m x" ">x>y git commit -m x"; do
+  OUT=$(fire "$S" "$c")
+  assert "a leading redirect does not hide the git commit: $c" 'grep -q "staged tree .* has no APPROVE" <<<"$OUT"'
+done
+OUT=$(fire "$S" "git status &&>x git commit -am x")
+assert "a redirect glued to && does not hide the git commit" 'grep -q "stage explicitly, then /ai:review" <<<"$OUT"'
+for c in "echo hi >/dev/null" "> git push origin" ">xgit push origin"; do
+  OUT=$(fire "$S" "$c")
+  assert "a redirect target is not a git command: $c" '[ -z "$OUT" ]'
+done
 git -C "$S" switch -q c
 DSHA="$(git -C "$S" rev-parse d)"
 for c in "git push origin $DSHA:refs/heads/x" "git push origin d" "git push origin +d:main" "git push origin HEAD~1:main" \

@@ -231,6 +231,9 @@ unquoted="$(perl -0777 -pe '
   s/([<>])&/$1/g; s/(?<!&)&(>>?)/$1/g; s/>\|/>/g;
 ' <<<"$code")"
 prefix_re='^[[:space:]]*(\{|!|then|do|else|time|env|command|eval|exec|nice|sudo|xargs)[[:space:]]+(.*)$'
+# Bash allows redirects before the command name and after assignments: `FOO=1 >x>y git push`.
+# Group 1 keeps the assignments; a target ends at a space or at the next redirect.
+redir_re='^([[:space:]]*([A-Za-z_][A-Za-z0-9_]*=[^[:space:]]*[[:space:]]+)*)[0-9]*[<>]+[[:space:]]*[^[:space:]<>]+([[:space:]]+|([<>]))(.*)$'
 git_re='^[[:space:]]*(([A-Za-z_][A-Za-z0-9_]*=[^[:space:]]*[[:space:]]+)*)([^[:space:]]*/)?git(([[:space:]]+(-[Cc][[:space:]]+[^[:space:]]+|--(git-dir|work-tree|namespace)[[:space:]]+[^[:space:]]+|--[a-z-]+(=[^[:space:]]+)?|-[A-Za-z]))*)[[:space:]]+([a-z-]+)([[:space:]]+(.*))?$'
 cd_re='^[[:space:]]*(cd|pushd)([[:space:]]+([^[:space:]]*))?[[:space:]]*$'
 c_re='-C[[:space:]]+([^[:space:]]+)(.*)'
@@ -247,7 +250,11 @@ nl=$'\n'
 base="$cwd" base_ok=1 staged=0 committed=0 moved=0
 while IFS= read -r seg; do
   seg="${seg%%)*}"
-  while [[ $seg =~ $prefix_re ]]; do seg="${BASH_REMATCH[2]}"; done
+  while :; do
+    if [[ $seg =~ $prefix_re ]]; then seg="${BASH_REMATCH[2]}"
+    elif [[ $seg =~ $redir_re ]]; then seg="${BASH_REMATCH[1]}${BASH_REMATCH[4]}${BASH_REMATCH[5]}"
+    else break; fi
+  done
   if [[ $seg =~ $cd_re ]]; then
     base="$(resolve "$cwd" "${BASH_REMATCH[3]}")" && base_ok=1 || base_ok=0
     continue
