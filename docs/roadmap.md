@@ -80,6 +80,8 @@ _Last reconciled: 2026-12-02 against 110 open issues (#356 fixed in a held commi
 - **#315** `enhancement`: setup-gh-workflow: run the DoR check when a card moves to Doing. The `dor-dod-enforcement.yml` template only reacts to the `status:in-progress` label, which board repos no longer set (v2.26.0). Trigger on the board Status change too, or run the check when the kit moves a card. Deferred: parked from the #313 review to keep that slice small. 2026-11-22.
 - **#346** `enhancement`: the `reviewer` subagent records the APPROVE for the staged tree itself when its verdict is APPROVE, so the lead never approves its own work; update the review skill's Approve step. Release stays user-triggered. Deferred: the auto-mode classifier may also deny a reviewer-run approve, so it needs a live trial in one lead session and the user's go on the release hand-off. 2026-11-23.
 
+- **#362** `catalog-candidate`: trial RELAI agent-eval-loop as a repeatable meter for setup changes in a consuming React+vitest app (5 frozen evals from merged PRs, current setup vs one change, Merge-ready rate plus cost per solved task). Deferred: run only when a setup comparison is wanted; re-check upstream maturity first. 2026-12-03.
+
 ## P3 — backlog
 
 - **#361** `bug` — review-gate: more forms still hide git from the gate (`if git commit; then`, `> >(cat) git commit`, `{fd}>x git commit`); found in the #356 review. 2026-12-02.
