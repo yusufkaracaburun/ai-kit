@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# Claude Code UserPromptSubmit hook: remind a lead session of the reply contract.
+# Claude Code UserPromptSubmit hook: remind a lead session of the reply contract,
+# and a session without a role to register one while peers are live.
 # Always exits 0. Silent without jq or python3, on purpose.
 
 set -uo pipefail
@@ -31,13 +32,27 @@ role="$(awk '
   fm && /^---$/ { exit }
   fm && index($0, "role: ") == 1 { print substr($0, 7); exit }
 ' "$claim" 2>/dev/null)"
-[ "$role" = "lead" ] || exit 0
 
 prompt="$(read_field '.prompt')"
 [ -z "$prompt" ] && exit 0
+# Replies after agent results and task notifications still reach the user.
 case "$prompt" in
-  /*|!*|'<cross-session-message'*|'<agent-message'*|'<task-notification'*) exit 0 ;;
+  /*|!*|'<cross-session-message'*) exit 0 ;;
 esac
+
+if [ "$role" != "lead" ]; then
+  [ -z "$role" ] || exit 0
+  # SessionStart asks for a role once; a session that skipped it never got this nudge.
+  hook_dir="$(cd "$(dirname "$0")" && pwd)"
+  claim_sh=""
+  for cand in "$hook_dir/../bin/ai-kit-claim.sh" "$hook_dir/../ai-kit-claim.sh"; do
+    [ -x "$cand" ] && { claim_sh="$(cd "$(dirname "$cand")" && pwd)/ai-kit-claim.sh"; break; }
+  done
+  [ -n "$claim_sh" ] || exit 0
+  "$claim_sh" --session "$session" show 2>/dev/null | grep -q '^| .* ago |$' || exit 0
+  echo "No role in your ai-kit claim while peer sessions are live: run \`$claim_sh set role=<lead|build|design|e2e|review> owns=…\` now. If the user named this session lead, that is role=lead."
+  exit 0
+fi
 
 echo 'Lead reply: open with the status block in a ```yaml fence, keys Doing / Where / Needs-you (count) / Advice; the recommendation goes in the same turn as any question; invoke the phase skill, do not name it; after the first lookup, lookups go to an agent; briefs carry "Decisions in force"; general-purpose spawns for CLI, browser or mechanical work pass model "sonnet".'
 exit 0

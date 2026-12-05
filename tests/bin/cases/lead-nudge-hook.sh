@@ -23,10 +23,13 @@ echo "=== lead-nudge: lead prompts ==="
 OUT=$(fire lead1 "wat is de status van de PR")
 assert "lead + normal prompt prints the line" '[ "$OUT" = "$LINE" ]'
 assert "nudge names the yaml fence" '[[ "$OUT" == *'"'"'```yaml'"'"'* ]]'
-for p in "/ai:tdd" "!git status" "<cross-session-message from=\"p\">x</cross-session-message>" \
-  "<agent-message from=\"b\">x</agent-message>" "<task-notification>x</task-notification>"; do
+for p in "/ai:tdd" "!git status" "<cross-session-message from=\"p\">x</cross-session-message>"; do
   OUT=$(fire lead1 "$p")
   assert "lead + skip prefix is silent: ${p:0:24}" '[ -z "$OUT" ]'
+done
+for p in "<agent-message from=\"b\">x</agent-message>" "<task-notification>x</task-notification>"; do
+  OUT=$(fire lead1 "$p")
+  assert "lead + relayed result still nudges: ${p:0:20}" '[ "$OUT" = "$LINE" ]'
 done
 
 echo "=== lead-nudge: not lead ==="
@@ -35,6 +38,19 @@ OUT=$(fire build1 "wat is de status")
 assert "role=build is silent" '[ -z "$OUT" ]'
 OUT=$(fire noclaim "wat is de status")
 assert "no claim is silent" '[ -z "$OUT" ]'
+
+echo "=== lead-nudge: no role ==="
+# section: lead-nudge-no-role
+bash "$AIKIT/bin/ai-kit-claim.sh" --session norole1 set repo=demo >/dev/null
+OUT=$(fire norole1 "wat is de status")
+assert "no role, no live peers is silent" '[ -z "$OUT" ]'
+mkdir -p "$TMP_H/.claude/sessions"
+printf '{"pid":%s,"sessionId":"peer1","cwd":"/x","name":"peer","status":"idle","updatedAt":1}\n' $$ \
+  > "$TMP_H/.claude/sessions/$$.json"
+OUT=$(fire norole1 "jij bent lead")
+assert "no role + live peer asks to register" '[[ "$OUT" == "No role in your ai-kit claim"*"set role="*"role=lead." ]]'
+OUT=$(fire build1 "wat is de status")
+assert "role=build stays silent with live peer" '[ -z "$OUT" ]'
 
 echo "=== lead-nudge: failure safety ==="
 # section: lead-nudge-safety

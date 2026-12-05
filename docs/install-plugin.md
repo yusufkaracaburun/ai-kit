@@ -114,7 +114,8 @@ Bundled (via `workflow/.claude-plugin/plugin.json`):
   Turn it off with `ai-kit-claim.sh set role=build`. ADR-0017.
 - The UserPromptSubmit lead-nudge hook (`workflow/bin/hooks/lead-nudge.sh`). In a
   `role=lead` session, prints one line restating the lead reply contract before
-  each user prompt; silent otherwise. ADR-0017.
+  each user prompt; a session with no role, while peers are live, is asked to
+  register one; silent otherwise. ADR-0017.
 - The advisory project hooks: `search-delegation-check.sh` and
   `build-delegation-check.sh` (PreToolUse), `phase-check.sh`
   (UserPromptSubmit) and `context-drift-check.sh` (PostToolUse). Each is
