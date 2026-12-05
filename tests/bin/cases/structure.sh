@@ -8,7 +8,7 @@ source "$AIKIT/tests/bin/lib/harness.sh"
 echo "=== skills-count ==="
 # section: skills-count
 SKILL_COUNT=$(find "$AIKIT/workflow/skills" -name SKILL.md | wc -l | tr -d ' ')
-assert "32 skills" '[ "$SKILL_COUNT" -eq 32 ]'
+assert "33 skills" '[ "$SKILL_COUNT" -eq 33 ]'
 assert "plugin payload carries the changelog" '[ -f "$AIKIT/workflow/CHANGELOG.md" ]'
 assert "checkpoint skill exists" '[ -f "$AIKIT/workflow/skills/checkpoint/SKILL.md" ]'
 assert "resume skill exists" '[ -f "$AIKIT/workflow/skills/resume/SKILL.md" ]'
@@ -102,6 +102,12 @@ for item in "text" "tokens" "no hardcoded values" "icons and states"; do
   assert "design-to-code checklist has code item: $item" "grep -q \"\\*\\*$item\\*\\*\" \"\$AIKIT/workflow/skills/design-to-code/SKILL.md\""
 done
 assert "design-to-code ends every run with AskUserQuestion" 'grep -q "AskUserQuestion" "$AIKIT/workflow/skills/design-to-code/SKILL.md"'
+assert "score skill delegates scoring to judge" 'grep -q "subagent_type=ai:judge" "$AIKIT/workflow/skills/score/SKILL.md"'
+assert "score skill writes the checklist blind via explore" 'grep -q "subagent_type=ai:explore" "$AIKIT/workflow/skills/score/SKILL.md"'
+assert "score skill leaves evidence to a collector, not qa-runner" '! grep -q "qa-runner" "$AIKIT/workflow/skills/score/SKILL.md" && grep -q "general-purpose" "$AIKIT/workflow/skills/score/SKILL.md"'
+assert "score skill counts an unstable item as FAIL" 'grep -q "\*\*unstable\*\*" "$AIKIT/workflow/skills/score/SKILL.md"'
+assert "score skill and judge print the same full evidence hash command" 'c=$(grep -m1 "^(cd \"<dir>\" && test -n" "$AIKIT/workflow/skills/score/SKILL.md"); [ -n "$c" ] && grep -qF -- "$c" "$AIKIT/workflow/agents/judge.md"'
+assert "judge has a score mode" 'grep -q "Score mode" "$AIKIT/workflow/agents/judge.md"'
 assert "judge gives no partial credit" 'grep -q "No partial credit" "$AIKIT/workflow/agents/judge.md"'
 assert "judge scores the lowest component" 'grep -q "lowest component" "$AIKIT/workflow/agents/judge.md"'
 assert "judge stops at the round cap" 'grep -qF "STOP (cap reached, ask user)" "$AIKIT/workflow/agents/judge.md"'
@@ -315,7 +321,7 @@ assert "design-to-code reviewer targets the uncommitted working tree" 'grep -qF 
 assert "design-to-code fixes drift frame first, then code" 'grep -qF "frame first, then code" "$D2C" && grep -qF "Drift is fixed frame-first." "$AIKIT/standards/rules/design-leads.mini.md"'
 assert "design-to-code drops the stale mobile and quota lines" '! grep -qF "Mobile is not designed in Paper yet" "$D2C" && ! grep -qF "100 MCP calls per week" "$D2C" "$AG/designer.md"'
 GF="$AIKIT/standards/rules/grill-first.mini.md"
-for s in grill-with-docs validate-idea design-to-code; do
+for s in grill-with-docs validate-idea design-to-code score; do
   assert "grill-first phase table lists $s" "grep -E '^ +\\|' \"\$GF\" | grep -qF '\`$s\`'"
 done
 assert "grill-first names the real deployment-on-demand path" 'p=standards/rules/feedback/deployment-on-demand.mini.md; grep -qF "$p" "$GF" && [ -f "$AIKIT/$p" ]'

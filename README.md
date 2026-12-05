@@ -23,7 +23,7 @@ Cursor and other hosts: see [Install](#install).
 
 | Primitive | Count | Reaches |
 | --------- | -----:| ------- |
-| Skills | 32 | Claude Code · Cursor |
+| Skills | 33 | Claude Code · Cursor |
 | Subagents | 7 | Claude Code |
 | Slash commands | 9 | Claude Code · Cursor |
 | Hooks | 19 plugin-wired entries over 15 scripts (`workflow/hooks/hooks.json`) | Claude Code |
@@ -80,13 +80,13 @@ First moves:
 
 ## The agile lifecycle
 
-32 skills covering one loop — idea to retro:
+33 skills covering one loop — idea to retro:
 
 | Phase | Skills |
 | ----- | ------ |
 | Ideation | `grill-with-docs` · `to-prd` · `should-i-use` · `validate-idea` |
 | Development | `to-issues` → `triage` → `tdd` · `design-to-code` · `clone-website` |
-| Testing | `review` · `qa` · `diagnose` |
+| Testing | `review` · `qa` · `diagnose` · `score` |
 | Deployment | project release procedure (see `deployment-on-demand` rule) |
 | Ops & review | `retro` · `feedback` · `workflow-audit` |
 | Session continuity | `checkpoint` ↔ `resume` |

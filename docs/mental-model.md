@@ -1,6 +1,6 @@
 # Mental model
 
-How the 32 skills fit together, plus the 7 subagents and 9 slash commands they call. Read this once; refer back when picking the right skill (or subagent, or command) for a turn.
+How the 33 skills fit together, plus the 7 subagents and 9 slash commands they call. Read this once; refer back when picking the right skill (or subagent, or command) for a turn.
 
 For "what is a skill vs a subagent vs a slash command?" see [glossary.md](glossary.md). For "I want to add X — which primitive?" see [primitives.md](primitives.md).
 
@@ -13,7 +13,7 @@ For "what is a skill vs a subagent vs a slash command?" see [glossary.md](glossa
    │   DEVELOPMENT   to-issues → triage → tdd
    │      │
    │      ▼
-   │   TESTING       review · qa · diagnose
+   │   TESTING       review · qa · diagnose · score
    │      │
    │      ▼
    │   DEPLOYMENT    (project release procedure)
@@ -40,6 +40,7 @@ For "what is a skill vs a subagent vs a slash command?" see [glossary.md](glossa
 | Get a second pass on a diff before PR | `review` |
 | Smoke-test a running web app | `qa` |
 | Hunt a hard bug or perf regression | `diagnose` |
+| Score or compare layouts, screens or copy 0-100 on a frozen checklist | `score` |
 | Remove dead code, unused packages or slow Docker layers, measured before and after | `optimize` |
 | Close a sprint or cycle | `retro` |
 | Audit the kit workflow and compare with the previous run | `workflow-audit` |
@@ -60,6 +61,7 @@ For "what is a skill vs a subagent vs a slash command?" see [glossary.md](glossa
 | `qa` skill on Claude Code | `qa-runner` (full QA pass, web only — Playwright/CLI tests, structured findings report; large browser output stays isolated) |
 | A blocker from `review`, or the "acceptance criteria met" claim before `autonomous` ships | `verifier` (adversarial check of one claim — REFUTED / CONFIRMED / UNTESTABLE, verdict only; pinned to `opus` with a `model-pin` reason) |
 | `design-to-code` audit, after each build or fix round | `judge` (scores a deliverable against a fixed yes/no checklist with evidence per item, lowest component is the score, at most 2 fix rounds, verdict and fix list only; pinned to `opus` with a `model-pin` reason) |
+| `score` skill | `judge` (score mode, two parallel runs) + `explore` (blind checklist writer) + general-purpose collector |
 | `tdd` skill on Claude Code, change spans ≥3 files; `autonomous` per issue | `builder` (whole red→green→refactor pass against the acceptance criteria; returns a Changed/Tests report opening with the diff stat and the verbatim test count, takes heavy runs only when the brief grants them, never commits or discards work; pinned to `opus` with a `model-pin` reason) |
 | `design-to-code` build flow, one per frame | `designer` (UI from a design frame against the project's own tokens and components; Design sources / Changed / States / Verified report, never commits; Paper design mode when the brief makes the Paper design the deliverable; pinned to `opus` with a `model-pin` reason) |
 | Codebase walk from `diagnose`, `to-issues` | `explore` (read-only sweeps, ≤300 lines, structured return; pinned to `sonnet` with a `model-pin` reason) |

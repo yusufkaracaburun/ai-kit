@@ -24,7 +24,7 @@ A fact you can look up is never a question, and a conventional default does not 
    | ----- | ----- |
    | Ideation — scope, requirements | `validate-idea`, `grill-with-docs`, `to-prd` |
    | Development — backlog → build | `to-issues` → `triage` → `tdd`; `design-to-code` for screens with a design |
-   | Testing — test & fix | `tdd`, `review`, `qa`, `diagnose` |
+   | Testing — test & fix | `tdd`, `review`, `qa`, `diagnose`, `score` |
    | Deployment — release | the project's release procedure (`deployment-on-demand` rule, `standards/rules/feedback/deployment-on-demand.mini.md`) |
    | Ops — feedback, retrospective | `retro` |
 
