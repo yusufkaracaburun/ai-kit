@@ -1,5 +1,10 @@
 # Changelog
 
+## 2.42.1 — 2026-12-05
+
+### Fixed
+- lead-nudge: a session without a claim role is asked to register one while peer sessions are live; leads also get the reply contract on turns that carry an agent result or task notification.
+
 ## 2.42.0 — 2026-12-02
 
 ### Added
