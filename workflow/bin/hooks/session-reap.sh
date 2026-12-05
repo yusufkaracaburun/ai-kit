@@ -6,8 +6,9 @@
 # CLAUDE_ENV_FILE, so everything a session starts carries its id in its env.
 # A target has ppid 1, this user's uid, and AI_KIT_SESSION_ID in its env
 # (read with `ps -E`) naming either the ending session (SessionEnd) or a
-# session with no live entry in ~/.claude/sessions (both events). Registry
-# unreadable: only the ending session. No readable env: never a target.
+# session with no live entry in any registry (~/.claude/sessions,
+# $CLAUDE_CONFIG_DIR/sessions, ~/.claude-*/sessions; both events). Any
+# registry unreadable, or none present: only the ending session. No readable env: never a target.
 # TERM, then KILL whatever is alive ~2s later; each kill is logged to
 # ${XDG_STATE_HOME:-~/.local/state}/ai-kit/session-reap.log.
 #
@@ -60,16 +61,24 @@ reap() {
 # sweep <event> <ending sid or empty>
 sweep() {
   local event="$1" ending="$2" reg f pid live="" scan=0 log targets sid pids=()
-  reg="$HOME/.claude/sessions"
-  if [ -d "$reg" ] && [ -r "$reg" ]; then
+  # Same registry set as bin/ai-kit-claim.sh registry_dirs.
+  # shortcut: a config dir outside ~/.claude, ~/.claude-* and our own
+  # CLAUDE_CONFIG_DIR is not seen; list it here once such a setup exists.
+  for reg in "$HOME/.claude/sessions" ${CLAUDE_CONFIG_DIR:+"$CLAUDE_CONFIG_DIR/sessions"} "$HOME"/.claude-*/sessions; do
+    [ -d "$reg" ] || continue
+    # One unreadable registry hides live sessions: reap only the ending one.
+    if ! [ -r "$reg" ] || ! [ -x "$reg" ]; then
+      scan=0 live=""
+      break
+    fi
+    [ "$scan" = 1 ] || live=" $(read_field '.session_id') "
     scan=1
-    live=" $(read_field '.session_id') "
     for f in "$reg"/*.json; do
       [ -f "$f" ] || continue
       pid="$(registry_get pid "$f")"
       { [ -n "$pid" ] && kill -0 "$pid" 2>/dev/null; } && live+="$(registry_get sessionId "$f") "
     done
-  fi
+  done
   [ "$scan" = 1 ] || [ -n "$ending" ] || return 0
 
   # ps -E appends the env after the args; the last marker on the line wins.

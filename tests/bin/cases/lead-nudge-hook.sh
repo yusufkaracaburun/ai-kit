@@ -5,10 +5,11 @@ AIKIT="$(cd "$(dirname "$0")/../../.." && pwd)"
 source "$AIKIT/tests/bin/lib/harness.sh"
 
 HOOK="$AIKIT/bin/hooks/lead-nudge.sh"
-LINE='Lead reply: open with the status block in a ```yaml fence, keys Doing / Where / Needs-you (count) / Advice; the recommendation goes in the same turn as any question; invoke the phase skill, do not name it; after the first lookup, lookups go to an agent; briefs carry "Decisions in force"; general-purpose spawns for CLI, browser or mechanical work pass model "sonnet".'
+LINE='Lead reply: open with the status block in a ```yaml fence, keys Doing / Where / Needs-you (count) / Advice; the recommendation goes in the same turn as any question; invoke the phase skill, do not name it; after the first lookup, lookups go to an agent; briefs carry "Decisions in force"; general-purpose spawns for CLI, browser or mechanical work pass model "sonnet". The block opens every reply, one-word replies ("ok", "bedankt") included; terse or caveman voice does not drop it.'
 
 TMP_H=$(mktemp -d)
 export HOME="$TMP_H"
+unset CLAUDE_CONFIG_DIR  # a real config dir would leak live peers in
 bash "$AIKIT/bin/ai-kit-claim.sh" --session lead1 set role=lead >/dev/null
 bash "$AIKIT/bin/ai-kit-claim.sh" --session build1 set role=build >/dev/null
 
@@ -22,14 +23,15 @@ echo "=== lead-nudge: lead prompts ==="
 # section: lead-nudge-fires
 OUT=$(fire lead1 "wat is de status van de PR")
 assert "lead + normal prompt prints the line" '[ "$OUT" = "$LINE" ]'
+OUT=$(fire lead1 "ok")
+assert "lead + one-word prompt prints the line" '[ "$OUT" = "$LINE" ]'
+assert "nudge says terse voice keeps the block" '[[ "$OUT" == *"caveman voice does not drop it"* ]]'
 assert "nudge names the yaml fence" '[[ "$OUT" == *'"'"'```yaml'"'"'* ]]'
-for p in "/ai:tdd" "!git status" "<cross-session-message from=\"p\">x</cross-session-message>"; do
+OUT=$(fire lead1 "!git status")
+assert "lead + shell escape is silent" '[ -z "$OUT" ]'
+for p in "/ai:tdd" "<cross-session-message from=\"p\">x</cross-session-message>" "<agent-message from=\"b\">x</agent-message>" "<task-notification>x</task-notification>"; do
   OUT=$(fire lead1 "$p")
-  assert "lead + skip prefix is silent: ${p:0:24}" '[ -z "$OUT" ]'
-done
-for p in "<agent-message from=\"b\">x</agent-message>" "<task-notification>x</task-notification>"; do
-  OUT=$(fire lead1 "$p")
-  assert "lead + relayed result still nudges: ${p:0:20}" '[ "$OUT" = "$LINE" ]'
+  assert "lead + skill, peer or relayed prompt nudges: ${p:0:20}" '[ "$OUT" = "$LINE" ]'
 done
 
 echo "=== lead-nudge: not lead ==="

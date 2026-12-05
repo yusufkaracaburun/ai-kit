@@ -14,6 +14,7 @@ HOOK="$AIKIT/bin/hooks/session-reap.sh"
 # the registry is ours.
 TMP_H=$(mktemp -d)
 export HOME="$TMP_H/home"
+unset CLAUDE_CONFIG_DIR  # a real config dir would leak live peers in
 export XDG_STATE_HOME="$TMP_H/state"
 REG="$HOME/.claude/sessions"
 LOG="$XDG_STATE_HOME/ai-kit/session-reap.log"
@@ -82,12 +83,16 @@ kill -KILL "$ORPHAN"
 registry own-1 "$$"
 registry live-1 "$$"
 registry gone-1 99999999
+# A session started with CLAUDE_CONFIG_DIR=~/.claude-<alias> registers there.
+mkdir -p "$HOME/.claude-alt/sessions"
+printf '{"pid":%s,"sessionId":"alt-1","cwd":"/x","name":"x","status":"idle"}\n' "$$" > "$HOME/.claude-alt/sessions/alt-1.json"
 
 echo "=== session-reap: startup kills orphans of dead sessions ==="
 # section: session-reap-startup
 orphan dead-1; O_DEAD=$ORPHAN
 orphan gone-1; O_GONE=$ORPHAN
 orphan live-1; O_LIVE=$ORPHAN
+orphan alt-1; O_ALT=$ORPHAN
 orphan -; O_BARE=$ORPHAN
 env AI_KIT_SESSION_ID=dead-1 "$NODE" -e "$TIMER" >/dev/null 2>&1 &
 CHILD=$!
@@ -97,6 +102,7 @@ fire "$(start)"
 assert "orphan of a session with no registry entry is killed" '! alive "$O_DEAD"'
 assert "orphan of a registry entry whose pid is dead is killed" '! alive "$O_GONE"'
 assert "orphan of a live session survives" 'alive "$O_LIVE"'
+assert "orphan of a live session in ~/.claude-*/sessions survives" 'alive "$O_ALT"'
 assert "orphan without a marker survives" 'alive "$O_BARE"'
 assert "non-orphan with a dead sid survives" 'alive "$CHILD"'
 
@@ -127,12 +133,20 @@ echo "=== session-reap: registry unreadable fails closed ==="
 orphan dead-3; O_NOREG=$ORPHAN
 orphan ending-1; O_ENDING=$ORPHAN
 mv "$REG" "$REG.away"
+rm -rf "$HOME/.claude-alt"
 fire "$(start)"
 assert "startup without registry -> dead-sid orphan survives" 'alive "$O_NOREG"'
 fire "$(end ending-1)"
 assert "SessionEnd without registry -> ending-sid orphan still dies" '! alive "$O_ENDING"'
 assert "SessionEnd without registry -> dead-sid orphan survives" 'alive "$O_NOREG"'
 mv "$REG.away" "$REG"
+orphan dead-4; O_UNREAD=$ORPHAN
+mkdir -p "$HOME/.claude-a/sessions" "$HOME/.claude-b/sessions"
+chmod 000 "$HOME/.claude-a/sessions"
+fire "$(start)"
+assert "one unreadable registry -> dead-sid orphan survives, readable ones later do not override" 'alive "$O_UNREAD"'
+chmod 755 "$HOME/.claude-a/sessions"
+rm -rf "$HOME/.claude-a" "$HOME/.claude-b"
 
 echo "=== session-reap: malformed input ==="
 # section: session-reap-malformed

@@ -35,9 +35,9 @@ role="$(awk '
 
 prompt="$(read_field '.prompt')"
 [ -z "$prompt" ] && exit 0
-# Replies after agent results and task notifications still reach the user.
+# A `!` shell escape gets no reply; every other prompt does, skills and peer messages included.
 case "$prompt" in
-  /*|!*|'<cross-session-message'*) exit 0 ;;
+  !*) exit 0 ;;
 esac
 
 if [ "$role" != "lead" ]; then
@@ -54,5 +54,5 @@ if [ "$role" != "lead" ]; then
   exit 0
 fi
 
-echo 'Lead reply: open with the status block in a ```yaml fence, keys Doing / Where / Needs-you (count) / Advice; the recommendation goes in the same turn as any question; invoke the phase skill, do not name it; after the first lookup, lookups go to an agent; briefs carry "Decisions in force"; general-purpose spawns for CLI, browser or mechanical work pass model "sonnet".'
+echo 'Lead reply: open with the status block in a ```yaml fence, keys Doing / Where / Needs-you (count) / Advice; the recommendation goes in the same turn as any question; invoke the phase skill, do not name it; after the first lookup, lookups go to an agent; briefs carry "Decisions in force"; general-purpose spawns for CLI, browser or mechanical work pass model "sonnet". The block opens every reply, one-word replies ("ok", "bedankt") included; terse or caveman voice does not drop it.'
 exit 0

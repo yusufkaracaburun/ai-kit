@@ -93,7 +93,7 @@ The plugin's PreToolUse hook `workflow/bin/hooks/lead-guard.sh`. For a session w
 
 ### Lead-nudge
 
-The plugin's UserPromptSubmit hook `workflow/bin/hooks/lead-nudge.sh`. For a session with *claim role* `lead`, it prints one line before each user prompt that restates the lead reply contract, also on turns that carry an agent result or task notification; slash commands, `!bash` and relayed peer messages stay silent. A session whose claim has no role gets a one-line request to register one while other sessions are live (ADR-0017).
+The plugin's UserPromptSubmit hook `workflow/bin/hooks/lead-nudge.sh`. For a session with *claim role* `lead`, it prints one line before each user prompt that restates the lead reply contract, including slash commands, relayed peer messages and turns that carry an agent result or task notification; only `!bash` stays silent. A session whose claim has no role gets a one-line request to register one while other sessions are live (ADR-0017).
 
 ### Marker
 

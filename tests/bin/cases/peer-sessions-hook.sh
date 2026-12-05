@@ -13,6 +13,7 @@ RULE="$AIKIT/standards/rules/session-coordination.mini.md"
 # faked there, so the real machine's peers never leak into an assertion.
 TMP_H=$(mktemp -d)
 export HOME="$TMP_H"
+unset CLAUDE_CONFIG_DIR  # a real config dir would leak live peers in
 REG="$TMP_H/.claude/sessions"
 CLAIMS="$TMP_H/.config/ai-kit/claims"
 mkdir -p "$REG"
@@ -187,6 +188,27 @@ rm -f "$CLAIMS/x_touch__tmp_pwn.md"
 "$CLAIM" --session own-1 set owns="lib/a, lib/b" >/dev/null
 "$CLAIM" --session own-1 set owns= >/dev/null
 assert "set key= clears the key" '! grep -q "^owns:" "$CLAIMS/own-1.md"'
+
+echo "=== ai-kit-claim: second config dir registry ==="
+# section: claim-second-registry
+# A session started with CLAUDE_CONFIG_DIR=~/.claude-<alias> registers there,
+# not in ~/.claude/sessions; a ~/.claude session's prune must still see it.
+registry "$LIVE_PID" own-1 own "$REPO"
+ALT_REG="$TMP_H/.claude-alt/sessions"
+CFG_REG="$TMP_H/cfg/sessions"
+mkdir -p "$ALT_REG" "$CFG_REG"
+printf '{"pid":%s,"sessionId":"alt-1","cwd":"/x/alt","name":"alt","status":"idle","updatedAt":1}\n' "$PPID" > "$ALT_REG/$PPID.json"
+printf '{"pid":%s,"sessionId":"cfg-1","cwd":"/x/cfg","name":"cfg","status":"idle","updatedAt":1}\n' "$PPID" > "$CFG_REG/$PPID.json"
+"$CLAIM" --session alt-1 set role=lead >/dev/null
+"$CLAIM" --session cfg-1 set role=build >/dev/null
+CLAUDE_CONFIG_DIR="$TMP_H/cfg" "$CLAIM" --session own-1 prune
+assert "claim of a session in ~/.claude-*/sessions survives prune" '[ -f "$CLAIMS/alt-1.md" ]'
+assert "claim of a session in \$CLAUDE_CONFIG_DIR/sessions survives prune" '[ -f "$CLAIMS/cfg-1.md" ]'
+OUT_SHOW=$(CLAUDE_CONFIG_DIR="$TMP_H/.claude-alt/" "$CLAIM" --session own-1 show)
+assert "show lists a second-registry peer once" '[ "$(grep -c "^| alt |" <<<"$OUT_SHOW")" -eq 1 ]'
+"$CLAIM" --session alt-1 release
+"$CLAIM" --session cfg-1 release
+rm -rf "$TMP_H/.claude-alt" "$TMP_H/cfg"
 
 rm -rf "$REG"
 "$CLAIM" --session own-1 prune

@@ -12,7 +12,8 @@
 #   updated                      ISO-8601, set on every write
 #
 # Liveness comes from Claude Code's own session registry
-# (~/.claude/sessions/<pid>.json — the data behind `ListAgents`): a session is
+# (<config dir>/sessions/<pid>.json — the data behind `ListAgents`; config dir
+# is ~/.claude, $CLAUDE_CONFIG_DIR or any ~/.claude-<alias>): a session is
 # live iff its registry pid answers `kill -0`. A claim whose session is not
 # live is stale; `show` marks it, `prune` deletes it.
 #
@@ -29,7 +30,6 @@
 set -euo pipefail
 
 CLAIMS_DIR="${HOME}/.config/ai-kit/claims"
-REGISTRY_DIR="${HOME}/.claude/sessions"
 KEYS="name repo cwd branch role owns provides depends_on"
 LIST_KEYS="owns provides depends_on"
 ROLES="lead build design e2e review"
@@ -80,16 +80,32 @@ registry_get() {
 # ponytail: kill -0 trusts the pid; pid reuse across a reboot would show a
 # ghost — compare procStart against `ps -o lstart` if that ever bites.
 SEP=$'\x1f'
-live_sessions() {
-  local f pid
-  for f in "$REGISTRY_DIR"/*.json; do
-    [ -f "$f" ] || continue
-    pid="$(registry_get pid "$f")"
-    [ -n "$pid" ] || continue
-    kill -0 "$pid" 2>/dev/null || continue
-    printf "%s$SEP%s$SEP%s$SEP%s$SEP%s\n" "$(registry_get sessionId "$f")" "$(registry_get name "$f")" \
-      "$(registry_get cwd "$f")" "$(registry_get status "$f")" "$(registry_get updatedAt "$f")"
+# Every config dir registers its own sessions (CLAUDE_CONFIG_DIR, account
+# aliases); reading only ~/.claude makes prune delete live peers' claims.
+# shortcut: a config dir outside ~/.claude, ~/.claude-* and our own
+# CLAUDE_CONFIG_DIR is not seen; list it here once such a setup exists.
+registry_dirs() {
+  local d seen=$'\n'
+  for d in "$HOME/.claude/sessions" ${CLAUDE_CONFIG_DIR:+"$CLAUDE_CONFIG_DIR/sessions"} "$HOME"/.claude-*/sessions; do
+    d="$(cd -P "$d" 2>/dev/null && pwd)" || continue
+    case "$seen" in *$'\n'"$d"$'\n'*) continue ;; esac
+    seen+="$d"$'\n'
+    printf '%s\n' "$d"
   done
+}
+
+live_sessions() {
+  local d f pid
+  while IFS= read -r d; do
+    for f in "$d"/*.json; do
+      [ -f "$f" ] || continue
+      pid="$(registry_get pid "$f")"
+      [ -n "$pid" ] || continue
+      kill -0 "$pid" 2>/dev/null || continue
+      printf "%s$SEP%s$SEP%s$SEP%s$SEP%s\n" "$(registry_get sessionId "$f")" "$(registry_get name "$f")" \
+        "$(registry_get cwd "$f")" "$(registry_get status "$f")" "$(registry_get updatedAt "$f")"
+    done
+  done < <(registry_dirs)
 }
 
 claim_set() {
