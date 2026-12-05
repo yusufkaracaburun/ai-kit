@@ -1,5 +1,20 @@
 # Changelog
 
+## 2.43.0 — 2026-12-05
+
+### Added
+
+- `/ai:score` scores a layout, screen, component or copy from 0 to 100 against a frozen yes/no checklist written blind from installed UI sources. It collects DOM evidence per viewport, data, state and theme cell and runs two parallel judge runs. An item that differs between runs counts as FAIL. The judge agent gains a score mode.
+
+### Fixed
+
+- Sessions started with another CLAUDE_CONFIG_DIR (for example a second account) were seen as dead, so peers pruned their claims. That silenced the lead nudge and lead-guard, and reaped their live processes. Claims and session-reap now read every config dir's session registry.
+- The lead status block is now required on every lead reply. A new Stop hook blocks a lead reply that does not open with it, at most once per reply.
+
+### Changed
+
+- Literal skill, agent and command count asserts are removed, because count-primitives --check covers them. The lead-guard hook test runs 2x faster with the same 567 asserts.
+
 ## 2.42.1 — 2026-12-05
 
 ### Fixed
