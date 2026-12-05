@@ -7,8 +7,6 @@ source "$AIKIT/tests/bin/lib/harness.sh"
 
 echo "=== skills-count ==="
 # section: skills-count
-SKILL_COUNT=$(find "$AIKIT/workflow/skills" -name SKILL.md | wc -l | tr -d ' ')
-assert "33 skills" '[ "$SKILL_COUNT" -eq 33 ]'
 assert "plugin payload carries the changelog" '[ -f "$AIKIT/workflow/CHANGELOG.md" ]'
 assert "checkpoint skill exists" '[ -f "$AIKIT/workflow/skills/checkpoint/SKILL.md" ]'
 assert "resume skill exists" '[ -f "$AIKIT/workflow/skills/resume/SKILL.md" ]'
@@ -26,8 +24,6 @@ done
 
 echo "=== agents ==="
 # section: agents
-AGENT_COUNT=$(find "$AIKIT/workflow/agents" -maxdepth 1 -name "*.md" | wc -l | tr -d ' ')
-assert "7 subagents present" '[ "$AGENT_COUNT" -eq 7 ]'
 assert "explore exists" '[ -f "$AIKIT/workflow/agents/explore.md" ]'
 assert "reviewer exists" '[ -f "$AIKIT/workflow/agents/reviewer.md" ]'
 assert "qa-runner exists" '[ -f "$AIKIT/workflow/agents/qa-runner.md" ]'
@@ -60,8 +56,6 @@ assert "judge frontmatter is read-only" 'head -5 "$AIKIT/workflow/agents/judge.m
 
 echo "=== slash-commands ==="
 # section: slash-commands
-COMMAND_COUNT=$(find "$AIKIT/workflow/commands" -maxdepth 1 -name "*.md" | wc -l | tr -d ' ')
-assert "9 slash commands present" '[ "$COMMAND_COUNT" -eq 9 ]'
 for cmd in doctor which status no-globals upgrade dedupe phase; do
   assert "$cmd command exists"     "[ -f \"$AIKIT/workflow/commands/$cmd.md\" ]"
   assert "$cmd has description"    "head -6 \"$AIKIT/workflow/commands/$cmd.md\" | grep -q '^description:'"

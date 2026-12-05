@@ -28,6 +28,29 @@ fire_agent_json() {
 }
 export TMPDIR="$TMP_H/tmpdir/"
 
+# Hook calls cost ~90 ms each, so the allow/deny lists run QJOBS at a time in
+# the background; flush asserts them in call order. Flush before any fixture
+# change or timing assert, so each call still sees the state it was written for.
+Q="$TMP_H/q" QJOBS=4 QN=0 QDESC=() QWANT=()
+mkdir -p "$Q"
+queue() {
+  # queue <desc> <empty|set> <fn> <arg>: OUT of `fn arg`, asserted at flush
+  QN=$((QN + 1))
+  QDESC[QN]=$1 QWANT[QN]=$2
+  (set +e; "$3" "$4" >"$Q/$QN"; echo $? >"$Q/$QN.rc") &
+  [ $((QN % QJOBS)) -ne 0 ] || wait
+}
+flush() {
+  local i
+  wait
+  for ((i = 1; i <= QN; i++)); do
+    [ "$(<"$Q/$i.rc")" -eq 0 ] || { echo "hook call failed: ${QDESC[i]}" >&2; exit 1; }
+    OUT=$(<"$Q/$i")
+    if [ "${QWANT[i]}" = empty ]; then assert "${QDESC[i]}" '[ -z "$OUT" ]'; else assert "${QDESC[i]}" '[ -n "$OUT" ]'; fi
+  done
+  QN=0
+}
+
 echo "=== lead-guard: file edits ==="
 # section: lead-guard-edits
 OUT=$(fire lead1 Edit '{"file_path":"/repo/src/a.ts"}')
@@ -120,8 +143,8 @@ assert "gh pr create is denied" '[ -n "$OUT" ]'
 OUT=$(bash_cmd "bash bin/ai-kit-claim.sh show")
 assert "ai-kit-claim.sh is silent" '[ -z "$OUT" ]'
 
-allow() { OUT=$(bash_cmd "$1"); assert "allow: $1" '[ -z "$OUT" ]'; }
-deny() { OUT=$(bash_cmd "$1"); assert "deny: $1" '[ -n "$OUT" ]'; }
+allow() { queue "allow: $1" empty bash_cmd "$1"; }
+deny() { queue "deny: $1" set bash_cmd "$1"; }
 allow "ps -Ao args | grep -E 'pest|paratest|gradle' | grep -v grep"
 allow "cat tests/Pest.php"
 allow "git log -S kill"
@@ -279,6 +302,7 @@ deny "go test ./..."
 allow "go version"
 # the review skill's main thread runs this under role=lead, so lead-guard must not block it
 allow "bash bin/review-gate.sh --approve"
+flush
 
 echo "=== lead-guard: coordination rights ==="
 # section: lead-guard-coordination
@@ -295,8 +319,8 @@ raw() {
   jq -n --arg c "$1" --arg d "$REPO" '{session_id: "lead1", tool_name: "Bash", cwd: $d, tool_input: {command: $c}}' |
     bash "$HOOK" | jq -r '.hookSpecificOutput.permissionDecisionReason // empty'
 }
-ok() { OUT=$(raw "$1"); assert "allow: ${1:0:100}" '[ -z "$OUT" ]'; }
-no() { OUT=$(raw "$1"); assert "deny: ${1:0:100}" '[ -n "$OUT" ]'; }
+ok() { queue "allow: ${1:0:100}" empty raw "$1"; }
+no() { queue "deny: ${1:0:100}" set raw "$1"; }
 
 # writes through Bash inside the memo and temp dirs
 ok "echo x > $SCRATCH/f"
@@ -401,6 +425,7 @@ no 'cp /tmp/a /tmp/b
 git push'
 ok "grep -c 'x
 rm y' /tmp/a"
+flush
 
 # coordination docs at the repo root
 doc() { jq -n --arg t "$1" --arg f "$2" --arg d "$REPO" '{session_id: "lead1", tool_name: $t, cwd: $d, tool_input: {file_path: $f}}' | bash "$HOOK"; }
@@ -587,6 +612,8 @@ for a in "echo 'x' && git push" "printf '%s' 'x' > src/app.js" "printf '%s' '>' 
   "printf 'a'\\''b' && git push" "echo \"a > b\" >> $MEMO" "cat 'a > b' >> $MEMO" "echo 'a > b' > src/app.js"; do no "$a"; done
 ok "gh issue comment 1 --body 'x && git push'"
 
+flush
+
 # size: 300 KB, judged before the hook could time out
 big() { perl -e 'print $ARGV[0] x $ARGV[1]' -- "$1" "$2"; }
 for c in "cat > /tmp/x <<'EOF'
@@ -598,7 +625,9 @@ EOF" "$(big 'rm /tmp/a/b; ' 23000)" "$(big 'echo hi; ' 33000)" "gh issue comment
   bash "$HOOK" <"$TMP_H/big.json" >/dev/null
   assert "a 300 KB command is judged in time (${c:0:20})" '[ "$SECONDS" -le 2 ]'
 done
-no "$(big 'echo hi; ' 9000)git push"
+C="$(big 'echo hi; ' 9000)git push"
+OUT=$(raw "$C")
+assert "deny: ${C:0:100}" '[ -n "$OUT" ]'
 assert "deny names the coordination rights" 'grep -q "git add" <<<"$OUT" && grep -q "gh issue" <<<"$OUT"'
 
 echo "=== lead-guard: design + browser ==="
