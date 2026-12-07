@@ -82,6 +82,8 @@ _Last reconciled: 2026-12-02 against 110 open issues (#356 fixed in a held commi
 
 - **#362** `catalog-candidate`: trial RELAI agent-eval-loop as a repeatable meter for setup changes in a consuming React+vitest app (5 frozen evals from merged PRs, current setup vs one change, Merge-ready rate plus cost per solved task). Deferred: run only when a setup comparison is wanted; re-check upstream maturity first. 2026-12-03.
 
+- **#363** `enhancement`: claims store the Claude session name (the SendMessage address) and the peer table prints it, so a peer can reach the lead; mark claims stale when the session is gone from ListAgents; the session-coordination rule says what to do when the lead is unreachable. A claim name failed once in SendMessage and worked in another case. Deferred: confirm how often the names differ first. 2026-12-07.
+
 ## P3 — backlog
 
 - **#361** `bug` — review-gate: more forms still hide git from the gate (`if git commit; then`, `> >(cat) git commit`, `{fd}>x git commit`); found in the #356 review. 2026-12-02.
