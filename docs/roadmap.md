@@ -83,6 +83,8 @@ _Last reconciled: 2026-12-02 against 110 open issues (#356 fixed in a held commi
 - **#362** `catalog-candidate`: trial RELAI agent-eval-loop as a repeatable meter for setup changes in a consuming React+vitest app (5 frozen evals from merged PRs, current setup vs one change, Merge-ready rate plus cost per solved task). Deferred: run only when a setup comparison is wanted; re-check upstream maturity first. 2026-12-03.
 
 - **#363** `enhancement`: claims store the Claude session name (the SendMessage address) and the peer table prints it, so a peer can reach the lead; mark claims stale when the session is gone from ListAgents; the session-coordination rule says what to do when the lead is unreachable. A claim name failed once in SendMessage and worked in another case. Deferred: confirm how often the names differ first. 2026-12-07.
+- **#364** `enhancement`: `/ai:optimize` gets a `test-pruning` mode that deletes tests which cannot catch a bug, with audit criteria D2-D7, a hard-keep list, AST deletion and an independent reviewer pass. One run in one TS/React app, third pruning round: -149 tests (-4.1%), runtime -5%, 22 of 171 proposed deletes put back. Parked: needs a second app run or a first-round run with a bigger yield. 2026-12-08.
+- **#365** `bug`: an agent's `review-gate.sh --approve` was blocked once by the auto-mode classifier and had to be run by the owner via `!`; another auto-mode session ran it unblocked. The review skill and `docs/auto-classifier-boundaries.md` name no fallback. Related: #346. 2026-12-08.
 
 ## P3 — backlog
 
