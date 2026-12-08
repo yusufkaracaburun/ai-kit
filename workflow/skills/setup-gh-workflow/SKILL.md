@@ -36,8 +36,9 @@ Also fires automatically as part of `/ai:setup` when the project has a GitHub re
 | `.github/scripts/epic-open-sub-issues.sh` | The epic close check the workflow runs |
 | `.github/workflows/auto-promote-ready.yml` | Backlog → Next on board when DoR all checked + priority (Priority issue field, or a `P[0-3]-*` label) + an `area/*` label set. Forward-only. |
 | `.github/workflows/gitleaks.yml` | Blocks secrets *added* by the pushed range — not full history, which goes red forever on any pre-existing finding. `ai-kit-secrets-gate.sh` checks for this file. |
+| `.github/workflows/quality-gate.yml` (Laravel only) | Laravel repo (composer.json requires `laravel/framework`): Pest arch presets (`tests/Arch/PresetsTest.php`) and Larastan. One baseline per tool: `.github/quality-gate/pest-arch-baseline.txt` and `phpstan-baseline.neon`. The baselines and the arch test are never overwritten, `--force` included. Only violations missing from a baseline fail. A minimal `phpstan.neon` when the app has none. The workflow header has the two commands that fill the baselines. |
 | `.github/PULL_REQUEST_TEMPLATE.md` | DoR/DoD PR checklist — scaffolded only when absent from all three GitHub-honored paths |
-| Branch protection on the default branch | `gh api PUT` — ≥1 approving review, no force-push, no deletion. 403 → prints manual checklist, exits 0 |
+| Branch protection on the default branch | `gh api PUT` — ≥1 approving review, no force-push, no deletion. A Laravel repo also gets `quality-gate` as a required status check. 403 → prints manual checklist, exits 0 |
 | Labels (via `gh label create --force`) | Priority `P0-critical`…`P3-low` (skipped when the repo has a board) · epics `epic/core`, `epic/ux` · areas `area/backend`, `area/frontend`, `area/infra`, `area/docs` · flow `status:in-progress` (skipped when the repo has a board) · triage `needs-triage`, `needs-info`, `ready-for-agent`, `ready-for-human`, `wontfix` · later `na-migratie` (same name under `--lang en`; repo variable `LATER_LABEL` renames it, then create that label by hand) |
 
 ## Process
@@ -58,6 +59,20 @@ The script:
 4. **Detects** existing GitHub Project for the repo owner (user or org); if found, resolves the Status field ID + the Next option ID via `gh api graphql`, substitutes them into `auto-promote-ready.yml`, puts the board URL in `config.yml`, and pins it as `.branches.board_url` in `.ai-kit-setup` when that marker exists and the key is unset (`ai-kit-issue-meta.sh` then uses that board). If no project board, prints the manual setup steps and drops the board link from `config.yml`.
 5. **Scaffolds** `.github/PULL_REQUEST_TEMPLATE.md` — skipped when a template already sits at any of the three paths GitHub honors.
 6. **Applies** branch protection on the default branch (≥1 approving review). A 403 means no admin scope: the script prints the exact `gh api PUT` command for an admin and exits 0. Drift warns, never breaks.
+
+### 1b. Laravel repo: fill both baselines before the gate is required
+
+The installer ships empty baselines. Without filled ones the gate is red on day 1 on every existing violation and gets switched off. So in a Laravel repo (composer.json `require` has `laravel/framework`), check for `vendor/` after step 1:
+
+- **`vendor/` exists:** do the heavy-run check (global CLAUDE.md, the `ps` grep), wait if another run holds the machine, and fill both baselines in the app:
+  ```bash
+  nice -n 10 vendor/bin/phpstan analyse --generate-baseline
+  COLUMNS=1000 nice -n 10 vendor/bin/pest tests/Arch --colors=never | grep -o "Expecting '.*" | sort -u > .github/quality-gate/pest-arch-baseline.txt
+  ```
+  Commit both baselines in the same commit as `quality-gate.yml`, so the first run of the required check already reads them.
+- **`vendor/` missing:** tell the user that the baselines are still empty and that `composer install` is the next step. Do not commit or merge `quality-gate.yml` until `composer install` has run and both baselines are filled as above. Meanwhile other PRs wait on "quality-gate: Expected"; that is accepted.
+
+A `warn: composer.json require-dev lacks <package>` line means the gate cannot run. Tell the user to add that package first.
 
 ### 2. Manual follow-ups the script prints
 
@@ -118,6 +133,7 @@ Issues already on the project board with all DoR checkboxes + a priority and an 
 - `.github/ISSUE_TEMPLATE/{epic,story,task,bug,spike,idea}.md` and `config.yml` in the project
 - `.github/workflows/{dor-dod-enforcement,auto-promote-ready,gitleaks}.yml` in the project
 - `.github/scripts/epic-open-sub-issues.sh` in the project
+- Laravel repos: `.github/workflows/quality-gate.yml`, `.github/scripts/arch-baseline-check.sh`, `tests/Arch/PresetsTest.php`, both baselines, and `phpstan.neon` when absent
 - Labels in the GitHub repo (idempotent)
 - Substituted Project IDs in `auto-promote-ready.yml` + project board URL in `config.yml` if a project board exists
 - `.github/PULL_REQUEST_TEMPLATE.md` when no PR template existed

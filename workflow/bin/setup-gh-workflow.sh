@@ -7,6 +7,8 @@
 #      TARGET/.github/workflows/. Both verbatim from the portal app — battle-tested
 #      DoR/DoD enforcement + auto-promote Backlog to Next on project boards.
 #      Plus gitleaks.yml — the secrets gate ai-kit-secrets-gate.sh checks for.
+#      A Laravel repo also gets quality-gate.yml (Pest arch + Larastan) with one
+#      baseline per tool; branch protection then requires the quality-gate check.
 #   3. Bulk-create labels (P0-P3 priorities, epic/* placeholders, area/*
 #      categories, status:in-progress, triage roles) via `gh label create`
 #      — idempotent. Repos with a board skip P0-P3 and status:in-progress.
@@ -140,6 +142,7 @@ copy_template() {
     log "  [dry-run] copy ${src#"$AIKIT"/} → ${dst#"$TARGET"/}"
     return 0
   fi
+  mkdir -p "$(dirname "$dst")"
   command cp -f "$src" "$dst"
   log "  wrote ${dst#"$TARGET"/}"
 }
@@ -167,6 +170,54 @@ copy_template "$TEMPLATE_DIR/workflows/auto-promote-ready.yml"  "$TARGET/.github
 # ai-kit-secrets-gate.sh warns when it is absent; before this copy nothing
 # produced the file the gate asks for.
 copy_template "$TEMPLATE_DIR/workflows/gitleaks.yml"            "$TARGET/.github/workflows/gitleaks.yml"
+
+# ----------------------------------------------------------------------------
+# 3b. Per-stack quality gate: detect the stack, place its quality-gate.yml and
+#     one baseline per tool, and name the job branch protection must require.
+# ----------------------------------------------------------------------------
+REQUIRED_CHECKS=()
+
+detect_stack() {
+  local composer="$TARGET/composer.json"
+  if [ -f "$composer" ] && python3 -c 'import json, sys; sys.exit(0 if "laravel/framework" in (json.load(open(sys.argv[1])).get("require") or {}) else 1)' "$composer" 2>/dev/null; then
+    echo laravel
+  fi
+}
+
+# Baselines and the arch test hold the repo's own choices: never overwritten, --force included.
+place_user_owned() {
+  if [ -f "$2" ]; then
+    log "  keep (user-owned): ${2#"$TARGET"/}"
+    return 0
+  fi
+  copy_template "$1" "$2"
+}
+
+install_laravel_gate() {
+  local src="$TEMPLATE_DIR/stacks/laravel"
+  copy_template "$src/quality-gate.yml" "$TARGET/.github/workflows/quality-gate.yml"
+  copy_template "$src/arch-baseline-check.sh" "$TARGET/.github/scripts/arch-baseline-check.sh"
+  place_user_owned "$src/PresetsTest.php" "$TARGET/tests/Arch/PresetsTest.php"
+  place_user_owned "$src/pest-arch-baseline.txt" "$TARGET/.github/quality-gate/pest-arch-baseline.txt"
+  place_user_owned "$src/phpstan-baseline.neon" "$TARGET/phpstan-baseline.neon"
+  if [ -f "$TARGET/phpstan.neon" ] || [ -f "$TARGET/phpstan.neon.dist" ]; then
+    grep -qs phpstan-baseline.neon "$TARGET/phpstan.neon" "$TARGET/phpstan.neon.dist" ||
+      log "  add phpstan-baseline.neon to the includes of your phpstan config"
+  else
+    copy_template "$src/phpstan.neon" "$TARGET/phpstan.neon"
+  fi
+  local pkg
+  for pkg in larastan/larastan pestphp/pest; do
+    python3 -c 'import json, sys; sys.exit(0 if sys.argv[2] in (json.load(open(sys.argv[1])).get("require-dev") or {}) else 1)' "$TARGET/composer.json" "$pkg" 2>/dev/null ||
+      log "  warn: composer.json require-dev lacks $pkg; the gate needs it: composer require --dev $pkg"
+  done
+  log "  fill the baselines once: see the header of .github/workflows/quality-gate.yml"
+  REQUIRED_CHECKS+=(quality-gate)
+}
+
+case "$(detect_stack)" in
+  laravel) install_laravel_gate ;;
+esac
 
 # ----------------------------------------------------------------------------
 # 4. Bulk-create labels via `gh label create`.
@@ -417,9 +468,12 @@ apply_branch_protection() {
   local owner="$1" repo="$2"
   local default_branch
   default_branch="$(gh api "repos/$owner/$repo" --jq .default_branch 2>/dev/null || echo "master")"
-  local payload
+  local checks=null payload
+  if [ "${#REQUIRED_CHECKS[@]}" -gt 0 ]; then
+    checks="{\"strict\":false,\"contexts\":[$(printf '"%s",' "${REQUIRED_CHECKS[@]}" | sed 's/,$//')]}"
+  fi
   payload=$(cat <<JSON
-{"required_status_checks":null,"enforce_admins":false,"required_pull_request_reviews":{"required_approving_review_count":1,"dismiss_stale_reviews":false,"require_code_owner_reviews":false},"restrictions":null,"allow_force_pushes":false,"allow_deletions":false}
+{"required_status_checks":$checks,"enforce_admins":false,"required_pull_request_reviews":{"required_approving_review_count":1,"dismiss_stale_reviews":false,"require_code_owner_reviews":false},"restrictions":null,"allow_force_pushes":false,"allow_deletions":false}
 JSON
 )
   local fallback_cmd="gh api -X PUT repos/$owner/$repo/branches/$default_branch/protection --input - <<EOF

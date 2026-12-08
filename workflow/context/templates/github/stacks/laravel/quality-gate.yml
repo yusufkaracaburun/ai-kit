@@ -1,0 +1,35 @@
+name: quality-gate
+
+# Pest arch presets and Larastan. Each tool has a baseline of the violations
+# the repo already had at install, so only new violations fail the job.
+#
+# Fill the baselines once, after installing larastan/larastan and pestphp/pest:
+#   vendor/bin/phpstan analyse --generate-baseline
+#   COLUMNS=1000 vendor/bin/pest tests/Arch --colors=never | grep -o "Expecting '.*" | sort -u > .github/quality-gate/pest-arch-baseline.txt
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  quality-gate:
+    name: quality-gate
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: shivammathur/setup-php@v2
+        with:
+          # shortcut: fixed PHP version; set it to the app's version when they differ.
+          php-version: '8.4'
+
+      - run: composer install --no-interaction --no-progress --prefer-dist
+
+      - name: Pest arch (new violations only)
+        run: COLUMNS=1000 bash .github/scripts/arch-baseline-check.sh .github/quality-gate/pest-arch-baseline.txt vendor/bin/pest tests/Arch --colors=never
+
+      - name: Larastan (phpstan-baseline.neon)
+        run: vendor/bin/phpstan analyse --no-progress --error-format=github
