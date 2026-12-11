@@ -132,6 +132,12 @@ X" are not evidence. The same goes for objections: "this could collide with
 X" is a hypothesis until you run it. Verify a downloaded binary's checksum
 first, run it in a scratch dir, and remove what the trial installed.
 
+**Ceiling before trial.** For a candidate whose value is lower cost or fewer
+tokens, first work out what share of total spend its target is: the token
+classes from ccusage, and the volume of the thing it compresses from the
+transcripts. A tool that compresses something worth 6% of spend cannot save
+more than 6%. State the ceiling in the verdict.
+
 **Budget.** One real task and one agent run (builder or designer) per trial,
 without asking. Anything above that (several runs, a paid API, a
 machine-wide install, a device or simulator) is not yours to spend: the
@@ -210,7 +216,7 @@ Produce exactly these, as a compact structured block — tables over prose:
    | **Adopt as pattern** | It is an idea or template, not a package — reimplement it natively and credit the source. |
    | **Adopt and delete ours** | It does what one of our own skills or scripts does, and the trial shows it is at least as good. Wire it, remove ours. |
    | **Trial** | No trial yet, or one above budget. Give the plan: repo, task, metric, baseline, cost. |
-   | **Ignore** | Without a trial, only on hard facts: licence, abandoned, wrong platform, security, no named pain in the consuming repo (Track B q1), or a proven copy of something the kit already has (same source or a fork). A tool that only does something similar to ours, or "no added value", needs a trial; it can end in Adopt and delete ours. |
+   | **Ignore** | Without a trial, only on hard facts: licence, abandoned, wrong platform, security, no named pain in the consuming repo (Track B q1), a proven copy of something the kit already has (same source or a fork), or a measured cost ceiling under 2% of spend. A tool that only does something similar to ours, or "no added value", needs a trial; it can end in Adopt and delete ours. |
 
    Vendor, Wire and both Adopt verdicts need a filled **Trial block**; without
    one the verdict is Trial:
