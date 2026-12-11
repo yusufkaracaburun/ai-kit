@@ -235,7 +235,7 @@ still carries that inline entry, remove it so the nudge does not fire twice.
 Some companions are worth having on every project regardless of stack — they
 are marked `universal: true` in
 [`standards/external/companions.json`](../../../standards/external/companions.json).
-Today that means `caveman`, `ponytail` and `rtk`; future-proof for more.
+Today that means `caveman` and `ponytail`; future-proof for more.
 
 Same six steps as Branch 2c, with `branches.universal_companions_prompted` as
 the already-handled list:
@@ -243,27 +243,23 @@ the already-handled list:
 1. **Read catalog.** Filter `recommendations` for `universal: true`.
 2. **Read marker.** Collect `branches.universal_companions_prompted`.
 3. **Detect already-installed.** Run the entry's `detection.status` when it has
-   one (caveman, ponytail). For rtk, run `detection.settings`
-   (`grep -qE 'rtk hook|rtk-rewrite' ~/.claude/settings.json`); a match means
-   the hook is registered, so skip the prompt.
+   one (caveman, ponytail).
 4. **Prompt per candidate** that is neither in the prompted-list nor already
    installed: the entry's `value`, then its `risk` in bold, because each one
    changes every project on this machine, not just this one. Default yes when
    the entry has an `install.applier`. ponytail also injects at
    `SubagentStart`, so reviewer and planner subagents inherit its
-   shortest-diff bias; say so. For rtk, say that
-   `rtk init -g` patches the machine-wide `~/.claude/settings.json`.
+   shortest-diff bias; say so.
 
    > Optional: install + activate `<name>` (machine-wide)?
    > `<value>` **`<risk>`**
-   > [1] Yes → run the applier (rtk: you run the install steps)
+   > [1] Yes → run the applier
    > [2] No thanks → record skipped, never re-prompt
 
 5. **On Yes:** run the entry's `install.applier`
    (`$AI_KIT_ROOT/bin/apply-caveman.sh`, `bin/apply-ponytail.sh`); what it
    does is in [`recommend-tools/SKILL.md`](../recommend-tools/SKILL.md)
-   Phase 3. rtk has no applier: hand the user the Phase 3 rtk steps, which
-   they run in an interactive terminal.
+   Phase 3.
 6. **Record outcome.** Append the name to `--universal-companions-prompted=`
    on the Tier-A marker write. Yes and No both record, so a second `/ai:setup`
    never re-asks.

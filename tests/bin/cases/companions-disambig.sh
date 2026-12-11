@@ -31,14 +31,12 @@ assert "companions.json llm-wiki entry cross-refs graphify" \
 assert "recommend-tools SKILL emits disambig when both wikis present" \
   'grep -q "Two wikis present" "$RECOMMEND_SKILL"'
 
-# rtk compacts Bash tool output; it must name graphify (input search) and
-# caveman (output prose) so the agent does not treat them as one dimension.
-assert "companions.json rtk entry cross-refs graphify and caveman" \
-  'python3 -c "import json,sys; d=json.load(open(\"$COMPANIONS_JSON\")); r=[x for x in d[\"recommendations\"] if x[\"name\"]==\"rtk\"][0]; sys.exit(0 if all(k in r[\"complements\"] for k in (\"graphify\",\"caveman\")) else 1)"'
-assert "plugins-excluded.json no longer lists rtk" \
-  'python3 -c "import json,sys; d=json.load(open(\"$AIKIT/standards/external/plugins-excluded.json\")); sys.exit(1 if any(e[\"name\"]==\"rtk\" for e in d[\"excluded\"]) else 0)"'
-assert "recommend-tools SKILL wires rtk via rtk init -g" \
-  'grep -q "rtk init -g" "$RECOMMEND_SKILL"'
+# rtk moved to Ignore on 2026-12-11 after a measured cost ceiling; the
+# catalog must not list it while the ledger keeps the verdict.
+assert "companions.json no longer lists rtk" \
+  'python3 -c "import json,sys; d=json.load(open(\"$COMPANIONS_JSON\")); sys.exit(1 if any(x[\"name\"]==\"rtk\" for x in d[\"recommendations\"]) else 0)"'
+assert "plugins-excluded.json records rtk as Ignore" \
+  'python3 -c "import json,sys; d=json.load(open(\"$AIKIT/standards/external/plugins-excluded.json\")); r=[e for e in d[\"reversed\"] if e[\"name\"]==\"rtk\"][0]; sys.exit(0 if r[\"now\"].startswith(\"Ignore\") else 1)"'
 
 # The OpenSEO plugin's .mcp.json points at the hosted app; a self-hoster who
 # installs it as well registers a second openseo MCP.
