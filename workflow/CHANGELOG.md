@@ -1,5 +1,13 @@
 # Changelog
 
+## 2.45.0 — 2026-12-11
+
+### Changed
+
+- Heavy runs can run side by side. With [loadmaster](https://github.com/ktanaka101/loadmaster) on PATH, `ai-kit-heavy-run.sh` hands a full suite, build or install to loadmaster's machine-wide weighted queue and takes no lock. A run starts when its weight fits the machine's capacity. The kit ships one task file (install 2, vitest and jest 3, Playwright 2, PHP suites and builds 4, native builds 8 cores), so no repo needs a file of its own, and the hook and the agents call the wrapper as before. Without loadmaster the one-slot lock stays.
+- Exit 75 from the wrapper now means "run the same command again right away", at most 3 runs in total. With loadmaster the run keeps its place in line.
+- The session-coordination rule makes the lead the owner of the heavy-run queue: it reads `loadmaster status --all`, tunes weights and capacity from `loadmaster report`, and is the only session that changes them.
+
 ## 2.44.0 — 2026-12-11
 
 ### Added
