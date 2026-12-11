@@ -24,6 +24,10 @@ List every sentence in `workflow/standards/rules/session-coordination.mini.md` a
 
 For each skill, agent and hook: the test file in `tests/bin/cases/` or `tests/eval/` that covers it, or "none". Note pins and prompt content that no test asserts.
 
+## Part 6: installed but inactive companions
+
+For each installed companion that works through a hook (`~/.claude/settings.json`, `workflow/hooks/hooks.json`, an installed plugin's `hooks/hooks.json`), count from its own log how often it ran in the last 14 days and in the 14 days before. Flag one with zero runs, or a drop of more than 90% between the two periods. No log: "not measured"; never read transcripts for it.
+
 ## Return format
 
-Parts 1 to 5 as tables or one-line lists.
+Parts 1 to 6 as tables or one-line lists.

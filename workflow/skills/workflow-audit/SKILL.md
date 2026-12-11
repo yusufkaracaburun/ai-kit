@@ -41,7 +41,7 @@ Each key figure is in one of five states against the previous report: **new**, *
 
 ## 5. Write the report
 
-Path: `docs/audits/workflow-audit-<YYYY-MM-DD>.md`. Sections come from: Key figures and Per repo from evidence; Claim versus reality, Models and Test coverage gaps from delivery; Chain breaks from chain; Patterns, Delta and Recommended stories from the merge. Sections in this order, none empty (write "none found" when true):
+Path: `docs/audits/workflow-audit-<YYYY-MM-DD>.md`. Sections come from: Key figures and Per repo from evidence; Claim versus reality, Models, Test coverage gaps and Inactive companions from delivery; Chain breaks from chain; Patterns, Delta and Recommended stories from the merge. Sections in this order, none empty (write "none found" when true):
 
 ```markdown
 # Workflow audit <date> (kit v<VERSION>)
@@ -63,6 +63,7 @@ open kit issues. Source quotes the exact command or file:line)
 ## Chain breaks
 ## Models
 ## Test coverage gaps
+## Inactive companions
 ## Patterns
 (numbered; each with two or more evidence citations)
 ## Delta since previous audit
