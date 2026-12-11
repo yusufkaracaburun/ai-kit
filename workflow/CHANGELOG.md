@@ -1,5 +1,22 @@
 # Changelog
 
+## 2.44.0 — 2026-12-11
+
+### Added
+
+- `/ai:should-i-use` asks for the cost ceiling before a trial: for a tool that promises lower cost, first work out what share of total spend its target is. A measured ceiling under 2% of spend is now a hard fact for Ignore.
+- `/ai:workflow-audit` flags an installed hook companion that stopped running: zero runs, or a drop of more than 90% between the last 14 days and the 14 days before, counted from the companion's own log.
+- A hook blocks `git commit -a`, `-am` and `--no-verify` for agents.
+- `/ai:setup-gh-workflow` installs a Laravel quality gate with a baseline and a required check.
+
+### Removed
+
+- The rtk companion. `/ai:setup` and `/ai:recommend-tools` no longer offer it. A two-month measurement put its saving at about 1.5% of spend at best, and in Claude Code auto mode its hook rewrite made 22% of Bash calls need a second try. The numbers are in `standards/external/plugins-excluded.json`. An existing install keeps working; remove it with `rtk init -g --uninstall`.
+
+### Changed
+
+- Catalog excludes the post-quantum-cryptography-check skill.
+
 ## 2.43.0 — 2026-12-05
 
 ### Added
