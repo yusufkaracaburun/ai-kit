@@ -19,3 +19,17 @@ HEAVY_PS_RE="$_heavy_launch(([^ ]*/)?($_heavy_ps_tools)( |\$)|([^ ]*/)?($HEAVY_B
 # shellcheck disable=SC2034
 HEAVY_PS_FREE_RE='(^|/)playwright (install|show-report|codegen)( |$)| --?version( |$)'
 unset _heavy_launch _heavy_ps_tools _heavy_install
+
+# The task in lib/heavy-run/.loadmaster.toml a command line runs as.
+heavy_task() {
+  local device='(^|[ /])(xcodebuild|gradlew?|patrol|maestro)( |$)'
+  local e2e='(^|[ /])playwright( |$)'
+  local js='(^|[ /])(vitest|jest)( |$)'
+  local install='(^|[ /])(npm|pnpm|yarn|bun)( -[^ ]+( [^- ][^ ]*)?)* (install|i|ci)( |$)'
+  if [[ $1 =~ $device ]]; then echo device
+  elif [[ $1 =~ $e2e ]]; then echo e2e
+  elif [[ $1 =~ $js ]]; then echo js
+  elif [[ $1 =~ $install ]]; then echo install
+  else echo suite
+  fi
+}

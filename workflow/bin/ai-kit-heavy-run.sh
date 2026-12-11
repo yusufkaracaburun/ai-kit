@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Run a heavy command (a full test suite, a production build or a dependency
-# install) under the machine-wide heavy-run lock, so two agents never run
-# one at the same time.
+# install) under the machine's heavy-run budget: loadmaster's weighted queue
+# when it is installed (last paragraph), otherwise the one-slot lock below,
+# so two agents never run one at the same time.
 #
 #   ai-kit-heavy-run.sh <cmd> [args...]
 #
@@ -15,6 +16,17 @@
 # args match AI_KIT_HEAVY_PS_RE, default HEAVY_PS_RE from
 # lib/heavy-run-match.sh; outside this wrapper's own process tree) counts as
 # held too. Exits with the command's exit code. heavy-run-gate.sh points here.
+#
+# With loadmaster on PATH (https://github.com/ktanaka101/loadmaster) the lock
+# is not used: the run joins loadmaster's machine-wide queue as the task
+# heavy_task names in lib/heavy-run/.loadmaster.toml, and starts when its
+# weight fits the machine's capacity, so runs that fit together run side by
+# side. AI_KIT_HEAVY_WAIT is then the longest wait in line (default 540, under
+# the 600 s a Bash call may take); exit 75 keeps the place for 120 s, and
+# the same command run again from the same directory resumes it. A heavy run
+# started outside the wrapper is not counted there; loadmaster starts jobs
+# with fewer cores while CPU is busy outside its queue. It keeps the caller's
+# directory and command line in its history file, so no secrets in argv.
 set -uo pipefail
 
 [ $# -gt 0 ] || { echo "usage: ai-kit-heavy-run.sh <cmd> [args...]" >&2; exit 2; }
@@ -24,6 +36,15 @@ mkdir -p "${lock%/*}"
 top="$(git rev-parse --show-toplevel 2>/dev/null || pwd)"
 # shellcheck source=lib/heavy-run-match.sh
 . "$(dirname "$0")/lib/heavy-run-match.sh"
+
+loadmaster="${AI_KIT_HEAVY_LOADMASTER-$(command -v loadmaster 2>/dev/null)}"
+if [ -n "$loadmaster" ]; then
+  export LOADMASTER_MAX_WAIT="${AI_KIT_HEAVY_WAIT:-540}"
+  from="$PWD"
+  cd "$(dirname "$0")/lib/heavy-run" || exit 125
+  exec "$loadmaster" run "$(heavy_task "$*")" -- "$from" "$@"
+fi
+
 heavy_re="${AI_KIT_HEAVY_PS_RE:-$HEAVY_PS_RE}"
 busy() { echo "heavy-run: $1; not started, retry when it is done." >&2; exit 75; }
 take() {

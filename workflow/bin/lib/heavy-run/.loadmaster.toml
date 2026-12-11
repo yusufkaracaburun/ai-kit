@@ -1,0 +1,32 @@
+# The tasks ai-kit-heavy-run.sh runs through loadmaster, one per kind of heavy
+# run, so every repo shares one queue without a file of its own. A task
+# changes to the caller's directory ($1) and runs the caller's command there.
+# weight: the cores that kind of run keeps busy at the worker caps.
+min_version = "0.17.0"
+
+[tasks.install]
+description = "Dependency install"
+weight = 2
+cmd = ["sh", "-c", "cd \"$1\" && shift && exec \"$@\"", "heavy-run"]
+
+[tasks.js]
+description = "vitest or jest suite; Vitest 4 is held to 3 workers, older Vitest and jest by their own config"
+weight = 3
+cmd = ["sh", "-c", "cd \"$1\" && shift && export VITEST_MAX_WORKERS=\"${VITEST_MAX_WORKERS:-3}\" && exec \"$@\"", "heavy-run"]
+
+[tasks.e2e]
+description = "Playwright run"
+weight = 2
+stop_signal = "SIGINT"  # Playwright shuts its webServer down only on SIGINT
+cmd = ["sh", "-c", "cd \"$1\" && shift && exec \"$@\"", "heavy-run"]
+
+[tasks.suite]
+description = "PHP suite, production build, or a script whose runner is not known"
+weight = 4
+cmd = ["sh", "-c", "cd \"$1\" && shift && exec \"$@\"", "heavy-run"]
+
+# 8 is a common whole budget: a native build uses every core it gets, so it runs alone.
+[tasks.device]
+description = "Native build or device run"
+weight = 8
+cmd = ["sh", "-c", "cd \"$1\" && shift && exec \"$@\"", "heavy-run"]

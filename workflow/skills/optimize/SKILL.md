@@ -29,13 +29,13 @@ A new mode needs a baseline number and a real repo that needed it. Bundle size a
 
 ## Heavy runs
 
-Every full suite, production build, image build and dependency install runs through the machine lock:
+Every full suite, production build, image build and dependency install runs through the machine's heavy-run budget:
 
 ```bash
 bash "${CLAUDE_PLUGIN_ROOT:-$HOME/.config/ai-kit/plugin-current}/bin/ai-kit-heavy-run.sh" <cmd>
 ```
 
-Exit 75 means another run holds the lock: report it and stop. Run the suite in the project's own image, or with its locale and services. A suite run in the wrong environment fails for the wrong reason and every comparison after it is false.
+Exit 75 means the machine's budget for heavy runs is still full: run the same command again right away (with loadmaster it keeps your place in line), at most 3 runs in total, then report it and stop. Run the suite in the project's own image, or with its locale and services. A suite run in the wrong environment fails for the wrong reason and every comparison after it is false.
 
 ## The five steps
 

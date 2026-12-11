@@ -14,6 +14,8 @@ mkdir -p "$HOME"
 LOCK="$HOME/.config/ai-kit/heavy-run.lock"
 # Other heavy runs on this machine must not decide these asserts.
 export AI_KIT_HEAVY_PS_RE='aikit-fake-heavy'
+# The lock tests run as on a machine without loadmaster.
+export AI_KIT_HEAVY_LOADMASTER=''
 
 echo "=== heavy-run: wrapper ==="
 # section: heavy-run-wrapper
@@ -168,6 +170,52 @@ RC=$?
 set -e
 assert "own process tree (caller and command) is not a foreign heavy run" '[ "$RC" -eq 0 ] && [ -f "$TMP/ran" ]'
 rm -f "$TMP/ran"
+
+echo "=== heavy-run: loadmaster ==="
+# section: heavy-run-loadmaster
+STUB="$TMP/loadmaster"
+cat >"$STUB" <<'STUBEOF'
+#!/usr/bin/env bash
+{ pwd -P; echo "$LOADMASTER_MAX_WAIT"; printf '%s\n' "$@"; } >"$STUB_OUT"
+exit 7
+STUBEOF
+chmod +x "$STUB"
+export STUB_OUT="$TMP/stub.out"
+mkdir -p "$TMP/caller"
+set +e
+(cd "$TMP/caller" && AI_KIT_HEAVY_LOADMASTER="$STUB" bash "$WRAP" pnpm vitest run --maxWorkers=3)
+RC=$?
+set -e
+assert "loadmaster on PATH: the wrapper returns loadmaster's exit code" '[ "$RC" -eq 7 ]'
+assert "loadmaster: started from the kit's task directory, no lock taken" \
+  '[ "$(sed -n 1p "$STUB_OUT")" = "$(cd "$AIKIT/bin/lib/heavy-run" && pwd -P)" ] && [ ! -e "$LOCK" ]'
+assert "loadmaster: runs the task for the command, with the caller's directory and command after --" \
+  '[ "$(sed -n "3,\$p" "$STUB_OUT" | tr "\n" " ")" = "run js -- $(cd "$TMP/caller" && pwd) pnpm vitest run --maxWorkers=3 " ]'
+assert "loadmaster: waits 540 s in line by default" '[ "$(sed -n 2p "$STUB_OUT")" = 540 ]'
+(cd "$TMP/caller" && AI_KIT_HEAVY_WAIT=30 AI_KIT_HEAVY_LOADMASTER="$STUB" bash "$WRAP" true) || true
+assert "loadmaster: AI_KIT_HEAVY_WAIT sets the wait in line" '[ "$(sed -n 2p "$STUB_OUT")" = 30 ]'
+
+# shellcheck source=../../../bin/lib/heavy-run-match.sh
+. "$AIKIT/bin/lib/heavy-run-match.sh"
+for pair in "pnpm vitest run|js" "node_modules/.bin/jest|js" "npx playwright test|e2e" "vendor/bin/pest --parallel|suite" \
+  "pnpm test|suite" "pnpm build|suite" "pnpm run ci|suite" "pnpm install --frozen-lockfile|install" \
+  "pnpm --filter web install|install" "npm ci|install" \
+  "xcodebuild -scheme App|device" "./gradlew assembleDebug|device" "maestro test flows|device"; do
+  assert "'${pair%|*}' runs as task ${pair#*|}" '[ "$(heavy_task "${pair%|*}")" = "${pair#*|}" ]'
+  assert "task ${pair#*|} is defined" 'grep -qx "\[tasks\.${pair#*|}\]" "$AIKIT/bin/lib/heavy-run/.loadmaster.toml"'
+done
+mkdir -p "$TMP/call er"
+for task in install js e2e suite device; do
+  HOP=$(python3 -c 'import sys, tomllib, subprocess
+cmd = tomllib.load(open(sys.argv[1], "rb"))["tasks"][sys.argv[2]]["cmd"]
+sys.exit(subprocess.call(cmd + sys.argv[3:]))' "$AIKIT/bin/lib/heavy-run/.loadmaster.toml" "$task" "$TMP/call er" sh -c 'pwd -P; echo "$1"' _ "a b")
+  assert "task $task runs the command in the caller's directory with its arguments intact" \
+    '[ "$HOP" = "$(cd "$TMP/call er" && pwd -P)"$'"'"'\n'"'"'"a b" ]'
+done
+if command -v loadmaster >/dev/null 2>&1; then
+  assert "the installed loadmaster accepts the task file" \
+    '(cd "$AIKIT/bin/lib/heavy-run" && LOADMASTER_STATE_DIR="$TMP/lm-state" loadmaster check >/dev/null 2>&1)'
+fi
 
 echo "=== heavy-run: gate hook ==="
 # section: heavy-run-gate
