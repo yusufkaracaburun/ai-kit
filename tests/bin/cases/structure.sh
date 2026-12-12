@@ -34,6 +34,16 @@ assert "judge exists" '[ -f "$AIKIT/workflow/agents/judge.md" ]'
 assert "explore frontmatter name" 'head -5 "$AIKIT/workflow/agents/explore.md" | grep -q "^name: explore$"'
 assert "explore frontmatter tools" 'head -5 "$AIKIT/workflow/agents/explore.md" | grep -q "^tools:"'
 assert "explore frontmatter pins sonnet" 'head -5 "$AIKIT/workflow/agents/explore.md" | grep -qx "model: sonnet"'
+assert "explore format keeps research in one folder per topic with an append-only candidate list" \
+  'grep -q "\.agents/research/<topic>/candidates\.md" "$AIKIT/workflow/agents/explore.md" && grep -q "append-only" "$AIKIT/workflow/agents/explore.md" && grep -q "keeps its row and its reason" "$AIKIT/workflow/agents/explore.md"'
+assert "explore writes only in the research topic folder" \
+  'head -5 "$AIKIT/workflow/agents/explore.md" | grep -q "only writes .agents/research/<topic>/"'
+assert "explore format limits the topic to one lowercase segment and writes nothing otherwise" \
+  'grep -q "one path segment of lowercase letters, digits and hyphens" "$AIKIT/workflow/agents/explore.md" && grep -q "With any other topic, write nothing and say so in your Summary" "$AIKIT/workflow/agents/explore.md"'
+assert "explore format resolves the research folder in the main checkout" \
+  'grep -qF "\"\$(cd \"\$(git rev-parse --git-common-dir)/..\" && pwd)/.agents/research/<topic>/\"" "$AIKIT/workflow/agents/explore.md"'
+assert "explore format says the folder is local and never staged or committed" \
+  'grep -q "never stages or commits it" "$AIKIT/workflow/agents/explore.md"'
 assert "reviewer frontmatter name" 'head -5 "$AIKIT/workflow/agents/reviewer.md" | grep -q "^name: reviewer$"'
 assert "reviewer frontmatter pins opus" 'head -5 "$AIKIT/workflow/agents/reviewer.md" | grep -qx "model: opus"'
 assert "qa-runner frontmatter name" 'head -5 "$AIKIT/workflow/agents/qa-runner.md" | grep -q "^name: qa-runner$"'

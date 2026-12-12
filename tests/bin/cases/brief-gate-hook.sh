@@ -192,6 +192,89 @@ $REUSE" --arg c "$EMPTY" '{session_id: "lead1", cwd: $c, tool_name: "Agent", too
   "$(command -v /bin/bash || command -v bash)" "$HOOK" 2>&1; echo "rc=$?")
 assert "an empty nested rules dir passes silently, also on bash 3.2" '[ "$RAW" = "rc=0" ]'
 
+echo "=== brief-gate: research files ==="
+# section: brief-gate-research
+RS="$TMP_H/research"
+mkdir -p "$RS/.agents/research/topic" "$RS/src"
+: > "$RS/.agents/research/topic/candidates.md"
+git init -q "$RS"
+OUT=$(fire lead1 Agent builder "Build it.
+$DEC
+## Earlier research
+- .agents/research/topic/gone.md: first round
+$REUSE" "$RS")
+assert "denies a missing research file" '[[ "$OUT" == *".agents/research/topic/gone.md"* ]] && [[ "$OUT" != *"candidates.md"* ]]'
+OUT=$(fire lead1 Agent explore "Look.
+$DEC
+## Earlier research
+- \`.agents/research/topic/candidates.md\`, read first." "$RS")
+assert "passes an existing file" '[ -z "$OUT" ]'
+OUT=$(fire lead1 Agent designer "Design it.
+$DEC
+**Earlier research:** $RS/.agents/research/topic/candidates.md
+$REUSE" "$RS/src")
+assert "an absolute path inside the repo passes, also from a cwd below the root" '[ -z "$OUT" ]'
+OUT=$(fire lead1 Agent explore "Look.
+$DEC
+## Earlier research
+- $TMP_H/elsewhere/.agents/research/x.md" "$RS")
+assert "an absolute path outside the repo is not found" '[[ "$OUT" == *"elsewhere/.agents/research/x.md"* ]]'
+OUT=$(fire lead1 Agent builder "Build it.
+## Earlier research
+- .agents/research/topic/gone.md" "$RS")
+assert "one denial names a missing block and a missing research file" '[[ "$OUT" == *"Decisions in force"* ]] && [[ "$OUT" == *"Existing to reuse"* ]] && [[ "$OUT" == *"gone.md"* ]]'
+OUT=$(fire lead1 Agent builder "Build it.
+$DEC
+$RES
+## Existing to reuse
+- .agents/research/topic/gone.md" "$RS")
+assert "a research path outside the Earlier research block is not checked" '[ -z "$OUT" ]'
+OUT=$(fire lead1 Agent explore "Look.
+$DEC
+## Earlier research
+- docs/notes/missing.md" "$RS")
+assert "a path outside .agents/research is not checked" '[ -z "$OUT" ]'
+OUT=$(fire lead1 Agent explore "Look.
+$DEC
+## Earlier research
+- .agents/research/topic/gone.md" "$NOGIT")
+assert "a cwd outside a git repo skips the research check" '[ -z "$OUT" ]'
+assert "the fix hint offers to create the file" '[[ "$(fire lead1 Agent explore "Look.
+$DEC
+## Earlier research
+- .agents/research/topic/gone.md" "$RS")" == *"or create it first"* ]]'
+mkdir -p "$TMP_H/outside"
+: > "$TMP_H/outside/secret.txt"
+OUT=$(fire lead1 Agent explore "Look.
+$DEC
+## Earlier research
+- .agents/research/../../../outside/secret.txt" "$RS")
+assert "a relative research path with a .. segment is not found" '[[ "$OUT" == *"outside/secret.txt"* ]]'
+OUT=$(fire lead1 Agent explore "Look.
+$DEC
+## Earlier research
+- $RS/.agents/research/../../../outside/secret.txt" "$RS")
+assert "an absolute research path with a .. segment is not found" '[[ "$OUT" == *"outside/secret.txt"* ]]'
+OUT=$(fire lead1 Agent builder "Build it.
+$DEC
+## Earlier research
+- none
+- **Existing to reuse:** .agents/research/topic/gone.md" "$RS")
+assert "a bullet label ends the Earlier research block" '[ -z "$OUT" ]'
+git -C "$RS" -c user.email=t@t -c user.name=t commit -q --allow-empty -m init
+git -C "$RS" worktree add -q "$TMP_H/rs-wt" 2>/dev/null
+mkdir -p "$TMP_H/rs-wt/sub"
+OUT=$(fire lead1 Agent explore "Look.
+$DEC
+## Earlier research
+- .agents/research/topic/candidates.md" "$TMP_H/rs-wt/sub")
+assert "a file only in the main checkout passes for a brief from a linked worktree" '[ -z "$OUT" ]'
+OUT=$(fire lead1 Agent explore "Look.
+$DEC
+## Earlier research
+- .agents/research/topic/gone.md" "$TMP_H/rs-wt")
+assert "a file in neither the worktree nor the main checkout is denied" '[[ "$OUT" == *"gone.md"* ]]'
+
 echo "=== brief-gate: skipped dirs and timing ==="
 # section: brief-gate-prune
 BIG="$TMP_H/big"

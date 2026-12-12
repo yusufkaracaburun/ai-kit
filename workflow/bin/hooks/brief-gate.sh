@@ -6,7 +6,8 @@
 # reuse" (ADR-0021). "none" is a valid entry. A build or design brief must also
 # name the rule files in nested .claude/rules/ directories, or say per directory
 # "<dir>: none apply", because a lead at the repo root never loads them.
-# Form only: it does not judge whether the entries are true or complete.
+# Each .agents/research/ path in the "Earlier research" block must exist in the
+# repo or its main checkout; a ".." segment never counts. Form only: it does not judge whether the entries are true or complete.
 #
 # One denial names every missing part. Other subagent types, non-lead sessions
 # and spawns from inside a subagent pass. Always exits 0; fails open (silent)
@@ -59,13 +60,37 @@ names() {
   grep -E "(^|[^[:alnum:]_./-]|$roots)$(re_escape "$1")([^[:alnum:]_/-]|\$)" <<<"$prompt"
 }
 
-unnamed=()
 cwd="$(field .cwd)"; cwd="${cwd:-$PWD}"
+root=""
+cdup="$(git -C "$cwd" rev-parse --show-cdup 2>/dev/null)" && root="$(cd "$cwd/$cdup" 2>/dev/null && pwd)" || root=""
+[ -n "$root" ] && roots="$(re_escape "$root/")|$(re_escape "$(cd "$root" && pwd -P)/")"
+
+notfound=()
+if [ -n "$root" ]; then
+  # Research lives in the main checkout, shared by its linked worktrees.
+  main="$(cd "$cwd" && cd "$(git rev-parse --git-common-dir)/.." 2>/dev/null && pwd)" || main="$root"
+  inside="$roots|$(re_escape "$main/")|$(re_escape "$(cd "$main" && pwd -P)/")"
+  while IFS= read -r p; do
+    p="${p%[.:]}"
+    if grep -qE '(^|/)\.\.(/|$)' <<<"$p"; then notfound+=("$p"); continue; fi
+    case "$p" in
+      /*) grep -qE "^($inside)" <<<"$p" && [ -e "$p" ] || notfound+=("$p") ;;
+      *) [ -e "$root/$p" ] || [ -e "$main/$p" ] || notfound+=("$p") ;;
+    esac
+  done < <(
+    # The "Earlier research" block: its heading or label line up to the next heading or bold label, bulleted or not.
+    awk '
+      { s = tolower($0); sub(/^[ \t#*>_-]*/, "", s) }
+      inblock && (/^[ \t]*#/ || /^[ \t]*([-*+][ \t]+)?\*\*[A-Za-z][^*]*(:\*\*|\*\*[ \t]*:)/) { exit }
+      inblock { print; next }
+      index(s, "earlier research") == 1 && substr(s, 17) ~ /^[*_ \t]*(:|$)/ { inblock = 1; print }
+    ' <<<"$prompt" | grep -oE "[^][[:space:]\`\"'()<>,;|]*\.agents/research/[^][[:space:]\`\"'()<>,;|]*" | sort -u)
+fi
+
+unnamed=()
 # Outside a repo, or with the repo at HOME, the scan would walk unrelated projects.
-if [ "$build" -eq 1 ] && cdup="$(git -C "$cwd" rev-parse --show-cdup 2>/dev/null)" &&
-   root="$(cd "$cwd/$cdup" 2>/dev/null && pwd)" &&
+if [ "$build" -eq 1 ] && [ -n "$root" ] &&
    [ "$(cd "$root" && pwd -P)" != "$(cd "$HOME" 2>/dev/null && pwd -P)" ]; then
-  roots="$(re_escape "$root/")|$(re_escape "$(cd "$root" && pwd -P)/")"
   while IFS= read -r dir; do
     dir="${dir#./}"
     files=()
@@ -83,12 +108,16 @@ if [ "$build" -eq 1 ] && cdup="$(git -C "$cwd" rev-parse --show-cdup 2>/dev/null
       -o -path '*/.claude/rules' -print -prune 2>/dev/null | sort)
 fi
 
-[ "${#missing[@]}" -eq 0 ] && [ "${#unnamed[@]}" -eq 0 ] && exit 0
+[ "${#missing[@]}" -eq 0 ] && [ "${#notfound[@]}" -eq 0 ] && [ "${#unnamed[@]}" -eq 0 ] && exit 0
 
 reason="brief-gate: this lead brief to $type is not complete."
 if [ "${#missing[@]}" -gt 0 ]; then
   list="$(printf '%s; ' "${missing[@]}")"
   reason+=" Missing or empty block(s): ${list%; }. Add each as a heading or label with at least one entry; \"none\" is a valid entry."
+fi
+if [ "${#notfound[@]}" -gt 0 ]; then
+  list="$(printf '%s, ' "${notfound[@]}")"
+  reason+=" Research file(s) under \"Earlier research\" not found in this repo: ${list%, }. Fix the path relative to the repo root, or create it first, or drop the entry."
 fi
 if [ "${#unnamed[@]}" -gt 0 ]; then
   list="$(printf '%s, ' "${unnamed[@]}")"
