@@ -1,6 +1,8 @@
 # Changelog
 
-## Unreleased
+## 2.46.0 — 2026-12-12
+
+The lead contract now rests on three checkpoints, each checked by a hook: the brief a lead sends out, the report that comes back, and the reply to the owner. The first terminal session on a set-up project is the lead, and a lead commits, pushes and merges itself. Read the upgrade notes below before you update.
 
 ### Added
 
