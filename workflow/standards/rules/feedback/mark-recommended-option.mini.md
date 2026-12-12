@@ -12,7 +12,7 @@ repo_age_min_years: 0
 ---
 # Mark the recommended option
 
-Never present choices as a flat unranked list. Put the option **you would pick** first, suffix its label `(Recommended)` — `(Aanbevolen)` in a Dutch session — and keep its one-line description honest about the tradeoff so the user can override. A flat list hands the decision back and costs a round-trip ("which would you pick?"); a recommendation states the agent's judgment so the user can disagree faster, at the price of one click. Applies to every `AskUserQuestion` and multi-select, and to grill's ❓/➡️ prose questions.
+Never present choices as a flat unranked list. Put the option **you would pick** first, suffix its label `(Recommended)` — `(Aanbevolen)` in a Dutch session — and keep its one-line description honest about the tradeoff so the user can override. A flat list hands the decision back and costs a round-trip ("which would you pick?"); a recommendation states the agent's judgment so the user can disagree faster, at the price of one click. Applies to every `AskUserQuestion` and multi-select, and to grill's ❓/➡️ prose questions. On Claude Code a hook denies an `AskUserQuestion` whose first option label carries neither `(Recommended` nor `(Aanbevolen`, in every session.
 
 - Every question or choice for the user goes through `AskUserQuestion` where the host offers it, a single one included; a question asked only in prose is a defect, except grill's ❓/➡️ question format.
 - No clear winner → two leading options at 1 and 2, both `(Recommended — tradeoff)`, with the tie-breaker in the question; prefer the reversible one.

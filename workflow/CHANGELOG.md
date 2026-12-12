@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+### Added
+
+- A hook denies an `AskUserQuestion` whose first option label carries neither "(Recommended" nor "(Aanbevolen", in every session, and names the header of each question that fails. A question that passes marks the turn in `~/.config/ai-kit/questions/<session_id>`; the next prompt clears the mark.
+
 ## 2.45.0 — 2026-12-11
 
 ### Changed

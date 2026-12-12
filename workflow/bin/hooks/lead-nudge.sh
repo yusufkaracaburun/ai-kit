@@ -25,6 +25,8 @@ print(v if isinstance(v, str) else "")' "$1" <<<"$payload" 2>/dev/null
 session="$(read_field '.session_id')"
 [ -n "$session" ] || session="${AI_KIT_SESSION_ID:-}"
 [ -z "$session" ] && exit 0
+# question-gate.sh marks a turn that asked an interactive question; a new prompt starts a new turn.
+command rm -f "${HOME}/.config/ai-kit/questions/${session//[^A-Za-z0-9_-]/_}" 2>/dev/null
 claim="${HOME}/.config/ai-kit/claims/${session//[^A-Za-z0-9_-]/_}.md"
 [ -f "$claim" ] || exit 0
 role="$(awk '

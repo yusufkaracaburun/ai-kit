@@ -49,6 +49,15 @@
             "timeout": 5
           }
         ]
+      },
+      {
+        "matcher": "^AskUserQuestion$",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "${CLAUDE_PLUGIN_ROOT}/bin/hooks/question-gate.sh"
+          }
+        ]
       }
     ],
     "UserPromptSubmit": [
