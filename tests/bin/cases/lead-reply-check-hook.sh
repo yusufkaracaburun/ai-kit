@@ -71,6 +71,15 @@ assert "payload reply with the block passes, transcript ignored" '[ -z "$OUT" ]'
 OUT=$(fire_msg lead1 "" "$T/bare.jsonl")
 assert "empty payload reply falls back to the transcript" '[ "$(decision "$OUT")" = block ]'
 
+echo "=== lead-reply-check: head-lead link line ==="
+# section: lead-reply-check-link
+OUT=$(fire_msg lead1 '```yaml\nDoing: review · builder · running\nWhere: master\nLead: head-app\nNeeds-you (0): -\nAdvice: wait\n```\nDone.' "$T/bare.jsonl")
+assert "linked session's block with the Lead line passes" '[ -z "$OUT" ]'
+OUT=$(fire_msg lead1 "$BLOCK" "$T/bare.jsonl")
+assert "block without the Lead line passes" '[ -z "$OUT" ]'
+OUT=$(fire_msg lead1 '```yaml\nDoing: x\nLead: head-app\nNeeds-you: 1 (release go)\n```' "$T/block.jsonl")
+assert "Lead line does not hide an open Needs-you count" '[ "$(decision "$OUT")" = block ]'
+
 echo "=== lead-reply-check: Needs-you without a question ==="
 # section: lead-reply-check-needs-you
 OPEN='```yaml\nDoing: review · builder · running\nWhere: master\nNeeds-you: 2 open: release go, copy\nAdvice: ship\n```\nDone.'

@@ -11,6 +11,8 @@
 #   owns                         [paths, Paper frames, devices]
 #   provides                     [api version, plugin release, ...]
 #   depends_on                   [repos, resources]
+#   linked                       [session ids] linked under this head lead (link)
+#   head_lead, head_lead_name    session id and readable name of the head lead (link)
 #   updated                      ISO-8601, set on every write
 #
 # Liveness comes from Claude Code's own session registry
@@ -26,6 +28,12 @@
 #   ai-kit-claim.sh [--session ID] prune               delete every stale claim
 #   ai-kit-claim.sh [--session ID] lead ROOT           "<session> <name>" of ROOT's live lead (first by id);
 #                                                      exit 3 when the registry does not list this session
+#   ai-kit-claim.sh [--session ID] link ID...          make this session head lead of ID...; refuses an ID
+#                                                      without a live claim and then changes nothing
+#   ai-kit-claim.sh [--session ID] unlink [ID...]      drop ID... from this head lead; no ID: drop own link
+#
+# A released or dead claim leaves its links at the next prune; show names only
+# live linked sessions and a live head lead, as "ai-kit link:" lines after the table.
 #
 # --session beats $AI_KIT_SESSION_ID, which bin/hooks/peer-sessions-check.sh
 # exports for the session via CLAUDE_ENV_FILE. No dependencies beyond
@@ -34,8 +42,8 @@
 set -euo pipefail
 
 CLAIMS_DIR="${HOME}/.config/ai-kit/claims"
-KEYS="name repo root cwd branch entrypoint role owns provides depends_on"
-LIST_KEYS="owns provides depends_on"
+KEYS="name repo root cwd branch entrypoint role owns provides depends_on linked head_lead head_lead_name"
+LIST_KEYS="owns provides depends_on linked"
 ROLES="lead build design e2e review"
 
 usage() {
@@ -45,7 +53,9 @@ Usage: ai-kit-claim.sh [--session ID] set key=value ...   create or update own c
        ai-kit-claim.sh [--session ID] release             delete own claim
        ai-kit-claim.sh [--session ID] prune               delete every stale claim
        ai-kit-claim.sh [--session ID] lead ROOT           "<session> <name>" of ROOT's live lead (first by id); exit 3 when the registry does not list this session
-Keys: name repo root cwd branch entrypoint role owns provides depends_on. ID defaults to $AI_KIT_SESSION_ID.
+       ai-kit-claim.sh [--session ID] link ID...          make this session head lead of ID... (each needs a live claim)
+       ai-kit-claim.sh [--session ID] unlink [ID...]      drop ID... from this head lead; no ID: drop own link
+Keys: name repo root cwd branch entrypoint role owns provides depends_on (link keys are written by link and unlink). ID defaults to $AI_KIT_SESSION_ID.
 EOF
   exit 2
 }
@@ -144,6 +154,73 @@ claim_set() {
   cat "$file"
 }
 
+# Registry name of a session in the live list, else its claim name, else its id prefix.
+session_name() {
+  local line
+  line="$(grep -m1 "^$1$SEP" <<<"$2" || true)"
+  line="${line#*"$SEP"}"
+  line="${line%%"$SEP"*}"
+  [ -n "$line" ] || line="$(claim_get name "$CLAIMS_DIR/$1.md")"
+  printf '%s' "${line:-${1:0:8}}"
+}
+
+# Session ids in a claim's linked list, one per line.
+links_of() { claim_get linked "$1" | tr -d '[] ' | tr ',' '\n' | grep -v '^$' || true; }
+
+set_links() { (SESSION="$1"; claim_set linked="$(grep -v '^$' <<<"$2" | paste -sd, -)") >/dev/null; }
+
+set_head() { (SESSION="$1"; claim_set head_lead="$2" head_lead_name="$3") >/dev/null; }
+
+claim_link() {
+  need_session
+  [ $# -gt 0 ] || usage
+  local sid live name ids old
+  live="$(live_sessions)"
+  for sid in "$@"; do
+    sid="${sid//[^A-Za-z0-9_-]/_}"
+    [ "$sid" != "$SESSION" ] || { echo "ai-kit-claim: a session cannot link itself; nothing linked" >&2; exit 1; }
+    if [ ! -f "$CLAIMS_DIR/$sid.md" ] || ! grep -q "^$sid$SEP" <<<"$live"; then
+      echo "ai-kit-claim: session '$sid' has no live claim; nothing linked" >&2
+      exit 1
+    fi
+  done
+  name="$(session_name "$SESSION" "$live")"
+  ids="$(links_of "$CLAIMS_DIR/$SESSION.md")"
+  for sid in "$@"; do
+    sid="${sid//[^A-Za-z0-9_-]/_}"
+    old="$(claim_get head_lead "$CLAIMS_DIR/$sid.md")"
+    old="${old//[^A-Za-z0-9_-]/_}"
+    # One head lead per session: the previous one loses it from its list.
+    if [ -n "$old" ] && [ "$old" != "$SESSION" ] && [ -f "$CLAIMS_DIR/$old.md" ]; then
+      set_links "$old" "$(links_of "$CLAIMS_DIR/$old.md" | grep -vxF "$sid")"
+    fi
+    set_head "$sid" "$SESSION" "$name"
+    grep -qxF "$sid" <<<"$ids" || ids+=$'\n'"$sid"
+  done
+  set_links "$SESSION" "$ids"
+  echo "ai-kit-claim: $* linked under head lead $name; tell each of them, their status block carries the line \"Lead: $name\""
+}
+
+claim_unlink() {
+  need_session
+  local sid head ids own="$CLAIMS_DIR/$SESSION.md"
+  if [ $# -eq 0 ]; then
+    head="$(claim_get head_lead "$own")"
+    head="${head//[^A-Za-z0-9_-]/_}"
+    [ -n "$head" ] || return 0
+    set_head "$SESSION" "" ""
+    [ ! -f "$CLAIMS_DIR/$head.md" ] || set_links "$head" "$(links_of "$CLAIMS_DIR/$head.md" | grep -vxF "$SESSION")"
+    return 0
+  fi
+  ids="$(links_of "$own")"
+  for sid in "$@"; do
+    sid="${sid//[^A-Za-z0-9_-]/_}"
+    [ "$(claim_get head_lead "$CLAIMS_DIR/$sid.md")" != "$SESSION" ] || set_head "$sid" "" ""
+    ids="$(grep -vxF "$sid" <<<"$ids" || true)"
+  done
+  set_links "$SESSION" "$ids"
+}
+
 claim_cells() {
   # claim_cells <file> -> "| branch | role | owns | depends_on" (lists unbracketed)
   local v val out=""
@@ -158,7 +235,7 @@ claim_cells() {
 # Markdown table of every live session except own, then every stale claim.
 # Prints nothing when there is nobody else — callers test for emptiness.
 claim_show() {
-  local rows="" sid name cwd status upd file live now
+  local rows="" links="" sid name cwd status upd file live now own
   now="$(date +%s)"
   live="$(live_sessions)"
   while IFS="$SEP" read -r sid name cwd status upd; do
@@ -177,12 +254,24 @@ claim_show() {
     rows+="| ${name:-${sid:0:8}} | $(claim_get repo "$file")$(claim_cells "$file") | stale |"$'\n'
   done
   [ -n "$rows" ] || return 0
-  printf '| name | repo | branch | role | owns | depends_on | last-active |\n| --- | --- | --- | --- | --- | --- | --- |\n%s' "$rows"
+  own="$CLAIMS_DIR/$SESSION.md"
+  sid="$(claim_get head_lead "$own")"
+  if [ -n "$sid" ] && [ -f "$CLAIMS_DIR/$sid.md" ] && grep -q "^$sid$SEP" <<<"$live"; then
+    name="$(claim_get head_lead_name "$own")"
+    links+="ai-kit link: head lead is $name (session $sid); this session's status block carries the line \`Lead: $name\`."$'\n'
+  fi
+  name=""
+  while IFS= read -r sid; do
+    [ -f "$CLAIMS_DIR/$sid.md" ] && grep -q "^$sid$SEP" <<<"$live" || continue
+    name+="${name:+, }$(session_name "$sid" "$live") (session $sid)"
+  done < <(links_of "$own")
+  [ -z "$name" ] || links+="ai-kit link: this session is head lead of $name; only it asks the owner about a choice that spans repos."$'\n'
+  printf '| name | repo | branch | role | owns | depends_on | last-active |\n| --- | --- | --- | --- | --- | --- | --- |\n%s%s' "$rows" "$links"
 }
 
 claim_prune() {
   need_session
-  local file sid live
+  local file sid live head ids keep
   live="$(live_sessions | cut -d "$SEP" -f1)"
   # The caller is a live session. If the registry does not list it, the
   # registry is unreadable or absent — every claim would look stale.
@@ -192,12 +281,21 @@ claim_prune() {
     sid="$(basename "$file" .md)"
     grep -qxF "$sid" <<<"$live" || command rm -f "$file"
   done
+  # Links to a claim that is gone end with it.
+  while IFS= read -r file; do
+    sid="$(basename "$file" .md)"
+    head="$(claim_get head_lead "$file")"
+    [ -z "$head" ] || [ -f "$CLAIMS_DIR/$head.md" ] || set_head "$sid" "" ""
+    ids="$(links_of "$file")"
+    keep="$(while IFS= read -r id; do if [ -f "$CLAIMS_DIR/$id.md" ]; then echo "$id"; fi; done <<<"$ids")"
+    [ "$keep" = "$ids" ] || set_links "$sid" "$keep"
+  done < <(grep -l -e '^linked: ' -e '^head_lead: ' "$CLAIMS_DIR"/*.md 2>/dev/null)
 }
 
 # A lead claim counts only while its session is live, so a crashed lead frees
 # the role at the next session start.
 claim_lead() {
-  local file sid line live
+  local file sid live
   [ -n "${1:-}" ] || usage
   need_session
   live="$(live_sessions)"
@@ -208,20 +306,25 @@ claim_lead() {
     sid="$(basename "$file" .md)"
     [ "$sid" != "$SESSION" ] || continue
     [ "$(claim_get role "$file")" = lead ] && [ "$(claim_get root "$file")" = "$1" ] || continue
-    line="$(grep -m1 "^$sid$SEP" <<<"$live")" || continue
-    line="${line#*"$SEP"}"
-    line="${line%%"$SEP"*}"
-    [ -n "$line" ] || line="$(claim_get name "$file")"
-    printf '%s %s\n' "$sid" "${line:-${sid:0:8}}"
+    grep -q "^$sid$SEP" <<<"$live" || continue
+    printf '%s %s\n' "$sid" "$(session_name "$sid" "$live")"
     return 0
   done
 }
 
 case "$CMD" in
-  set) claim_set "$@" ;;
+  set)
+    for arg in "$@"; do
+      case "${arg%%=*}" in linked|head_lead|head_lead_name)
+        echo "ai-kit-claim: ${arg%%=*} is written by link and unlink, not set" >&2; exit 2 ;;
+      esac
+    done
+    claim_set "$@" ;;
   show) claim_show ;;
   release) need_session; command rm -f "$CLAIMS_DIR/$SESSION.md" ;;
   prune) claim_prune ;;
   lead) claim_lead "$@" ;;
+  link) claim_link "$@" ;;
+  unlink) claim_unlink "$@" ;;
   *) usage ;;
 esac

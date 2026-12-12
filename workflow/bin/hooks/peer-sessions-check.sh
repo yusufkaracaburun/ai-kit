@@ -189,7 +189,12 @@ else
   role_hint="role=lead (no other session on this repo: you are lead) "
   awk -F'|' -v r="$(basename "$cwd")" 'NR>2 { gsub(/^ +| +$/, "", $3); if ($3 == r) f=1 } END { exit !f }' <<<"$peers" && role_hint="role=… "
 fi
-ctx="${role_line:+$role_line
+# Head-lead links come from `show` as "ai-kit link:" lines; they open the context.
+links="$(grep '^ai-kit link: ' <<<"$peers")"
+peers="$(grep -v '^ai-kit link: ' <<<"$peers")"
+head="$role_line${links:+${role_line:+
+}$links}"
+ctx="${head:+$head
 
 }ai-kit peer sessions: other Claude Code sessions are live on this machine. Coordinate — do not re-negotiate.
 
