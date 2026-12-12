@@ -5,8 +5,10 @@
 #     masked call (lib/shell-mask.sh) on stdin. On stdout, split by \x1f, the call
 #     and the same with quotes blanked and newlines as `;`, both without
 #     - segments it has proven: writes inside the memo and temp dirs, `git add`
-#       with literal files, `git worktree remove`, `git branch -d`,
-#       `gh issue create|edit|comment`;
+#       with literal files, `git commit` without -a, --amend or paths, `git push`
+#       without force or delete, `git worktree remove`, `git branch -d`,
+#       `gh issue create|edit|comment|close`, `gh pr create`, `gh pr merge`
+#       without --delete-branch or --admin;
 #     - redirects into those dirs, `-X GET` of `gh api`, and heredoc bodies that
 #       are data.
 #     The hook judges what is left, so a segment this cannot prove stays denied.
@@ -34,7 +36,7 @@ sub give_up { exit 1 }
 my $m = do { local $/; <STDIN> } // '';
 
 # --- heredocs, and what makes the mask untrustworthy -------------------------
-my $reader = qr/^\s*(?:cat|tee|grep|jq|head|tail|wc|uniq|tr|cut|diff|gh\s+(?:issue|api|pr))(?!\S)/;
+my $reader = qr/^\s*(?:cat|tee|grep|jq|head|tail|wc|uniq|tr|cut|diff|gh\s+(?:issue|api|pr)|git\s+commit)(?!\S)/;
 my ($depth, $all, $delim, $keep, @lines, @bodies, @data) = (0, '');
 for my $line (split /\n/, $m, -1) {
     if (defined $delim) {
@@ -224,6 +226,8 @@ sub git_allowed {
         splice @w, 0, 2;
     }
     my $verb = shift @w // '';
+    return commit_allowed(\@w) if $verb eq 'commit';
+    return push_allowed(\@w)   if $verb eq 'push';
     if ($verb eq 'add') {
         shift @w if @w && $w[0] eq '--';
         return if !@w;
@@ -238,6 +242,40 @@ sub git_allowed {
     my $sub = shift @w // '';
     return if !@w || grep { !defined literal($_) } @w;
     return $verb eq 'worktree' && $sub eq 'remove' && @w == 1 || $verb eq 'branch' && $sub eq '-d';
+}
+
+# A message as quoted words, literal text or `-` (stdin); substitutions are judged per segment.
+sub message { my ($v) = @_; defined $v && ($v eq "-" || $v =~ /^(?:$q)+$/ || defined literal($v)) }
+
+# The staged tree only: no -a, --amend, --no-verify or paths.
+sub commit_allowed {
+    my @w = @{ shift() };
+    while (defined(my $w = shift @w)) {
+        if ($w =~ /^(?:-[sqv]*[mF]|--(?:message|file))$/) { message(shift @w) or return; next }
+        if ($w =~ /^(?:-[sqv]*[mF]|--(?:message|file)=)(.+)$/) { message($1) or return; next }
+        return if $w !~ /^(?:-[sqv]+|--(?:signoff|quiet|verbose))$/;
+    }
+    return 1;
+}
+
+# No force, delete, mirror or prune, a remote by name, and no `+` or `:` in a refspec.
+sub push_allowed {
+    my $remote = 0;
+    for (@{ $_[0] }) {
+        next if /^(?:-[uqv]+|--(?:set-upstream|quiet|verbose|tags|follow-tags))$/;
+        my ($t) = literal($_);
+        return if !defined $t || $t =~ /^\+|:/ || !$remote++ && $t !~ /^[\w.-]+$/;
+    }
+    return 1;
+}
+
+sub gh_allowed {
+    my ($noun, $verb, @rest) = @_;
+    my @flat = map { tr/"'\\//dr } @rest;
+    return if !defined $verb;
+    return !grep { /^--delete/ } @flat if $noun eq 'issue' && $verb =~ /^(?:create|edit|comment)$/;
+    return 1 if $noun eq 'issue' && $verb eq 'close' || $noun eq 'pr' && $verb eq 'create';
+    return $noun eq 'pr' && $verb eq 'merge' && !grep { /^(?:--(?:delete|admin)|-[A-Za-z]*d)/ } @flat;
 }
 
 my @t = split /(&&|\|\|?|;|(?<![<>])&(?!>)|[()\n])/, $m =~ s/>\|/>/gr;
@@ -255,7 +293,7 @@ for (my $i = 0; $i < @t; $i += 2) {
 
     my $subst = $next eq '(';
     for ($seg =~ /($q)/g) {
-        next if !/^"/ || /^"$cat"$/ && $seg =~ /^\s*gh\s+issue\s/;
+        next if !/^"/ || /^"$cat"$/ && $seg =~ /^\s*(?:gh\s+(?:issue|pr)|git\s+(?:-C\s+\S+\s+)?commit)\s/;
         (my $s = $_) =~ s/\\.//gs;
         $subst = 1 if $s =~ /\$\x04|`|\$\{(?!\w+\})/;
     }
@@ -289,7 +327,7 @@ for (my $i = 0; $i < @t; $i += 2) {
     elsif (!$subst && !$bad) {
         my $proven =
               $cmd eq 'git' ? git_allowed(@w)
-            : $cmd eq 'gh'  ? @w > 1 && $w[0] eq 'issue' && $w[1] =~ /^(?:create|edit|comment)$/ && !grep { tr/"'\\//dr =~ /^--delete/ } @w
+            : $cmd eq 'gh'  ? gh_allowed(@w)
             :                 writes_inside($cmd, @w);
         $kept = '' if $proven;
     }

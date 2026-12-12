@@ -2,7 +2,7 @@
 
 ## Status
 
-Accepted. Extends decision 3 of ADR-0014 (one lead per repo).
+Decision 1 (the contract text) superseded by [ADR-0021](0021-lead-contract-three-checkpoints.md) (2026-12-12); decisions 2 to 4 and the amendments hold. Extends decision 3 of ADR-0014 (one lead per repo).
 
 Lead-guard tool list superseded by [ADR-0020](0020-paper-replaces-pencil.md), 2026-10-29.
 
@@ -185,6 +185,52 @@ Known limits: `gh api -f` or `-F` without `-X` posts and passes. A script
 written to a temp dir can be run from it. The patterns still miss
 `{ git push; }`, if/then and do bodies, `!`, time, env and eval prefixes, a
 quoted `git`, xargs and `find -delete`.
+
+## Amendment 2026-12-12 (the lead ships, #390)
+
+"The lead never executes" narrows to "the lead never makes work". Two ship
+subagents cost 85,008 and 82,566 tokens for two or three commands each, and
+the review gate already denies a commit or push of an unapproved tree in every
+session, the lead's included.
+
+The lead may now also:
+
+- `git commit` the staged tree: `-m`, `-F`, `-s`, `-q`, `-v` only, so no `-a`,
+  `--amend`, `--no-verify` or paths. A `$(cat <<'EOF' … EOF)` message passes.
+- `git push` to a remote named by letters, digits, dots, dashes and
+  underscores, with literal refs and `-u`, `--tags` or `--follow-tags`. Quotes
+  are read away first. Force, `--delete`, `--mirror`, `--prune`, a URL or
+  `ext::` remote, a refspec that starts with `+` and a refspec that holds a
+  `:` anywhere stay denied.
+- `gh pr create`, `gh pr merge` without `--delete-branch` or `--admin`, and
+  `gh issue close`.
+- edit `docs/adr/*.md` at the root of its repo or a worktree of it, and a
+  `CHANGELOG.md` at any depth there whose path exists in HEAD (not through a
+  symlink). A changelog that is new, untracked or only staged stays denied, so
+  `git mv` cannot turn a rule file into a writable changelog.
+- run one test case file, `shellcheck`, the release script and
+  `ai-kit-issue-meta.sh` for board moves. These were never patterns.
+
+Newly denied: `run-all.sh`, `ai-kit-heavy-run.sh`, a command whose name
+contains `deploy`, `deploy` under dep, kamal, fly, envoy, firebase, netlify,
+vercel, serverless or cap, and `gh workflow run`. The names count behind
+`bash`, `sh` or `zsh` with flags, `nice`, `env`, `time`, `nohup` and
+`timeout`, and as a quoted script path. A quoted name in an argument, as in
+`grep "x; deploy"`, stays a read.
+
+Known limits: the hook knows heavy runs and deploys by name only. These pass:
+`vercel --prod`, `ssh host ./deploy.sh`, `gcloud app deploy`, `eb deploy`,
+`kubectl apply` and `terraform apply`. An escaped or globbed script name
+passes, and so does a loop or `xargs` over `tests/bin/cases`. A push to a
+remote or branch that deploys on push passes, and so does any script named
+`release.sh`. A `sudo` or `caffeinate` prefix hides every command from the
+patterns. `git mv`, `git rm`, `git checkout <rev> -- <path>`, `git pull`,
+`git worktree add` and the git plumbing commands change the working tree and
+pass the guard; that was true before this amendment too. The rule text carries
+these cases (#386); no pattern chases them.
+
+The hook cannot see the owner's yes for a merge, a release or a deploy; the
+rule text carries that (#386).
 
 ## Reversibility
 

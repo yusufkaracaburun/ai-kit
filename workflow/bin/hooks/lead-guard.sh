@@ -1,17 +1,26 @@
 #!/usr/bin/env bash
-# Claude Code PreToolUse hook: a lead session coordinates, it never executes.
+# Claude Code PreToolUse hook: a lead session coordinates, it never makes work.
 # A lead (claim role=lead, bin/ai-kit-claim.sh) still did design edits, browser
 # runs and store writes inline with the prose rule loaded, so this is a gate:
 # work tool calls from the lead's main thread (no agent_id) are denied, naming
 # the subagent to hand them to. Memo, temp-dir and Claude Code settings-file
 # (.claude/settings.json, .claude/settings.local.json) writes pass, and so do
-# coordination actions (ADR-0017, 2026-11-25): CONTEXT.md, docs/decisions.md and
-# docs/roadmap.md of the session's repo, Chrome screenshots, and the Bash forms
-# that lib/lead-allow.pl proves and takes out before the patterns run. A Bash
-# form it cannot read falls back to the patterns. Without perl nothing is taken out.
+# coordination and ship actions (ADR-0017, 2026-11-25 and 2026-12-12): CONTEXT.md,
+# docs/decisions.md, docs/roadmap.md, docs/adr/*.md and a CHANGELOG.md in HEAD of
+# the session's repo, Chrome screenshots, and the Bash forms that lib/lead-allow.pl
+# proves and takes out before the patterns run. A Bash form it cannot read falls
+# back to the patterns. Without perl nothing is taken out.
 # Known limits: `gh api -f/-F` without -X writes and passes; a script written to
 # a temp dir can be run from it; the patterns miss `{ git push; }`, if/then and
 # do bodies, `!`, time/env/eval prefixes, a quoted "git", xargs and find -delete.
+# Heavy runs and deploys are known by name only. These pass: `vercel --prod`,
+# `ssh host ./deploy.sh`, `gcloud app deploy`, `eb deploy`, `kubectl apply`,
+# `terraform apply`, an escaped or globbed script name, a loop or xargs over
+# tests/bin/cases, a push to a remote or branch that deploys on push, and any
+# script named release.sh. Behind sudo or caffeinate, every pattern misses.
+# git mv, git rm, git checkout <rev> -- <path>, git pull, git worktree add and
+# the git plumbing commands change the working tree and pass, as they did
+# before 2026-12-12. The rule text carries these (ADR-0017, 2026-12-12).
 # Override: `ai-kit-claim.sh set role=build`.
 # Always exits 0. Fails open (silent) without jq or python3, on purpose.
 # Wired for the plugin in workflow/hooks/hooks.json.
@@ -118,8 +127,14 @@ is_work_command() {
   re+="|pest|paratest|phpunit|php artisan|composer (install|update|require)|make"
   re+="|flutter (test|build|run|pub)|dart|patrol|maestro|xcodebuild|xcrun simctl boot|gradlew?|eas"
   re+="|gh (pr|issue|release|repo) (create|edit|merge|close|delete)|gh pr (comment|review)|gh issue (comment|reopen|transfer|lock|unlock)"
-  re+="|gh api ([^;&|]*[[:space:]])?(-X|--method)[^[:space:];&|]*|open -a|kill|pkill|killall"
+  re+="|gh api ([^;&|]*[[:space:]])?(-X|--method)[^[:space:];&|]*|gh workflow run|open -a|kill|pkill|killall"
   re="${head}(${re#|})${end}"
+  # the full suite, the heavy-run queue and deploys, also behind a shell, nice, env,
+  # time, nohup or timeout; a quoted script path is judged on the raw text
+  local exe="${head}((nice([[:space:]]+-n[[:space:]]*-?[0-9]+|[[:space:]]+-[0-9]+)?|(ba|z)?sh([[:space:]]+-[A-Za-z]+)*|env([[:space:]]+[A-Za-z_][A-Za-z0-9_]*=[^[:space:]]*)*|time|nohup|timeout([[:space:]]+--?[A-Za-z-]+(=[^[:space:];&|]*|[[:space:]]+[^-[:space:];&|][^[:space:];&|]*)?)*[[:space:]]+[0-9.]+[smhd]?)[[:space:]]+([^[:space:];&|]*/)?)*"
+  local script="(run-all\.sh|ai-kit-heavy-run\.sh|[^[:space:];&|/\"']*deploy[^[:space:];&|/\"']*)"
+  local heavy="${exe}${script}${end}" heavy_quoted="${exe}[\"']([^\"']*/)?${script}[\"']${end}"
+  local deploy="${exe}(dep|kamal|fly|flyctl|envoy|firebase|netlify|vercel|serverless|sls|cap)[[:space:]]([^;&|]*[[:space:]])?deploy${end}"
 
   # App Store Connect and Google Play CLIs: reads pass, everything else writes
   local asc="${head}(asc|gplay) " asc_read="${head}(asc|gplay) .* (get|list|read)"
@@ -156,7 +171,7 @@ is_work_command() {
   [[ $unquoted =~ ${head}(python[0-9.]*|node|perl)[[:space:]] ]] && [[ $cmd =~ $inline ]] &&
     [[ ${BASH_REMATCH[4]} =~ $write_call ]] && return 0
   shopt -s nocasematch
-  [[ $unquoted =~ $re ]] && return 0
+  [[ $unquoted =~ $re || $unquoted =~ $heavy || $cmd =~ $heavy_quoted || $unquoted =~ $deploy ]] && return 0
   [[ $cmd =~ $asc ]] && ! [[ $cmd =~ $asc_read ]] && return 0
   [[ $unquoted =~ $apply ]] && ! [[ $unquoted =~ $apply_read ]] && return 0
   [[ $stripped =~ $redirect ]] && return 0
@@ -176,17 +191,27 @@ without_allowed() {
   mask_shell <<<"$1" | perl "$HOOK_DIR/../lib/lead-allow.pl" "$cwd" 2>/dev/null
 }
 
-# CONTEXT.md, docs/decisions.md or docs/roadmap.md at the root of the session's
-# repo, or of a worktree of it.
+# CONTEXT.md, docs/decisions.md, docs/roadmap.md or docs/adr/*.md at the root of
+# the session's repo or of a worktree of it, or a CHANGELOG.md in HEAD at any depth there.
 is_coordination_doc() {
-  local top common
+  local top common nested=""
   [[ $1 == *..* ]] && return 1
   case "$1" in
     /*/CONTEXT.md) top="${1%/CONTEXT.md}" ;;
     /*/docs/decisions.md|/*/docs/roadmap.md) top="${1%/docs/*}" ;;
+    /*/docs/adr/*.md)
+      top="${1%/docs/adr/*}"
+      [[ ${1#"$top"/docs/adr/} != */* && ! -L $top/docs ]] || return 1 ;;
+    /*/CHANGELOG.md) top="${1%/CHANGELOG.md}" nested=1 ;;
     *) return 1 ;;
   esac
-  [ ! -L "$1" ] && [ ! -L "${1%/*}" ] && [ -z "$(git -C "$top" rev-parse --show-prefix 2>/dev/null)" ] || return 1
+  [ ! -L "$1" ] && [ ! -L "${1%/*}" ] || return 1
+  if [ -n "$nested" ]; then
+    # in HEAD, not only staged: `git mv` would otherwise make a rule file writable
+    [ -n "$(git -C "$top" ls-tree --name-only HEAD -- CHANGELOG.md 2>/dev/null)" ] || return 1
+  else
+    [ -z "$(git -C "$top" rev-parse --show-prefix 2>/dev/null)" ] || return 1
+  fi
   common="$(cd "$top" 2>/dev/null && cd "$(git rev-parse --git-common-dir 2>/dev/null || echo /dev/null)" 2>/dev/null && pwd -P)" || return 1
   [ "$common" = "$(cd "$cwd" 2>/dev/null && cd "$(git rev-parse --git-common-dir 2>/dev/null || echo /dev/null)" 2>/dev/null && pwd -P)" ]
 }
@@ -224,7 +249,7 @@ case "$tool" in
   *) exit 0 ;;
 esac
 
-msg="lead-guard: this session is lead (claim role=lead). The lead dispatches and coordinates, it never executes. $tool is work: hand it to a subagent (ai:builder for code, ai:designer for Paper designs and UI, general-purpose for CLI, browser and store consoles; the subagent default model applies; pass model only when another one fits the task). The lead keeps file reads, status commands, MCP reads, screenshots, peer messages, claims, memos, .claude/settings*.json edits, CONTEXT.md, docs/decisions.md and docs/roadmap.md edits, git add of literal files, git worktree remove and git branch -d without force, and gh issue create/edit/comment; browser actions and package runners count as work. Not the lead for this repo? \`ai-kit-claim.sh set role=build\`."
+msg="lead-guard: this session is lead (claim role=lead). The lead dispatches, coordinates and ships, it never makes work. $tool is work: hand it to a subagent (ai:builder for code, ai:designer for Paper designs and UI, general-purpose for CLI, browser and store consoles; the subagent default model applies; pass model only when another one fits the task). The lead keeps file reads, status commands, MCP reads, screenshots, peer messages, claims, memos, .claude/settings*.json edits, CONTEXT.md, docs/decisions.md, docs/roadmap.md, docs/adr/*.md and tracked CHANGELOG.md edits, git add of literal files, git commit of the staged tree (no -a, --amend or paths), git push without force or delete, git worktree remove and git branch -d without force, gh issue create/edit/comment/close, gh pr create and gh pr merge (no --delete-branch or --admin), board moves through ai-kit-issue-meta.sh, one test case file (bash tests/bin/cases/<name>.sh), shellcheck and the release script. Code, tests, rules, skills, the full suite, heavy runs and deploy commands stay work; browser actions and package runners count as work. Not the lead for this repo? \`ai-kit-claim.sh set role=build\`."
 [ "$tool" = Bash ] && msg+=" Writing a memo or temp file (.agents/memory, .planning, ~/.claude, /tmp)? Redirects, mkdir, touch, sed -i, cp and rm pass there with literal paths (\$HOME, \$TMPDIR and ~ resolve, recursive rm in temp dirs only); or use the Write tool. Issue text: --body-file. Every segment of a compound command must pass."
 # bash 3.2 splits a long command in seconds, and a hook that times out allows
 if [ "$tool" = Bash ] && [ "${#cmd}" -le 2000 ]; then

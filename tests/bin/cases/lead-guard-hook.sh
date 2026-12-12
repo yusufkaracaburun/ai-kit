@@ -100,21 +100,21 @@ echo "=== lead-guard: Bash ==="
 # section: lead-guard-bash
 OUT=$(bash_cmd "git status")
 assert "git status is silent" '[ -z "$OUT" ]'
-OUT=$(bash_cmd "git commit -m x")
-assert "git commit is denied" '[ -n "$OUT" ] && grep -q "Bash" <<<"$OUT"'
+OUT=$(bash_cmd "git commit -am x")
+assert "git commit -am is denied" '[ -n "$OUT" ] && grep -q "Bash" <<<"$OUT"'
 assert "Bash deny points memo writes at the Write tool" 'grep -q "Write tool" <<<"$OUT" && grep -q ".agents/memory" <<<"$OUT"'
-OUT=$(bash_cmd "git status && git push origin main && git log")
-assert "compound deny quotes the rejected segment" 'grep -qF "Rejected segment: \`git push origin main\`" <<<"$OUT" && ! grep -qF "\`git status" <<<"$OUT"'
-OUT=$(bash_cmd 'git status && git push origin `git branch --show-current`')
+OUT=$(bash_cmd "git status && git push -f origin main && git log")
+assert "compound deny quotes the rejected segment" 'grep -qF "Rejected segment: \`git push -f origin main\`" <<<"$OUT" && ! grep -qF "\`git status" <<<"$OUT"'
+OUT=$(bash_cmd 'git status && git push -f origin `git branch --show-current`')
 assert "quoted segment carries no backtick of its own" '[ "$(sed "s/.*Rejected segment: //" <<<"$OUT" | tr -cd "\`" | wc -c | tr -d " ")" -eq 2 ]'
 NOJQ="$TMP_H/nojq"
 mkdir -p "$NOJQ"
 for t in bash cat awk sed tr grep git perl python3 dirname mktemp rm env head wc cut sort; do
   command -v "$t" >/dev/null && ln -sf "$(command -v "$t")" "$NOJQ/$t"
 done
-OUT=$(PATH="$NOJQ" bash "$HOOK" <<<'{"session_id":"lead1","tool_name":"Bash","tool_input":{"command":"git status && git push\torigin"}}')
+OUT=$(PATH="$NOJQ" bash "$HOOK" <<<'{"session_id":"lead1","tool_name":"Bash","tool_input":{"command":"git status && git push -f\torigin"}}')
 assert "no-jq deny with a tab in the segment is valid JSON" '[ "$(jq -r .hookSpecificOutput.permissionDecision <<<"$OUT")" = deny ]'
-MANY="$(printf 'git status; %.0s' $(seq 1000))git push"
+MANY="$(printf 'git status; %.0s' $(seq 1000))git push -f"
 START=$SECONDS
 OUT=$(bash_cmd "$MANY")
 assert "12 KB command with 1000 separators still denies within 15s" '[ -n "$OUT" ] && [ $((SECONDS - START)) -lt 15 ]'
@@ -139,7 +139,7 @@ assert "asc update is denied" '[ -n "$OUT" ]'
 OUT=$(bash_cmd "gh pr view 12")
 assert "gh pr view is silent" '[ -z "$OUT" ]'
 OUT=$(bash_cmd "gh pr create --fill")
-assert "gh pr create is denied" '[ -n "$OUT" ]'
+assert "gh pr create is silent" '[ -z "$OUT" ]'
 OUT=$(bash_cmd "bash bin/ai-kit-claim.sh show")
 assert "ai-kit-claim.sh is silent" '[ -z "$OUT" ]'
 
@@ -269,7 +269,7 @@ deny "git apply p.diff"
 allow "git apply --check p.diff"
 allow "git apply --stat p.diff"
 deny "git am p.patch"
-deny "git -C /x commit -m a"
+deny "git -C /x commit -am a"
 deny "git -c user.name=a commit"
 deny "git -C a -C b push"
 deny "cd r && git -C x add f"
@@ -370,7 +370,7 @@ no 'ln -s /repo/src /tmp/l'
 no 'ln -s ../x /tmp/l'
 no "sed -i '' 's/a/b/' src/a"
 no "sed -i 's/a/b/w src/x' /tmp/a"
-no "sed -i '1e git push' /tmp/a"
+no "sed -i '1e git push -f' /tmp/a"
 no "sed -i 's/a/b/e' /tmp/a"
 no 'rm -rf /tmp'
 no 'rm -rf /tmp/'
@@ -397,9 +397,9 @@ S=/tmp/x; rm -rf $S/y'
 no "false && # c
 cd $SCRATCH; rm a"
 no "cd /tmp && rm -rf *"
-no "touch /tmp/a; echo \"it's\"; git push; echo \"it's\""
+no "touch /tmp/a; echo \"it's\"; git push -f; echo \"it's\""
 no "touch /tmp/a; echo it\\'s
-git push
+git push -f
 echo \\'"
 no 'tee /tmp/x >(bash)'
 no 'mv /tmp/a/* /tmp/b'
@@ -416,13 +416,13 @@ no "cd $SCRATCH && pushd $REPO; rm a"
 no "f() { cd $REPO; }; cd $SCRATCH; f; rm a"
 no "echo x > $SCRATCH/link/a.md"
 no "rm -rf $SCRATCH/link/docs"
-no "touch $SCRATCH/d/x && git commit -m x"
-no "touch /tmp/a \$'\\'' ; git push ; echo '"
+no "touch $SCRATCH/d/x && git commit -am x"
+no "touch /tmp/a \$'\\'' ; git push -f ; echo '"
 no "# it's
-touch /tmp/a; git push; echo 'x'"
-no 'echo x > /tmp/a; git push'
+touch /tmp/a; git push -f; echo 'x'"
+no 'echo x > /tmp/a; git push -f'
 no 'cp /tmp/a /tmp/b
-git push'
+git push -f'
 ok "grep -c 'x
 rm y' /tmp/a"
 flush
@@ -439,10 +439,44 @@ for f in CONTEXT.md docs/decisions.md docs/roadmap.md; do
   OUT=$(doc Edit "$OUTSIDE/$f")
   assert "Edit $f in another repo is denied" '[ -n "$OUT" ]'
 done
-for f in README.md docs/adr/0001-x.md docs/b.md docs/sub/CONTEXT.md docs/docs/roadmap.md docs/../CONTEXT.md decisions.md; do
+for f in README.md docs/b.md docs/sub/CONTEXT.md docs/docs/roadmap.md docs/../CONTEXT.md decisions.md \
+  docs/adr/sub/0002-x.md docs/adr/0002-x.txt docs/sub/docs/adr/0002-x.md docs/adr/../../CHANGELOG.md CHANGELOG.txt \
+  src/a.ts tests/bin/cases/a.sh .claude/rules/a.md workflow/skills/a/SKILL.md; do
   OUT=$(doc Edit "$REPO/$f")
   assert "Edit $f is denied" '[ -n "$OUT" ]'
 done
+# a changelog git tracks at any depth of the session's repo, ADRs directly under docs/adr at its root
+mkdir -p "$REPO/docs/adr" "$REPO/workflow" "$REPO/.claude/rules" "$OUTSIDE/docs/adr" "$OUTSIDE/workflow"
+touch "$REPO/CHANGELOG.md" "$REPO/workflow/CHANGELOG.md" "$OUTSIDE/CHANGELOG.md" "$OUTSIDE/workflow/CHANGELOG.md"
+git -C "$REPO" add CHANGELOG.md workflow/CHANGELOG.md
+git -C "$REPO" -c user.name=t -c user.email=t@t commit -q -m changelog
+git -C "$OUTSIDE" add CHANGELOG.md workflow/CHANGELOG.md
+git -C "$TMP_H/wt" reset -q --hard "$(git -C "$REPO" rev-parse HEAD)"
+for f in .claude/rules/CHANGELOG.md docs/CHANGELOG.md; do
+  OUT=$(doc Write "$REPO/$f")
+  assert "Write of an untracked $f is denied" '[ -n "$OUT" ]'
+done
+touch "$REPO/.claude/rules/CHANGELOG.md"
+git -C "$REPO" add .claude/rules/CHANGELOG.md
+for t in Edit Write; do
+  OUT=$(doc $t "$REPO/.claude/rules/CHANGELOG.md")
+  assert "$t of a changelog that is only staged is denied" '[ -n "$OUT" ]'
+done
+for f in CHANGELOG.md workflow/CHANGELOG.md docs/adr/0001-x.md; do
+  for t in Edit Write MultiEdit; do
+    OUT=$(doc $t "$REPO/$f")
+    assert "$t $f is silent" '[ -z "$OUT" ]'
+  done
+  OUT=$(doc Edit "$TMP_H/wt/$f")
+  assert "Edit $f in a worktree is silent" '[ -z "$OUT" ]'
+  OUT=$(doc Edit "$OUTSIDE/$f")
+  assert "Edit $f in another repo is denied" '[ -n "$OUT" ]'
+done
+OUT=$(doc NotebookEdit "$REPO/docs/adr/0001-x.md")
+assert "NotebookEdit of an ADR is denied" '[ -n "$OUT" ]'
+ln -s "$OUTSIDE" "$REPO/out"
+OUT=$(doc Edit "$REPO/out/CHANGELOG.md")
+assert "Edit of a changelog through a symlinked dir is denied" '[ -n "$OUT" ]'
 ln -s a.md "$REPO/CONTEXT.md"
 OUT=$(doc Edit "$REPO/CONTEXT.md")
 assert "Edit of a symlinked CONTEXT.md is denied" '[ -n "$OUT" ]'
@@ -461,7 +495,7 @@ no 'git add ~/a.md'
 no 'git -C rel add a.md'
 no "git -C $REPO add docs"
 no "git -C \$R add a.md"
-no 'git add a.md && git commit -m x'
+ok 'git add a.md && git commit -m x'
 no 'GIT_DIR=/x git add a.md'
 no 'cd nowhere; git add a.md'
 
@@ -484,20 +518,67 @@ no 'git branch --delete --force a'
 no 'git branch -d $(git branch)'
 no 'git worktree remove w; git branch -D w'
 
+# ship rights: commit, push, pull requests, issue close, one test file, lint, release
+ok 'git commit -m x'
+ok 'git commit -s -m "fix(x): y; rm -rf src"'
+ok "git commit -m \"\$(cat <<'EOF'
+feat(x): y
+
+make it so; rm -rf src
+EOF
+)\""
+ok "git commit -F - <<'EOF'
+feat(x): y; git push -f
+EOF"
+ok 'git commit -F /tmp/msg.txt'
+ok "git -C $REPO commit -m x"
+ok 'git add a.md && git commit -m x && git push'
+for a in 'git push' 'git push -u origin HEAD' 'git push origin main v1.2.3' 'git push --follow-tags' 'git push origin "main"' "git push my-fork_2.x 'main'"; do ok "$a"; done
+for a in 'git commit -a -m x' 'git commit --all -m x' 'git commit -m x a.md' 'git commit -m x -- a.md' 'git commit --amend --no-edit' \
+  'git commit --no-verify -m x' 'git commit -m $X' 'git commit -m x -o a.md' 'git commit -m "$(git push -f)"' \
+  'git push -f' 'git push --force' 'git push --force-with-lease' 'git push origin +main' 'git push origin --delete x' \
+  'git push origin :x' 'git push -d origin x' 'git push --mirror' 'git push --prune origin' 'git push origin $B' 'git push --no-verify' \
+  'git push origin "+main"' "git push origin '+main'" 'git push origin "main" "+x"' 'git push origin HEAD:refs/heads/a' 'git push origin "a:b"' \
+  'git push origin main:' 'git push https://example.com/r.git main' 'git push ext::sh main' "git push 'ext::sh' main" 'git push "-f"' \
+  'git push origin/x main'; do
+  no "$a"
+done
+ok 'gh pr create --fill'
+ok "gh pr create -t x --body \"\$(cat <<'EOF'
+one; git push -f
+EOF
+)\""
+ok 'gh pr merge 3 --squash'
+ok 'gh issue close 3 --reason completed'
+for a in 'gh pr merge 3 --squash --delete-branch' 'gh pr merge 3 -sd' 'gh pr merge 3 -d' 'gh pr merge 3 --admin' 'gh pr merge 3 && git push -f'; do no "$a"; done
+for a in 'bash tests/bin/cases/lead-guard-hook.sh' './tests/bin/cases/lead-guard-hook.sh' 'shellcheck -S warning bin/a.sh' \
+  'bash bin/release.sh minor --bump-marketplace' 'bash bin/ai-kit-issue-meta.sh 3 --status Doing'; do ok "$a"; done
+for a in './tests/bin/run-all.sh' 'bash tests/bin/run-all.sh' 'nice -n 10 bin/ai-kit-heavy-run.sh ./tests/bin/run-all.sh' \
+  'bash "$HOME/.config/ai-kit/plugin-current/bin/ai-kit-heavy-run.sh" pnpm build' 'bin/deploy.sh' 'bash scripts/deploy-prod.sh' \
+  'dep deploy production' 'vendor/bin/dep deploy' 'firebase deploy' 'fly deploy' 'kamal deploy' 'netlify deploy --prod' 'vercel deploy --prod' \
+  'git push && ./deploy' 'bash -x tests/bin/run-all.sh' 'bash -c ./tests/bin/run-all.sh' 'bash -c "./tests/bin/run-all.sh"' \
+  'nice -10 ./tests/bin/run-all.sh' 'env A=1 ./tests/bin/run-all.sh' 'env ./tests/bin/run-all.sh' 'time ./tests/bin/run-all.sh' \
+  'nohup ./tests/bin/run-all.sh' 'timeout 600 ./tests/bin/run-all.sh' 'nohup bin/ai-kit-heavy-run.sh pnpm build' \
+  'timeout -k 5 60s bin/ai-kit-heavy-run.sh pnpm build' 'timeout -s KILL 10m ./tests/bin/run-all.sh' 'timeout --signal=KILL --foreground 10m ./tests/bin/run-all.sh' 'env bin/deploy.sh' 'time fly deploy' 'gh workflow run release.yml'; do
+  no "$a"
+done
+# reads that only quote a deploy or suite name
+for a in 'grep -n "x; deploy" a.md' 'rg "|deploy" .' 'echo "a|deploy"' "grep -rn 'run-all.sh' tests" 'gh workflow list'; do ok "$a"; done
+
 # issue cards
 ok 'gh issue create --title "x; y" --body-file /tmp/b.md'
 ok "gh issue edit 3 --add-label 'a (b)'"
 ok 'gh issue comment 3 --body "see $X and \`code\`"'
 ok 'gh issue comment 3 --body "$(cat /tmp/b.md)"'
 ok "gh issue create -t x --body \"\$(cat <<'EOF'
-one; git push
+one; git push -f
 EOF
 )\""
-for a in 'close 3' 'delete 3' 'reopen 3' 'transfer 3 o/r' 'lock 3' 'unlock 3'; do no "gh issue $a"; done
-no 'gh issue comment 3 --body "$(git push)"'
-no 'gh issue comment 3 --body "`git push`"'
-no 'gh issue comment 3 --body $(git push)'
-no 'gh issue comment 3 --body x && git push'
+for a in 'delete 3' 'reopen 3' 'transfer 3 o/r' 'lock 3' 'unlock 3'; do no "gh issue $a"; done
+no 'gh issue comment 3 --body "$(git push -f)"'
+no 'gh issue comment 3 --body "`git push -f`"'
+no 'gh issue comment 3 --body $(git push -f)'
+no 'gh issue comment 3 --body x && git push -f'
 no 'gh issue comment 3 --body x > src/a'
 no 'gh issue comment 3 --delete-last'
 no 'gh issue comment 3 --delete-last=true --yes'
@@ -505,20 +586,22 @@ no 'gh issue comment 3 "--delete-last"'
 ok 'gh issue comment 3 --edit-last --body x'
 ok 'GH_HOST=github.com gh issue comment 3 -R acme/repo --body-file /tmp/b.md'
 ok 'GH_HOST=github.com gh issue create -t x --body-file /tmp/b.md'
-for a in 'GH_HOST=github.com gh pr merge 3' 'GH_HOST=github.com gh issue close 3' 'GH_HOST=evil.example gh issue comment 3 --body-file /tmp/b.md' \
+ok 'GH_HOST=github.com gh pr merge 3'
+ok 'GH_HOST=github.com gh issue close 3'
+for a in 'GH_HOST=evil.example gh issue comment 3 --body-file /tmp/b.md' \
   'GH_HOST="github.com" gh issue comment 3 --body-file /tmp/b.md' 'PATH=/tmp/x gh issue comment 3 --body-file /tmp/b.md' \
   'GH_CONFIG_DIR=/tmp/x gh issue comment 3 --body-file /tmp/b.md' 'GH_HOST=github.com GH_HOST=github.com gh issue comment 3 --body-file /tmp/b.md' \
   'GH_HOST=github.com.evil.example gh issue comment 3 --body x' 'XGH_HOST=github.com gh issue comment 3 --body x' \
   'GH_HOST=github.com GH_TOKEN=x gh issue comment 3 --body x' 'GH_HOST=github.com command gh issue comment 3 --body x' \
-  'GH_HOST=github.com gh issue comment 3 --body-file /tmp/b.md && git push'; do no "$a"; done
+  'GH_HOST=github.com gh issue comment 3 --body-file /tmp/b.md && git push -f'; do no "$a"; done
 no 'gh pr comment 3 --body x'
-no 'gh pr merge 3'
+ok 'gh pr merge 3'
 no 'gh release create v1'
 no 'gh repo edit'
 no "gh issue create --body \"\$(cat <<'EOF'
 x
 EOF
-git push
+git push -f
 EOF
 )\""
 
@@ -534,7 +617,7 @@ ok 'gh api repos/o/foo-x'
 no 'gh api -X DELETE repos/o/r -f "a= -X GET"'
 no 'gh api -X GET a; gh api -X POST b'
 ok "cat <<'EOF'
-git push
+git push -f
 it's \"x
 rm -rf src
 echo > src/a
@@ -547,24 +630,24 @@ ok "cat >> /tmp/x <<-'EOF' | wc -l
 	kill 1
 	EOF"
 ok "gh issue create -t x -F - <<'EOF'
-git push
+git push -f
 EOF"
 no "cat > src/a <<'EOF'
 x
 EOF"
 no 'cat <<EOF
-$(git push)
+$(git push -f)
 EOF'
 no 'cat <<EOF
-`git push`
+`git push -f`
 EOF'
 no 'cat <<EOF
 x
 EOF
-git push'
+git push -f'
 for sh in 'bash <<EOF' 'sh -s <<EOF' 'python3 - <<EOF' "bash <<'EOF'" 'cat <<EOF | bash' "cat <<'EOF' 2>&1 | bash" "cat <<'EOF' >&1 | bash" 'cat <<EOF &> /tmp/x | bash' 'gh alias import - <<EOF' 'cat <<EOF | sort --compress-program=sh' 'cat <<EOF |' '$SHELL <<EOF' './x <<EOF' 'bash <(cat <<EOF' 'cat <<EOF > >(bash)'; do
   no "$sh
-git push
+git push -f
 EOF
 "
 done
@@ -573,33 +656,33 @@ print("run `make x` now")
 EOF'
 no '{
 cat <<EOF
-git push
+git push -f
 EOF
 } 2>&1 | bash'
 no '$(
 cat <<EOF
-git push
+git push -f
 EOF
 )'
 no 'echo hi # <<EOF
-git push
+git push -f
 EOF'
 no '(( x = 1<<EOF ))
-git push
+git push -f
 EOF'
 no "cat <<A <<B
 A
 cat <<X
 B
-git push
+git push -f
 X"
 no 'cat <<EOF-1
 EOF-1
-git push
+git push -f
 EOF'
 no 'cat <<\EOF
 EOF
-git push'
+git push -f'
 
 # single-quoted printf/echo text is data
 MEMO="$HOME/.claude/projects/p/memory/notes.md"
@@ -607,10 +690,10 @@ MEMO="$HOME/.claude/projects/p/memory/notes.md"
 ok "printf '%s\n' '- row text with \`a && b\`, (parens), > and \$? inside' >> $MEMO"
 ok "echo 'a > b; c | d' >> $MEMO"
 # shellcheck disable=SC2016
-for a in "echo 'x' && git push" "printf '%s' 'x' > src/app.js" "printf '%s' '>' > src/app.js" \
-  "printf '%s' \"a && git push\" && git push" 'echo `git push`' "echo 'unterminated && git push" \
-  "printf 'a'\\''b' && git push" "echo \"a > b\" >> $MEMO" "cat 'a > b' >> $MEMO" "echo 'a > b' > src/app.js"; do no "$a"; done
-ok "gh issue comment 1 --body 'x && git push'"
+for a in "echo 'x' && git push -f" "printf '%s' 'x' > src/app.js" "printf '%s' '>' > src/app.js" \
+  "printf '%s' \"a && git push -f\" && git push -f" 'echo `git push -f`' "echo 'unterminated && git push -f" \
+  "printf 'a'\\''b' && git push -f" "echo \"a > b\" >> $MEMO" "cat 'a > b' >> $MEMO" "echo 'a > b' > src/app.js"; do no "$a"; done
+ok "gh issue comment 1 --body 'x && git push -f'"
 
 flush
 
@@ -625,10 +708,11 @@ EOF" "$(big 'rm /tmp/a/b; ' 23000)" "$(big 'echo hi; ' 33000)" "gh issue comment
   bash "$HOOK" <"$TMP_H/big.json" >/dev/null
   assert "a 300 KB command is judged in time (${c:0:20})" '[ "$SECONDS" -le 2 ]'
 done
-C="$(big 'echo hi; ' 9000)git push"
+C="$(big 'echo hi; ' 9000)git push -f"
 OUT=$(raw "$C")
 assert "deny: ${C:0:100}" '[ -n "$OUT" ]'
 assert "deny names the coordination rights" 'grep -q "git add" <<<"$OUT" && grep -q "gh issue" <<<"$OUT"'
+assert "deny names the ship rights" '(for s in "never makes work" "git commit" "git push without force" "gh pr create" "gh pr merge" "close" "docs/adr" "CHANGELOG.md" "one test case file" "shellcheck" "release script" "full suite" "deploy"; do grep -qF "$s" <<<"$OUT" || exit 1; done)'
 
 echo "=== lead-guard: design + browser ==="
 # section: lead-guard-mcp
