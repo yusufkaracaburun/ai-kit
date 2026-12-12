@@ -10,6 +10,9 @@
 # Passes on: stop_hook_active (one retry, no loop), no role=lead claim, no
 # reply text (tool calls only), no transcript, a user prompt after the last
 # reply (transcript not flushed yet), no jq or python3. Always exit 0.
+# A block that passes is checked once more: a Needs-you count above 0 in
+# last_assistant_message (never the transcript) needs the per-session marker
+# question-gate.sh writes on AskUserQuestion, or the reply is blocked.
 # Ships in workflow/hooks/hooks.json.
 
 set -uo pipefail
@@ -102,13 +105,30 @@ has_status_block() {
     END { exit rc }'
 }
 
-reply="$(read_field '.last_assistant_message')"
+# Count on the status block's Needs-you line; empty when the line has no number.
+needs_you_count() {
+  printf '%s\n' "$1" | awk '
+    !open { if ($0 ~ /^[[:space:]]*```yaml/) open = 1; next }
+    /^[[:space:]]*```/ { exit }
+    /^[[:space:]]*Needs-you/ { sub(/^[[:space:]]*Needs-you[ (:]*/, ""); if (match($0, /^[0-9]+/)) print substr($0, 1, RLENGTH); exit }'
+}
+
+msg="$(read_field '.last_assistant_message')"
+reply="$msg"
 if [ -z "$reply" ]; then
   transcript="$(read_field '.transcript_path')"
   [ -f "$transcript" ] || exit 0
   reply="$(last_reply_from_transcript)"
 fi
 [ -n "$reply" ] || exit 0
-has_status_block "$reply" && exit 0
-printf '%s\n' '{"decision":"block","reason":"Lead reply must open with the ```yaml status block (Doing / Where / Needs-you / Advice)"}'
+if ! has_status_block "$reply"; then
+  printf '%s\n' '{"decision":"block","reason":"Lead reply must open with the ```yaml status block (Doing / Where / Needs-you / Advice)"}'
+  exit 0
+fi
+# question-gate.sh writes the marker only with jq; without it every open point would block.
+[ "$tool" = jq ] || exit 0
+count="$(needs_you_count "$msg")"
+[ "${count:-0}" -gt 0 ] 2>/dev/null || exit 0
+[ -e "${HOME}/.config/ai-kit/questions/${session//[^A-Za-z0-9_-]/_}" ] && exit 0
+printf '%s\n' '{"decision":"block","reason":"Needs-you is above 0 but no question was asked this turn: ask each open point through AskUserQuestion in this same turn, recommended option first"}'
 exit 0

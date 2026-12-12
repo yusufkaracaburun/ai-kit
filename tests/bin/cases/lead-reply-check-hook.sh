@@ -26,9 +26,9 @@ fire() {
     "$1" "$2" "${3:-false}" | bash "$HOOK" 2>/dev/null || true
 }
 fire_msg() {
-  # fire_msg <session_id> <last_assistant_message> <transcript file> -> hook stdout
-  python3 -c 'import json,sys; print(json.dumps({"session_id": sys.argv[1], "last_assistant_message": sys.argv[2].replace("\\n", "\n"), "transcript_path": sys.argv[3], "hook_event_name": "Stop", "stop_hook_active": False}))' \
-    "$1" "$2" "$3" | bash "$HOOK" 2>/dev/null || true
+  # fire_msg <session_id> <last_assistant_message> <transcript file> [stop_hook_active] -> hook stdout
+  python3 -c 'import json,sys; print(json.dumps({"session_id": sys.argv[1], "last_assistant_message": sys.argv[2].replace("\\n", "\n"), "transcript_path": sys.argv[3], "hook_event_name": "Stop", "stop_hook_active": sys.argv[4] == "true"}))' \
+    "$1" "$2" "$3" "${4:-false}" | bash "$HOOK" 2>/dev/null || true
 }
 decision() { python3 -c 'import json,sys; print(json.loads(sys.stdin.read())["decision"])' <<<"$1" 2>/dev/null || true; }
 
@@ -71,6 +71,36 @@ assert "payload reply with the block passes, transcript ignored" '[ -z "$OUT" ]'
 OUT=$(fire_msg lead1 "" "$T/bare.jsonl")
 assert "empty payload reply falls back to the transcript" '[ "$(decision "$OUT")" = block ]'
 
+echo "=== lead-reply-check: Needs-you without a question ==="
+# section: lead-reply-check-needs-you
+OPEN='```yaml\nDoing: review · builder · running\nWhere: master\nNeeds-you: 2 open: release go, copy\nAdvice: ship\n```\nDone.'
+MARK="$TMP_H/.config/ai-kit/questions/lead1"
+OUT=$(fire_msg lead1 "$OPEN" "$T/block.jsonl")
+assert "blocks open points without a question" '[ "$(decision "$OUT")" = block ]'
+assert "open-points reason names the interactive question tool" '[[ "$OUT" == *AskUserQuestion* ]]'
+OUT=$(fire_msg lead1 '```yaml\nDoing: x\nNeeds-you: 1 (release go)\n```' "$T/block.jsonl")
+assert "count followed by text is blocked" '[ "$(decision "$OUT")" = block ]'
+OUT=$(fire_msg lead1 '```yaml\nDoing: x\nNeeds-you (3): a, b, c\n```' "$T/block.jsonl")
+assert "count in parentheses is blocked" '[ "$(decision "$OUT")" = block ]'
+mkdir -p "$(dirname "$MARK")"
+: > "$MARK"
+OUT=$(fire_msg lead1 "$OPEN" "$T/block.jsonl")
+rm -f "$MARK"
+assert "passes with marker" '[ -z "$OUT" ]'
+for n in 'Needs-you: 0' 'Needs-you: none' 'Needs-you (0): -' 'Needs-you: -'; do
+  OUT=$(fire_msg lead1 '```yaml\nDoing: x\n'"$n"'\n```\nNeeds-you: 2 in prose' "$T/block.jsonl")
+  assert "passes when nothing is open ($n)" '[ -z "$OUT" ]'
+done
+OUT=$(fire_msg build1 "$OPEN" "$T/block.jsonl")
+assert "open points without the lead role pass" '[ -z "$OUT" ]'
+OUT=$(fire_msg lead1 "$OPEN" "$T/block.jsonl" true)
+assert "open points with stop_hook_active pass" '[ -z "$OUT" ]'
+{ user "ok"; text m1 "$OPEN"; } > "$T/open.jsonl"
+OUT=$(fire lead1 "$T/open.jsonl")
+assert "open points read from the transcript only pass" '[ -z "$OUT" ]'
+OUT=$(fire_msg "" "$OPEN" "$T/block.jsonl")
+assert "open points without a session id pass" '[ -z "$OUT" ]'
+
 echo "=== lead-reply-check: guards ==="
 # section: lead-reply-check-guards
 OUT=$(fire lead1 "$T/bare.jsonl" true)
@@ -102,6 +132,9 @@ if command -v jq >/dev/null 2>&1; then
   PY_OUT=$(python3 -c 'import json,sys; print(json.dumps({"session_id": "lead1", "last_assistant_message": "Klaar.", "transcript_path": sys.argv[1]}))' "$T/block.jsonl" |
     PATH="$JQ_DIR" bash "$HOOK" 2>/dev/null || true)
   assert "python3 fallback reads last_assistant_message" '[ "$(decision "$PY_OUT")" = block ]'
+  PY_OUT=$(python3 -c 'import json,sys; print(json.dumps({"session_id": "lead1", "last_assistant_message": sys.argv[2].replace("\\n", "\n"), "transcript_path": sys.argv[1]}))' "$T/block.jsonl" "$OPEN" |
+    PATH="$JQ_DIR" bash "$HOOK" 2>/dev/null || true)
+  assert "open points without jq pass (no marker is ever written)" '[ -z "$PY_OUT" ]'
 fi
 rm -rf "$TMP_H"
 
