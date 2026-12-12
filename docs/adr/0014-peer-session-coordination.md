@@ -3,6 +3,9 @@
 ## Status
 
 Accepted. Decision 3 (the lead) is extended by ADR-0017 (lead contract).
+2026-12-12: the lead designation of decision 3 is replaced by decision 8 of
+[ADR-0021](0021-lead-contract-three-checkpoints.md): in a project set up with
+the kit, the first interactive terminal session takes the lead role at start.
 
 ## Context
 

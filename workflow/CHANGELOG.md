@@ -4,7 +4,25 @@
 
 ### Added
 
-- A hook denies an `AskUserQuestion` whose first option label carries neither "(Recommended" nor "(Aanbevolen", in every session, and names the header of each question that fails. A question that passes marks the turn in `~/.config/ai-kit/questions/<session_id>`; the next prompt clears the mark.
+- A hook denies an `AskUserQuestion` whose first option label carries neither "(Recommended" nor "(Aanbevolen", in every session, and names the header of each question that fails. A question that passes marks the turn in `~/.config/ai-kit/questions/<session_id>`; the next prompt clears the mark (#380).
+- A lead reply whose status block shows Needs-you above 0 is sent back once when no interactive question passed in the same turn, so open points are asked every turn instead of listed in prose (#381).
+- A lead's brief to `builder`, `designer` or an agent type named `explore` (any case, bare or with a plugin prefix such as `ai:explore`) is denied without "Decisions in force" and "Earlier research" blocks with content; a build or design brief also needs "Existing to reuse" and must name the rule files in nested `.claude/rules/` directories. "none" counts, an empty heading does not (#382).
+- In a lead session, a report from an explore, builder or designer subagent goes back once when its "Dropped", "Tests" or "Audit evidence" section is missing or empty (#383).
+- Research lives in `.agents/research/<topic>/` in the main checkout, and the explore agent appends its candidates to `candidates.md` there, so a dropped candidate keeps its row and reason. The brief gate denies a brief that names a research file that does not exist (#384).
+- `/ai:harvest` records a lead-mistake report as one row in the repo where it happened, with one of ten failure classes. The kit changes only when the report shows a hole in one of the three checkpoints (#385).
+- In a project with `.ai-kit-setup`, the first interactive terminal session takes the lead role at start; later sessions are told who the lead is. Subagents and headless runs never take it. A solo session in a set-up project is now lead, so the lead guard denies its file edits; `ai-kit-claim.sh set role=build` switches it (#387).
+- `ai-kit-claim.sh link <session-id>...` makes the current session head lead of sessions in other repos, and `unlink` undoes it. A linked session sees its head lead in its start context and names it in its status block (#388).
+- The hygiene check reports `.claude/rules`, `.claude/skills` and a second `.ai-kit-setup` below the repo root, which a session started at the root does not load (#389).
+
+### Changed
+
+- A lead commits the staged tree, pushes without force, opens and merges a pull request, closes an issue, edits the changelog and decision records, and runs the release script itself. The review gate still denies an unapproved tree, and writing code and tests, heavy runs and deploys stay with a subagent (#390).
+- The lead part of the session-coordination rule is rewritten around three checkpoints (brief out, report in, reply to the owner) and when to ask or act, down from 1111 to 696 words. It names what each hook checks and what the lead guard misses (#386).
+- In any project, the lead guard lets a lead run one test file inside the repository, a lint or type check, and a release in the same repository (`gh release create`, `git tag`, `release-it`). Test runners, end-to-end runs, builds and installs still count as work, also behind `nice`, `env`, `time` and `timeout` with their common flags, and anywhere in a shell `-c` body (#392).
+
+### Upgrade notes
+
+- After updating, a lead session that was already running must restart or run `/clear`: its claim has no project root yet, so a new session on the same project can take the lead role next to it.
 
 ## 2.45.0 — 2026-12-11
 

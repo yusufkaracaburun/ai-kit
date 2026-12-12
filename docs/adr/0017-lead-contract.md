@@ -77,6 +77,10 @@ The rule existed and was skipped. More prose would be skipped the same way.
       2026-10-14; likely, untested. Until a run shows Fable requests there,
       treat every prep-skill turn as Opus. A Fable measurement needs the user
       to switch the session with `/model` for the run.
+      2026-12-12: decision 1 is superseded by
+      [ADR-0021](0021-lead-contract-three-checkpoints.md), and the rule no
+      longer states a model policy. It points to the `model-pin` lines in
+      `workflow/agents/*.md`, which follow decision 3 below.
 2. **Enforcement is a hook, not more prose.** `workflow/hooks/lead-guard.sh`
    (PreToolUse, plugin-bundled) denies Edit/Write on repo files, mutating or
    heavy Bash, `mcp__pencil__execute` and Chrome write tools. The switch is
@@ -96,6 +100,9 @@ The rule existed and was skipped. More prose would be skipped the same way.
    `model-pin` reason. `explore` keeps its `sonnet` pin; `qa-runner` has none.
    Amended 2026-11-13: `qa-runner` pins `sonnet` too, a read-only runner
    like `explore`. `structure.sh` asserts both pins.
+   2026-12-12: the source of truth is the `model-pin` line in each
+   `workflow/agents/*.md`. `judge` pins `opus` too; `explore` and `qa-runner`
+   pin `sonnet`.
 4. **The rule body stays within its 14-line budget.** The contract replaced
    and merged bullets rather than adding a section.
 
@@ -113,11 +120,18 @@ The rule existed and was skipped. More prose would be skipped the same way.
 - The lead cannot commit itself. A commit goes to an agent as a brief that
   names the paths and requires reading `git diff --staged` first. A
   dedicated committer agent is #196.
+  2026-12-12: no longer true. The lead commits the staged tree, pushes and
+  merges itself once `/ai:review` approved it (amendment 2026-12-12 below).
 - No inline exceptions, not even `gh issue comment`. Small writes are batched
   into an agent that is already running.
 - A classifier or permission denial is final for the session: the lead hands
   the user the exact `!` command once and stops asking. The command fits on
   one terminal line: a script is copied to a short `/tmp/ak-<name>.sh` first.
+  2026-12-12: both parts are replaced. A command the owner has to run is an
+  open point, asked again through `AskUserQuestion` every turn while it is
+  open ([ADR-0021](0021-lead-contract-three-checkpoints.md), decision 5).
+  Do not copy a script to a temp path to run it: the lead guard lets a script
+  in a temp dir run, which is a known gap, not an allowed form.
 - The Bash patterns have known gaps and one false deny (#199).
 
 **Consensus with the live leads.** On 2026-10-10 the three live lead sessions
@@ -211,6 +225,32 @@ The lead may now also:
 - run one test case file, `shellcheck`, the release script and
   `ai-kit-issue-meta.sh` for board moves. These were never patterns.
 
+Added the same day (#392): in any project, not only the kit, the lead may run
+
+- one existing test file whose name holds `test` or `spec`, inside the
+  repository the command runs in and with no `..` segment: `vitest run`,
+  `jest`, `pest`, `phpunit`, `php artisan test`, `flutter test --no-pub` and
+  `dart test`;
+- a lint or type check: `eslint` without `--fix`, `tsc --noEmit`,
+  `prettier --check`, `pint --test`, `phpstan analyse`, `dart analyze`,
+  `flutter analyze`, and a bare `lint` or `typecheck` package script;
+- a release command: `gh release create` with a literal tag first, `git tag`
+  (plain or with `-a` and `-m`, before or after the name; no delete, force or
+  sign) and `release-it` with at most
+  `--ci` and one of `patch`, `minor` or `major`. `gh release create` is denied
+  with `-R`, `--repo` or `--target`, and with an absolute or `..` path for a
+  notes file or an asset.
+
+Node tools count bare, through `npx`, `pnpm` (`exec`), `yarn`, `bunx`,
+`bun x` or `node_modules/.bin`; PHP tools bare or through `vendor/bin`. Of the
+bun script forms only `bun run lint` and `bun run typecheck` pass. Still
+denied: these tools in any other form, other bun script and install forms, a
+full suite, an end-to-end run (Playwright, Patrol, Maestro), a build and an
+install. That holds behind `nice`, `env`, `time` and `timeout`, with their
+flags skipped (`env -i`, `env -u X`, `time -p`, `nice --adjustment=N`), and
+anywhere in a shell `-c` body that names a runner, build, install or
+end-to-end tool, `run-all.sh` or `ai-kit-heavy-run.sh`.
+
 Newly denied: `run-all.sh`, `ai-kit-heavy-run.sh`, a command whose name
 contains `deploy`, `deploy` under dep, kamal, fly, envoy, firebase, netlify,
 vercel, serverless or cap, and `gh workflow run`. The names count behind
@@ -228,6 +268,19 @@ patterns. `git mv`, `git rm`, `git checkout <rev> -- <path>`, `git pull`,
 `git worktree add` and the git plumbing commands change the working tree and
 pass the guard; that was true before this amendment too. The rule text carries
 these cases (#386); no pattern chases them.
+
+Known limits since #392, from 594 reviewer probes:
+
+- A command inside a double-quoted substitution is not judged.
+- A pipe into `sh` or `xargs` is not judged.
+- A wrapper flag that takes a value hides the command after it:
+  `env -C dir`, `env --chdir=dir`, `timeout -k5 10` and `time -o file` pass.
+- vitest and jest treat the file argument as a filter, so it can match more
+  than one file.
+- A package script named `lint` or `typecheck` runs whatever the script holds.
+  `pnpm vitest` and `yarn jest` pass too and run a package script of that
+  name when one exists.
+- `dart test` and `npx` may fetch packages before they run.
 
 The hook cannot see the owner's yes for a merge, a release or a deploy; the
 rule text carries that (#386).
