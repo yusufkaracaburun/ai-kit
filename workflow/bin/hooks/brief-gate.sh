@@ -37,26 +37,8 @@ case "$(printf '%s' "${type##*:}" | tr '[:upper:]' '[:lower:]')" in
   *) exit 0 ;;
 esac
 prompt="$(field .tool_input.prompt)"
-
-# has_block <name>: a heading or label with text after its colon or a non-heading line below it.
-has_block() {
-  awk -v name="$(printf '%s' "$1" | tr '[:upper:]' '[:lower:]')" '
-    function heading(l) { return l ~ /^[ \t]*#/ || l ~ /^[ \t]*\*\*[^*]+\*\*/ }
-    pending && /^[ \t]*$/ { next }
-    pending { if (!heading($0)) { found = 1; exit } pending = 0 }
-    {
-      s = tolower($0); sub(/^[ \t#*>_-]*/, "", s)
-      if (index(s, name) != 1) next
-      rest = substr(s, length(name) + 1)
-      if (rest ~ /^[*_ \t]*:/) {
-        sub(/^[*_ \t]*:[*_ \t]*/, "", rest)
-        if (rest ~ /[^ \t]/) { found = 1; exit }
-        pending = 1
-      } else if (rest ~ /^[*_ \t]*$/) pending = 1
-    }
-    END { exit !found }
-  ' <<<"$prompt"
-}
+# shellcheck source=../lib/has-block.sh
+. "$(cd "$(dirname "$0")" && pwd)/../lib/has-block.sh" 2>/dev/null || exit 0
 
 what() {
   case "$1" in
@@ -68,7 +50,7 @@ what() {
 
 missing=()
 for b in "${blocks[@]}"; do
-  has_block "$b" || missing+=("\"$b\" ($(what "$b"))")
+  has_block "$b" <<<"$prompt" || missing+=("\"$b\" ($(what "$b"))")
 done
 
 re_escape() { printf '%s' "$1" | sed 's/[][\.*^$+?(){}|]/\\&/g'; }

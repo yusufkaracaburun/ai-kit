@@ -59,6 +59,8 @@ OUT=$(fire lead1 Agent explore $'## Decisions in force\n## Earlier research\n- n
 assert "a heading directly followed by the next heading is an empty block" '[[ "$OUT" == *"Decisions in force"* ]] && [[ "$OUT" != *"\"Earlier research\""* ]]'
 OUT=$(fire lead1 Agent explore $'**Decisions in force:**\n\n**Earlier research:** none')
 assert "an empty bold label before the next label is denied" '[[ "$OUT" == *"Decisions in force"* ]]'
+OUT=$(fire lead1 Agent explore $'**Decisions in force:**\n**Earlier research:**\n- none')
+assert "a bold label directly followed by the next bold label is empty" '[[ "$OUT" == *"Decisions in force"* ]] && [[ "$OUT" != *"\"Earlier research\""* ]]'
 OUT=$(fire lead1 Agent explore $'## Decisions in force\n- none\n## Earlier research')
 assert "a heading at the end of the brief is an empty block" '[[ "$OUT" == *"Earlier research"* ]]'
 OUT=$(fire lead1 Agent explore $'Decisions in force are not relevant here.\nEarlier research: none')
@@ -75,6 +77,8 @@ $DEC
 $RES
 $REUSE" --arg c "$REPO" '{session_id: "lead1", cwd: $c, tool_name: "Agent", tool_input: {subagent_type: "builder", prompt: $p}}' | bash "$HOOK"; echo "rc=$?")
 assert "none is valid: exit 0, no output" '[ "$RAW" = "rc=0" ]'
+OUT=$(fire lead1 Agent explore $'## Decisions in force\n**none**\n## Earlier research\n**2026-12-12:** text\n**2026-12-11:** more')
+assert "bold none and bold-dated lines count as content" '[ -z "$OUT" ]'
 OUT=$(fire lead1 Task ai:builder $'Build it.\n**Decisions in force:**\n- none\n**Earlier research:** none\n**Existing to reuse:** none')
 assert "bold-label blocks pass" '[ -z "$OUT" ]'
 OUT=$(fire lead1 Agent explore "Look.

@@ -19,7 +19,7 @@ Its date is `<since>`. Its Key figures, Patterns, Per repo and Test coverage gap
 
 One message, three Task calls, each `subagent_type=ai:explore` (Sonnet-pinned, read-only). Each prompt starts with these rules, then the full text of its brief, then its inputs:
 
-> Read-only. Return at most 300 lines. Every claim cites `path:line` or the command that produced it. Never read session transcripts (`*.jsonl`). Every `gh` call passes `--repo <owner>/<name>`. End with "Files inspected" and "Confidence".
+> Read-only. Return at most 300 lines. Every claim cites `path:line` or the command that produced it. Never read session transcripts (`*.jsonl`). Every `gh` call passes `--repo <owner>/<name>`. End with a "Dropped" table (candidate, reason, evidence; "none" is valid), "Files inspected" and "Confidence".
 
 | Agent | Brief | Inputs |
 | ----- | ----- | ------ |
