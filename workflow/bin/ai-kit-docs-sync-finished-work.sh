@@ -113,7 +113,7 @@ if [ "$GH_AVAILABLE" -eq 1 ]; then
     is_excluded "$b" && continue
     case " ${MERGED_BRANCHES[*]-} " in *" $b "*) continue ;; esac
     oid="$(git -C "$PROJECT_PATH" rev-parse "refs/heads/$b")"
-    if (cd "$PROJECT_PATH" && gh pr list --state merged --head "$b" --json headRefOid -q '.[].headRefOid' 2>/dev/null) | grep -qx "$oid"; then
+    if grep -qx "$oid" < <(cd "$PROJECT_PATH" && gh pr list --state merged --head "$b" --json headRefOid -q '.[].headRefOid' 2>/dev/null); then
       MERGED_BRANCHES+=("$b")
       SQUASHED_BRANCHES+=("$b")
     fi

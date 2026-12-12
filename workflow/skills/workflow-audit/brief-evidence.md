@@ -1,6 +1,6 @@
 # Brief: evidence
 
-Collect real-use evidence for the ai-kit workflow since `<since>`. Sources are memory files, `git log`, `gh` and kit docs only.
+Collect real-use evidence for the ai-kit workflow since `<since>`. Sources are memory files, `.agents/memory/project/lead-mistakes.md` in each repo, `git log`, `gh` and kit docs only.
 
 Repo paths come from the previous report's Per repo table (Path column); never decode memory dir names into paths. A repo's memory lives in `~/.claude/projects/<encoded path>/memory/`, where the encoded path is the repo path with `/` replaced by `-`.
 
@@ -9,6 +9,7 @@ Repo paths come from the previous report's Per repo table (Path column); never d
 1. **Open issues by theme.** `gh issue list --repo yusufkaracaburun/ai-kit --state open --limit 200 --json number,title,labels,updatedAt`. Group by theme, count per theme, flag issues not updated since `<since>`.
 2. **Roadmap drift.** Open issues missing from `docs/roadmap.md`, roadmap entries whose issue is closed, and the reconcile date at the top.
 3. **Corrections and slipped bugs.** Kit memory `feedback_*.md` and `project/*.md` modified since `<since>`: each correction the user made and each defect found after a done claim.
+   Also count the rows of `.agents/memory/project/lead-mistakes.md` since `<since>`, per class, in the kit and in each repo of Part 2. No file means zero, not an error.
 4. **Open re-measurements.** Memory entries with a due date or "measure", "re-check", "trial" that have no closing result. Give the due date.
 5. **Changelog churn.** `workflow/CHANGELOG.md` entries since `<since>`: surfaces changed in two or more releases (hooks, lead contract, model defaults, one skill).
 6. **Score.** Last row of `docs/score.md` and its date.

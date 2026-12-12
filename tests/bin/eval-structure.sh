@@ -70,7 +70,7 @@ for skill_dir in "$SKILLS_DIR"/*/; do
   # Cross-tool naming: Claude Code + Cursor both expect lowercase-hyphen names
   # (no spaces, no uppercase, no underscores). Invalid characters break skill
   # discovery in one tool or the other.
-  if printf '%s' "$fm_name" | grep -qE '^[a-z][a-z0-9-]*$'; then
+  if grep -qE '^[a-z][a-z0-9-]*$' <<<"$fm_name"; then
     ok "[$name] name uses lowercase + hyphens only"
   elif [ -n "$fm_name" ]; then
     bad "[$name] name '$fm_name' must be lowercase letters/digits/hyphens (cross-tool requirement)"
@@ -113,7 +113,7 @@ EOF_FIELDS
     # opts out of model invocation (it's invoked by name, not by trigger).
     if [ "$fm_disable" = "true" ]; then
       ok "[$name] trigger phrase not required (disable-model-invocation)"
-    elif printf '%s' "$fm_desc" | grep -qiE 'use (when|before|at|after|during|for)|when (user|the user|you)'; then
+    elif grep -qiE 'use (when|before|at|after|during|for)|when (user|the user|you)' <<<"$fm_desc"; then
       ok "[$name] description has trigger phrase"
     else
       bad "[$name] description missing trigger phrase (e.g. 'Use when …')"
@@ -157,7 +157,7 @@ EOF_FIELDS
   else
     ok "[$name] no tab characters"
   fi
-  if file "$skill_file" 2>/dev/null | grep -qi 'CRLF'; then
+  if grep -qi 'CRLF' < <(file "$skill_file" 2>/dev/null); then
     bad "[$name] CRLF line endings"
   else
     ok "[$name] LF line endings"
@@ -219,7 +219,7 @@ for agent_file in "$AGENTS_DIR"/*.md; do
   fi
 
   # A pin must say why in the body, so nobody "fixes" it back.
-  if ! frontmatter "$agent_file" | grep -q '^model:'; then
+  if ! grep -q '^model:' < <(frontmatter "$agent_file"); then
     ok "[agent $name] no model pinned"
   elif grep -q '<!-- model-pin: [^ -]' "$agent_file"; then
     ok "[agent $name] model pin carries a reason"
@@ -273,7 +273,7 @@ if [ -d "$PROMPTS_DIR" ]; then
     fi
 
     # expects[] non-empty: check at least one '- ' bullet under expects:
-    if frontmatter "$fx" | awk '/^expects:/{flag=1; next} /^[A-Za-z_]+:/{flag=0} flag && /^[[:space:]]+- /' | grep -q .; then
+    if grep -q . < <(frontmatter "$fx" | awk '/^expects:/{flag=1; next} /^[A-Za-z_]+:/{flag=0} flag && /^[[:space:]]+- /'); then
       ok "[fixture $rel] expects[] has entries"
     else
       bad "[fixture $rel] expects[] empty"

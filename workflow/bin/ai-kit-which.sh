@@ -108,12 +108,12 @@ score_skills() {
     while IFS= read -r tok; do
       [ -z "$tok" ] && continue
       # Whole-word match in description: 1 point.
-      if printf '%s' "$desc_lc" | grep -qwF "$tok"; then
+      if grep -qwF "$tok" <<<"$desc_lc"; then
         score=$((score + 1))
         matches="${matches}${tok} "
       fi
       # Match against skill name: +2 (high signal — the user said the topic).
-      if printf '%s' "$name" | grep -qwF "$tok"; then
+      if grep -qwF "$tok" <<<"$name"; then
         score=$((score + 2))
         matches="${matches}!${tok} "
       fi

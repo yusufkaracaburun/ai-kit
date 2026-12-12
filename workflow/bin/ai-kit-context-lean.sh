@@ -78,7 +78,7 @@ is_universal_rule() {
 if [ -d "$RULES_DIR" ]; then
   uni_words=0; uni_count=0; other_words=0; other_count=0
   while IFS= read -r f; do
-    sed -n '2,/^---$/p' "$f" | grep -q '^paths:' && continue   # scoped → loads on touch
+    grep -q '^paths:' < <(sed -n '2,/^---$/p' "$f") && continue   # scoped → loads on touch
     w="$(wc -w < "$f")"
     if is_universal_rule "$f"; then
       uni_words=$((uni_words + w)); uni_count=$((uni_count + 1))
@@ -107,7 +107,7 @@ GLOBAL_RULES="$HOME/.claude/rules/ai-kit"
 if [ -d "$GLOBAL_RULES" ]; then
   g_count=0; g_words=0
   while IFS= read -r f; do
-    sed -n '2,/^---$/p' "$f" | grep -q '^paths:' && continue
+    grep -q '^paths:' < <(sed -n '2,/^---$/p' "$f") && continue
     g_words=$((g_words + $(wc -w < "$f"))); g_count=$((g_count + 1))
   done < <(find "$GLOBAL_RULES/" -name '*.md' -type f)
   [ "$g_count" -gt 0 ] && echo "note: $g_count global ai-kit rule(s), $g_words words — loaded natively every session, every project ($GLOBAL_RULES)."

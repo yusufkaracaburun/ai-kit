@@ -70,7 +70,7 @@ is_external_url() {
     http://*|https://*|ftp://*|ftps://*|mailto:*|tel:*|data:*|sms:*|file://*) return 0 ;;
   esac
   # generic scheme: starts with [a-z]+: (no spaces or slashes before `:`)
-  if printf '%s' "$1" | grep -qE '^[a-zA-Z][a-zA-Z0-9+.-]*:'; then
+  if grep -qE '^[a-zA-Z][a-zA-Z0-9+.-]*:' <<<"$1"; then
     return 0
   fi
   return 1

@@ -12,6 +12,20 @@ echo "=== lead rule: size and shape ==="
 # section: lead-rule-size
 assert "lead part is found" '[ -n "$LEAD" ]'
 assert "lead part is at most 700 words" '[ "$(wc -w <<<"$LEAD")" -le 700 ]'
+# A lead bullet moved out of the range above would escape the word count.
+# Exempt: bullets for every session that mention the lead (role list, hand-off to it, heavy-run queue).
+lead_outside() {
+  awk '/^- \*\*Lead role\.\*\*/ {f=1} /^- "Who owns X"/ {f=0} !f && /^- /' "$1" |
+    grep -vE '^- (Register a claim|Keep the index empty|Heavy runs) ' |
+    grep -iE '(^|[^[:alnum:]-])lead([^[:alnum:]]|$)' || true
+}
+assert "no bullet outside the lead part names the lead" '[ -z "$(lead_outside "$RULE")" ]'
+for planted in "- The lead's own check runs." "- Lead: say it once." "- A note. The lead also merges."; do
+  COPY="$(mktemp)"
+  { cat "$RULE"; printf '%s\n' "$planted"; } >"$COPY"
+  assert "planted lead bullet is caught: $planted" '[ -n "$(lead_outside "$COPY")" ]'
+  command rm -f "$COPY"
+done
 for cp in "phase skill" "open, never as decided" "Checkpoint 1, brief out" "Checkpoint 2, report in" "Checkpoint 3, reply to the owner" "Ask or act"; do
   assert "lead part names: $cp" 'grep -qF -- "$cp" <<<"$LEAD"'
 done

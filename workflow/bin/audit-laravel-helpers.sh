@@ -63,7 +63,7 @@ detect_mode() {
   fi
 
   if [ -d "$target/resources/views" ]; then
-    if find "$target/resources/views" -type f -name '*.blade.php' 2>/dev/null | grep -q .; then
+    if grep -q . < <(find "$target/resources/views" -type f -name '*.blade.php' 2>/dev/null); then
       has_views=true
     fi
   fi

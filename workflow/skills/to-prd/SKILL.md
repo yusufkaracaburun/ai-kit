@@ -93,7 +93,7 @@ No section fits (no priority section for that label, no backlog section): **do n
 
 #### 6. Ship + report
 
-Run `review` on the staged `docs/roadmap.md` change, then hand the commit to one ship brief ([`triage/SHIP-BRIEF.md`](../triage/SHIP-BRIEF.md)), per the [git-hygiene rule](../../../standards/rules/git-hygiene.mini.md): paths `docs/roadmap.md`, deploy `none`, branch, PR and merge as the project's own git policy says. One commit:
+Run `review` on the staged `docs/roadmap.md` change. Once it approves, a lead session commits, pushes and merges itself; a session that is not lead hands the commit to one ship brief ([`triage/SHIP-BRIEF.md`](../triage/SHIP-BRIEF.md)). Both follow the [git-hygiene rule](../../../standards/rules/git-hygiene.mini.md): paths `docs/roadmap.md`, deploy `none`, branch, PR and merge as the project's own git policy says. One commit:
 
 ```
 chore(idea): capture #<N> in roadmap
@@ -101,7 +101,7 @@ chore(idea): capture #<N> in roadmap
 <one-line context — what prompted the idea>
 ```
 
-Single-line report, once the ship brief reports the commit:
+Single-line report, once the commit lands:
 
 ```
 Captured: <issue URL> + docs/roadmap.md § <section>.

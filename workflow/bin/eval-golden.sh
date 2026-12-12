@@ -89,7 +89,7 @@ score() {
   # required_headings — exact-line match in the body
   while IFS= read -r heading; do
     [ -z "$heading" ] && continue
-    if printf '%s\n' "$body" | grep -qxF "$heading"; then
+    if grep -qxF "$heading" <<<"$body"; then
       echo "  OK   [$label] heading: $heading"
       passes=$((passes + 1))
     else
@@ -101,7 +101,7 @@ score() {
   # required_keywords — case-insensitive substring match anywhere in body
   while IFS= read -r kw; do
     [ -z "$kw" ] && continue
-    if printf '%s' "$body" | grep -qiF "$kw"; then
+    if grep -qiF "$kw" <<<"$body"; then
       echo "  OK   [$label] keyword: $kw"
       passes=$((passes + 1))
     else
@@ -113,7 +113,7 @@ score() {
   # required_phrases — case-SENSITIVE substring match
   while IFS= read -r phrase; do
     [ -z "$phrase" ] && continue
-    if printf '%s' "$body" | grep -qF "$phrase"; then
+    if grep -qF "$phrase" <<<"$body"; then
       echo "  OK   [$label] phrase: $phrase"
       passes=$((passes + 1))
     else
@@ -125,7 +125,7 @@ score() {
   # forbidden_keywords — must NOT appear (case-insensitive)
   while IFS= read -r kw; do
     [ -z "$kw" ] && continue
-    if printf '%s' "$body" | grep -qiF "$kw"; then
+    if grep -qiF "$kw" <<<"$body"; then
       echo "  FAIL [$label] forbidden keyword present: $kw"
       fails=$((fails + 1))
     else

@@ -43,7 +43,7 @@ if [ -d "$SKILLS_DIR" ]; then
     haystack="$(printf '%s %s' "$name" "$desc" | tr '[:upper:]' '[:lower:]')"
 
     for needle in docs-sync doc-drift docs-drift repo-hygiene housekeep prune cleanup audit; do
-      if printf '%s' "$haystack" | grep -q "$needle"; then
+      if grep -q "$needle" <<<"$haystack"; then
         first_line_desc="$(printf '%s' "$desc" | cut -c1-100)"
         PROJECT_HITS+=("$name|$first_line_desc")
         break

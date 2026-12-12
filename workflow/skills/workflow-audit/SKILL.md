@@ -25,7 +25,7 @@ One message, three Task calls, each `subagent_type=ai:explore` (Sonnet-pinned, r
 | ----- | ----- | ------ |
 | chain | [brief-chain.md](brief-chain.md) | kit root |
 | delivery | [brief-delivery.md](brief-delivery.md) | kit root |
-| evidence | [brief-evidence.md](brief-evidence.md) | kit root, `<since>`, repo list from the previous report |
+| evidence | [brief-evidence.md](brief-evidence.md) | kit root, `<since>`, repo list from the previous report, `.agents/memory/project/lead-mistakes.md` in each repo that has it |
 
 Wait for all three. Do not start the next step on a partial set. An agent that returns over budget or without `file:line` citations goes back once with "cut to 300 lines, cite every claim".
 

@@ -64,8 +64,7 @@ esac
 VERBS='implementeer|implement|bouw|build|refactor|herschrijf|rewrite|maak|create|schrijf|write|fix|repareer|solve|deploy|release|ship|uitrollen'
 PHRASES='voeg( .*)? toe|pak( .*)? op|los( .*)? op|start (met|on)|begin met|werk aan|work on'
 
-printf '%s' "$prompt" \
-  | grep -Eiq "(^|[^[:alnum:]])(${VERBS}|${PHRASES})([^[:alnum:]]|\$)" || exit 0
+grep -Eiq "(^|[^[:alnum:]])(${VERBS}|${PHRASES})([^[:alnum:]]|\$)" <<<"$prompt" || exit 0
 
 msg="ai-kit phase check: name the phase and the skill before you build — Ideation \`validate-idea\`, \`grill-with-docs\`, \`to-prd\` · Development \`to-issues\` → \`triage\` → \`tdd\`, \`design-to-code\` for screens with a design · Testing \`review\`, \`qa\`, \`diagnose\`, \`score\` · Deployment: the project's release procedure (deployment-on-demand rule) · Ops \`retro\`. Check \`/ai:next\` for an existing issue first. Unsure which skill → \`/ai:which\`. Skip for a typo, lint fix or version bump."
 

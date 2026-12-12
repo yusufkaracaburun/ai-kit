@@ -51,7 +51,7 @@ if [ "$role" != "lead" ]; then
     [ -x "$cand" ] && { claim_sh="$(cd "$(dirname "$cand")" && pwd)/ai-kit-claim.sh"; break; }
   done
   [ -n "$claim_sh" ] || exit 0
-  "$claim_sh" --session "$session" show 2>/dev/null | grep -q '^| .* ago |$' || exit 0
+  grep -q '^| .* ago |$' < <("$claim_sh" --session "$session" show 2>/dev/null) || exit 0
   echo "No role in your ai-kit claim while peer sessions are live: run \`$claim_sh set role=<lead|build|design|e2e|review> owns=…\` now. If the user named this session lead, that is role=lead."
   exit 0
 fi

@@ -12,7 +12,7 @@ When exploring the codebase, use the project's domain glossary to get a clear me
 
 ## Run mode
 
-- **Claude Code:** when you need to map the bug's code area — find callers, trace a data path, locate the seam a fix would sit at — delegate that read to the `explore` subagent via the Task tool with `subagent_type=ai:explore`, and work from its ≤300-line summary. Keeps wide file dumps out of the diagnosis loop. The loop itself stays in this context — it is iterative and checkpoints with the user — except the Phase 5 fix, which goes to `builder` and then a ship brief.
+- **Claude Code:** when you need to map the bug's code area — find callers, trace a data path, locate the seam a fix would sit at — delegate that read to the `explore` subagent via the Task tool with `subagent_type=ai:explore`, and work from its ≤300-line summary. Keeps wide file dumps out of the diagnosis loop. The loop itself stays in this context — it is iterative and checkpoints with the user — except the Phase 5 fix, which goes to `builder`.
 - **Hosts without subagents:** read the files inline, filtered per [`context-discipline.mini.md`](../../../standards/rules/context-discipline.mini.md).
 
 ## Redact
@@ -118,7 +118,7 @@ If a correct seam exists, write a builder brief (`subagent_type=ai:builder`, in 
 4. Watch it pass.
 5. Re-run the Phase 1 feedback loop against the original (un-minimised) scenario and quote its result.
 
-Once the builder reports green and `review` approves, hand the commit and PR to one ship brief ([`triage/SHIP-BRIEF.md`](../triage/SHIP-BRIEF.md)); its commit or PR body states the hypothesis that turned out correct.
+Once the builder reports green and `review` approves, a lead session commits, pushes and merges itself; a session that is not lead hands the commit and PR to one ship brief ([`triage/SHIP-BRIEF.md`](../triage/SHIP-BRIEF.md)). The commit or PR body states the hypothesis that turned out correct.
 
 A try/catch, retry, null-guard or sleep is not a fix unless that IS the correct behaviour — it hides the cause and the same incident recurs.
 

@@ -17,7 +17,7 @@ Harvesting is not authoring. The material must already exist, already ship, and 
 - **Something you just wrote and have not shipped** — come back when it has survived contact with production.
 - **A report of a mistake the lead made**: take the path in [Lead-mistake reports](#lead-mistake-reports), not the bar below.
 
-If the input matches one of the above, route and stop; a lead-mistake report routes to its section below.
+If the input matches one of the above, route and stop.
 
 ## The bar
 
@@ -102,7 +102,7 @@ bash bin/sync-plugin-rules.sh                        # universal always-on → w
 
 The rule total did not move, so the count guard stays silent and the `--list` assertion is untouched — do not go looking for either. What still applies: the merged bullets carry the mechanism and the silent failure, not a summary of the source repo, and the host rule's scope must actually reach the repos that supplied the evidence. If it does not, the merge is wrong and it wants its own rule.
 
-**From another repo:** open a PR against `yusufkaracaburun/ai-kit` on branch `harvest/<name>` adding the rule file, with a body that states the three bar criteria and the evidence for each. Show the user the full rule and PR body before any `gh` write call, then run `review` on the staged rule and hand branch, commit and PR to one ship brief ([`triage/SHIP-BRIEF.md`](../triage/SHIP-BRIEF.md)) with merge and deploy `none`. Inside the ai-kit clone the same ship brief lands the rule once the checks above are green and `review` approves.
+**From another repo:** open a PR against `yusufkaracaburun/ai-kit` on branch `harvest/<name>` adding the rule file, with a body that states the three bar criteria and the evidence for each. Show the user the full rule and PR body before any `gh` write call, then run `review` on the staged rule. Once it approves, a lead session commits, pushes and opens the PR itself; a session that is not lead hands branch, commit and PR to one ship brief ([`triage/SHIP-BRIEF.md`](../triage/SHIP-BRIEF.md)). Merge and deploy stay `none`. Inside the ai-kit clone the rule lands the same way once the checks above are green and `review` approves.
 
 ## Lead-mistake reports
 

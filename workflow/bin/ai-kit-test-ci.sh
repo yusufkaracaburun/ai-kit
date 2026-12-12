@@ -133,12 +133,11 @@ WORKFLOWS=("$TARGET/.github/workflows"/*.yml "$TARGET/.github/workflows"/*.yaml)
 # carries the key once `tr` has cut it. Segments that merely print or search for
 # a command (`cat requirements.txt | grep pytest`) are dropped after it.
 covers() {
-  sed 's/#.*//' "$2" 2>/dev/null \
+  grep -qE "$1" < <(sed 's/#.*//' "$2" 2>/dev/null \
     | grep -vE '^[[:space:]]*if:' \
     | tr ';&|' '\n' \
     | grep -vE '(pip|pip3|npm|yarn|pnpm|bun|composer|apt-get|brew) (install|require|ci|add)' \
-    | grep -vE '^[[:space:]]*(-[[:space:]]*)?(run:[[:space:]]*)?(echo|printf|cat|grep|sed|awk)[[:space:]]' \
-    | grep -qE "$1"
+    | grep -vE '^[[:space:]]*(-[[:space:]]*)?(run:[[:space:]]*)?(echo|printf|cat|grep|sed|awk)[[:space:]]')
 }
 
 # Every declared runner must be covered. Exiting on the first hit meant a

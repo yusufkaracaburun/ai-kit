@@ -85,7 +85,7 @@ detect_rsc() {
     echo "no"
     return 0
   fi
-  if grep -rlE "^['\"]use client['\"]" "$rsc_root" 2>/dev/null | grep -q .; then
+  if grep -q . < <(grep -rlE "^['\"]use client['\"]" "$rsc_root" 2>/dev/null); then
     echo "yes"
   else
     echo "no"

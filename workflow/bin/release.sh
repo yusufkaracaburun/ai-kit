@@ -60,7 +60,7 @@ for arg in "$@"; do
   esac
 done
 
-if ! printf '%s' "$NEW_VERSION" | grep -qE '^[0-9]+\.[0-9]+\.[0-9]+(-[a-z0-9.]+)?$'; then
+if ! grep -qE '^[0-9]+\.[0-9]+\.[0-9]+(-[a-z0-9.]+)?$' <<<"$NEW_VERSION"; then
   echo "Invalid version: '$NEW_VERSION' — expected semver X.Y.Z (optional -prerelease)" >&2
   exit 2
 fi
