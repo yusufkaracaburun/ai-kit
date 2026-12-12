@@ -15,6 +15,12 @@
 #     The hook judges what is left, so a segment this cannot prove stays denied.
 #     Exit 1: the mask cannot be trusted for this call, nothing was taken out.
 #
+#   lead-allow.pl --bodies
+#     raw call on stdin. On stdout, each \x1e-terminated, the body of every
+#     command substitution (`$(...)`, backticks, `<(...)`), also inside double
+#     quotes, unquoted heredocs and other substitutions. Exit 1 when a body does
+#     not end, runs a `case` statement or holds a control character, or there are more than 8.
+#
 # Paths are judged as text and through symlinks that exist now; a link made
 # earlier in the same call (`cp -R`) is not seen. Only $HOME, $TMPDIR and ~
 # resolve. `git add` takes existing files only, so a deleted one is denied.
@@ -24,6 +30,106 @@ use Cwd ();
 
 # Default action: SIGALRM ends perl even inside a regex; the hook then denies.
 alarm 1;
+
+if (($ARGV[0] // '') eq '--bodies') {
+    my $s = do { local $/; <STDIN> } // '';
+    my (@found, %seen);
+    my $nest = 0;
+    # where bash reads a reserved word: after an operator, a word that starts a command, or a function head
+    my $command_word = qr/(?:^|[;&|(\n]|(?<![\w.-])(?:if|then|else|elif|while|until|do|time(?:\s+-p)?|coproc|!|\{)|\w\s*\(\s*\)|(?<![\w.-])function\s+[^\s;&|()]+)\s*\z/;
+    my $fail = sub { exit 1 };
+    my ($code, $quoted, $subst);
+    # $(...) from $i (after the `$(`) to past its `)`; arithmetic $((...)) is no command.
+    $subst = sub {
+        my ($t, $i) = @_;
+        my $arith = substr($t, $i, 1) eq '(' && substr($t, $i - 2, 1) eq '$';
+        $nest++;
+        my $end = $arith ? $quoted->($t, $i + 1, '))') : $code->($t, $i, ')');
+        $nest--;
+        push @found, substr($t, $i, $end - 1 - $i) if !$arith;
+        return $end;
+    };
+    my $backtick = sub {
+        my ($t, $i) = @_;
+        my $j = $i;
+        $j += substr($t, $j, 1) eq '\\' ? 2 : 1 while $j < length $t && substr($t, $j, 1) ne '`';
+        $fail->() if $j >= length $t;
+        (my $body = substr($t, $i, $j - $i)) =~ s/\\([\\`\$"])/$1/g;
+        $nest++;
+        $code->($body, 0, '');
+        $nest--;
+        push @found, $body;
+        return $j + 1;
+    };
+    # double-quoted text, an unquoted heredoc body or arithmetic: only substitutions are live
+    $quoted = sub {
+        my ($t, $i, $until) = @_;
+        my $depth = 0;
+        while ($i < length $t) {
+            my $c = substr($t, $i, 1);
+            if    ($c eq '\\') { $i += 2 }
+            elsif ($c eq '`') { $i = $backtick->($t, $i + 1) }
+            elsif (substr($t, $i, 2) eq '$(') { $i = $subst->($t, $i + 2) }
+            elsif ($until eq '"' && $c eq '"') { return $i + 1 }
+            elsif ($until eq '))' && $c eq '(') { $depth++; $i++ }
+            elsif ($until eq '))' && $c eq ')') { return $i + 2 if !$depth && substr($t, $i, 2) eq '))'; $depth--; $i++ }
+            else { $i++ }
+        }
+        $fail->() if $until eq '))' || $until eq '"' && $nest;
+        return $i;
+    };
+    # shell code from $i; with $until ')' it ends past the `)` that closes it
+    $code = sub {
+        my ($t, $i, $until) = @_;
+        my ($depth, @here) = (0);
+        while ($i < length $t) {
+            my $c = substr($t, $i, 1);
+            if ($c eq '\\') { $i += 2 }
+            elsif ($c eq "'") { my $j = index($t, "'", $i + 1); $j < 0 ? ($nest ? $fail->() : return length $t) : ($i = $j + 1) }
+            elsif (substr($t, $i, 2) eq "\$'") { pos($t) = $i + 2; $t =~ /\G(?:[^'\\]|\\.)*'/gcs or $nest ? $fail->() : return length $t; $i = pos($t) }
+            elsif ($c eq '"') { $i = $quoted->($t, $i + 1, '"') }
+            elsif ($c eq '`') { $i = $backtick->($t, $i + 1) }
+            elsif (substr($t, $i, 2) =~ /^[\$<>]\(/) { $i = $subst->($t, $i + 2) }
+            elsif ($c eq '#' && ($i == 0 || substr($t, $i - 1, 1) =~ /[\s;&|()]/)) { my $j = index($t, "\n", $i); $i = $j < 0 ? length $t : $j }
+            elsif ($nest && $c eq "c" && substr($t, $i, 5) =~ /^case\s/ && substr($t, 0, $i) =~ $command_word) { $fail->() }
+            elsif (substr($t, $i, 3) eq '<<<') { $i += 3 }
+            elsif (substr($t, $i, 2) eq '<<') {
+                pos($t) = $i;
+                $t =~ /\G<<(-?)[ \t]*(?:'([^'\n]*)'|"([^"\n]*)"|\\([^\s;&|<>()]+)|([^\s;&|<>()'"]+))/gc or $fail->();
+                push @here, [ $2 // $3 // $4 // $5, $1, defined $5 ];
+                $i = pos($t);
+            }
+            elsif ($c eq "\n" && @here) {
+                $i++;
+                for (@here) {
+                    my ($delim, $dash, $live) = @$_;
+                    pos($t) = $i;
+                    my $tabs = $dash ? '\t*' : '';
+                    if ($t =~ /\G(.*?)^$tabs\Q$delim\E(?:\n|\z)/gcms) {
+                        $quoted->($1, 0, '') if $live;
+                        $i = pos($t);
+                    }
+                    else {
+                        $fail->() if $nest;
+                        $quoted->(substr($t, $i), 0, '') if $live;
+                        return length $t;
+                    }
+                }
+                @here = ();
+            }
+            elsif ($until eq ')' && $c eq '(') { $depth++; $i++ }
+            elsif ($until eq ')' && $c eq ')') { return $i + 1 if !$depth--; $i++ }
+            else { $i++ }
+        }
+        $fail->() if $until eq ')';
+        return $i;
+    };
+    $code->($s, 0, '');
+    @found = grep { /\S/ && !$seen{$_}++ } map { s/\n+\z//r } @found;
+    exit 1 if @found > 8 || grep { /[\x00-\x08\x0b-\x1f]/ } @found;
+    print map { "$_\x1e" } @found;
+    exit 0;
+}
 
 my ($cwd) = @ARGV;
 my $HOME = $ENV{HOME}   // '';
@@ -309,13 +415,21 @@ sub repo_top {
     return $top ne '' ? $top : ();
 }
 
+# The path behind its symlinks when that stays inside the repository.
+sub in_repo {
+    my ($t) = @_;
+    return if $t =~ m{(?:^|/)\.\.(?:/|$)};
+    $t = defined $base ? "$base/$t" : return if $t !~ m{^/};
+    my ($real, $repo) = (real($t), repo_top());
+    return defined $real && defined $repo && index($real, "$repo/") == 0 ? $real : ();
+}
+
 # An existing file inside that repository, no directory, with `test` or `spec` in its name.
 sub test_file {
     my ($t) = literal(shift // '');
-    return if !defined $t || $t !~ m{(?:^|/)[^/]*(?:test|spec)[^/]*$}i || $t =~ m{(?:^|/)\.\.(?:/|$)};
-    $t = defined $base ? "$base/$t" : return if $t !~ m{^/};
-    my ($real, $repo) = (Cwd::realpath($t), repo_top());
-    return defined $real && defined $repo && -f $real && index($real, "$repo/") == 0;
+    return if !defined $t || $t !~ m{(?:^|/)[^/]*(?:test|spec)[^/]*$}i;
+    my ($real) = in_repo($t);
+    return defined $real && -f $real;
 }
 
 sub one_file { my $p = args(@_) or return; @$p == 1 && test_file($p->[0]) }
@@ -379,7 +493,7 @@ sub gh_allowed {
         return if !@rest || !defined literal($rest[0]);
         for (@rest) {
             if (/^-/) { return if !/^--?[A-Za-z][\w-]*$/ || /^(?:-[A-Za-z]*R|--repo|--target)/ }
-            else      { my ($t) = literal($_); return if !defined $t || $t =~ m{^/|(?:^|/)\.\.(?:/|$)} }
+            else      { my ($t) = literal($_); return if !defined $t || $t =~ m{^/} || !in_repo($t) }
         }
         return 1;
     }

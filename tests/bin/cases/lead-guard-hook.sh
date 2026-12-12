@@ -3,53 +3,8 @@ set -euo pipefail
 AIKIT="$(cd "$(dirname "$0")/../../.." && pwd)"
 # shellcheck source=../lib/harness.sh
 source "$AIKIT/tests/bin/lib/harness.sh"
-
-HOOK="$AIKIT/bin/hooks/lead-guard.sh"
-
-# Claims are written by the real claim script, so a change to its frontmatter
-# format breaks this test instead of silently disarming the guard.
-TMP_H=$(mktemp -d)
-export HOME="$TMP_H"
-bash "$AIKIT/bin/ai-kit-claim.sh" --session lead1 set role=lead >/dev/null
-bash "$AIKIT/bin/ai-kit-claim.sh" --session build1 set role=build >/dev/null
-
-fire() {
-  # fire <session_id> <tool_name> <tool_input-json> [agent_id] -> deny reason, empty if silent
-  local agent=""
-  [ -n "${4:-}" ] && agent=",\"agent_id\":\"$4\""
-  bash "$HOOK" <<<"{\"session_id\":\"$1\",\"tool_name\":\"$2\",\"tool_input\":$3$agent}" |
-    jq -r '.hookSpecificOutput.permissionDecisionReason // empty' 2>/dev/null || true
-}
-bash_cmd() { fire lead1 Bash "{\"command\":\"$1\"}"; }
-fire_agent_json() {
-  # fire_agent_json <agent_id json literal>: lead Edit with that raw agent_id value
-  bash "$HOOK" <<<"{\"session_id\":\"lead1\",\"tool_name\":\"Edit\",\"tool_input\":{\"file_path\":\"/repo/src/a.ts\"},\"agent_id\":$1}" |
-    grep -o '"deny"' || true
-}
-export TMPDIR="$TMP_H/tmpdir/"
-
-# Hook calls cost ~90 ms each, so the allow/deny lists run QJOBS at a time in
-# the background; flush asserts them in call order. Flush before any fixture
-# change or timing assert, so each call still sees the state it was written for.
-Q="$TMP_H/q" QJOBS=4 QN=0 QDESC=() QWANT=()
-mkdir -p "$Q"
-queue() {
-  # queue <desc> <empty|set> <fn> <arg>: OUT of `fn arg`, asserted at flush
-  QN=$((QN + 1))
-  QDESC[QN]=$1 QWANT[QN]=$2
-  (set +e; "$3" "$4" >"$Q/$QN"; echo $? >"$Q/$QN.rc") &
-  [ $((QN % QJOBS)) -ne 0 ] || wait
-}
-flush() {
-  local i
-  wait
-  for ((i = 1; i <= QN; i++)); do
-    [ "$(<"$Q/$i.rc")" -eq 0 ] || { echo "hook call failed: ${QDESC[i]}" >&2; exit 1; }
-    OUT=$(<"$Q/$i")
-    if [ "${QWANT[i]}" = empty ]; then assert "${QDESC[i]}" '[ -z "$OUT" ]'; else assert "${QDESC[i]}" '[ -n "$OUT" ]'; fi
-  done
-  QN=0
-}
+# shellcheck source=../lib/lead-guard.sh
+source "$AIKIT/tests/bin/lib/lead-guard.sh"
 
 echo "=== lead-guard: file edits ==="
 # section: lead-guard-edits
@@ -143,8 +98,6 @@ assert "gh pr create is silent" '[ -z "$OUT" ]'
 OUT=$(bash_cmd "bash bin/ai-kit-claim.sh show")
 assert "ai-kit-claim.sh is silent" '[ -z "$OUT" ]'
 
-allow() { queue "allow: $1" empty bash_cmd "$1"; }
-deny() { queue "deny: $1" set bash_cmd "$1"; }
 allow "ps -Ao args | grep -E 'pest|paratest|gradle' | grep -v grep"
 allow "cat tests/Pest.php"
 allow "git log -S kill"
@@ -316,13 +269,6 @@ git -C "$REPO" worktree add -q "$TMP_H/wt" 2>/dev/null
 git -C "$OUTSIDE" init -q
 ln -s "$REPO" "$SCRATCH/link"
 touch "$REPO/a.md" "$REPO/docs/b.md" "$SCRATCH/f"
-raw() {
-  # raw <command>: the command verbatim, cwd in the repo
-  jq -n --arg c "$1" --arg d "$REPO" '{session_id: "lead1", tool_name: "Bash", cwd: $d, tool_input: {command: $c}}' |
-    bash "$HOOK" | jq -r '.hookSpecificOutput.permissionDecisionReason // empty'
-}
-ok() { queue "allow: ${1:0:100}" empty raw "$1"; }
-no() { queue "deny: ${1:0:100}" set raw "$1"; }
 
 # writes through Bash inside the memo and temp dirs
 ok "echo x > $SCRATCH/f"
@@ -735,9 +681,13 @@ git push -f
 EOF
 "
 done
-ok 'python3 - <<EOF
+# an unquoted heredoc runs its backticks, quotes or not
+no 'python3 - <<EOF
 print("run `make x` now")
 EOF'
+ok "python3 - <<'EOF'
+print(\"run \`make x\` now\")
+EOF"
 no '{
 cat <<EOF
 git push -f
@@ -778,6 +728,7 @@ for a in "echo 'x' && git push -f" "printf '%s' 'x' > src/app.js" "printf '%s' '
   "printf '%s' \"a && git push -f\" && git push -f" 'echo `git push -f`' "echo 'unterminated && git push -f" \
   "printf 'a'\\''b' && git push -f" "echo \"a > b\" >> $MEMO" "cat 'a > b' >> $MEMO" "echo 'a > b' > src/app.js"; do no "$a"; done
 ok "gh issue comment 1 --body 'x && git push -f'"
+
 
 flush
 

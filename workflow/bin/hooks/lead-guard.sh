@@ -14,21 +14,34 @@
 # php artisan test, flutter test --no-pub, dart test), eslint without --fix, tsc
 # --noEmit, prettier --check, pint --test, phpstan analyse, dart/flutter analyze, a
 # bare lint or typecheck script, gh release create, git tag [-a -m], release-it;
-# these tools, e2e runs, builds and installs stay work behind nice/env/time/timeout,
-# and anywhere in a shell -c body.
-# Known limits: `gh api -f/-F` without -X writes and passes; a script written to
-# a temp dir can be run from it; the patterns miss `{ git push; }`, if/then and
-# do bodies, `!`, time/env/eval prefixes, a quoted "git", xargs and find -delete.
-# Heavy runs and deploys are known by name only. These pass: `vercel --prod`,
-# `ssh host ./deploy.sh`, `gcloud app deploy`, `eb deploy`, `kubectl apply`,
-# `terraform apply`, an escaped or globbed script name, a loop or xargs over
-# tests/bin/cases, a push to a remote or branch that deploys on push, and any
-# script named release.sh. Behind sudo or caffeinate, every pattern misses.
-# git mv, git rm, git checkout <rev> -- <path>, git pull, git worktree add and
-# the git plumbing commands change the working tree and pass, as they did
-# before 2026-12-12. The rule text carries these (ADR-0017, 2026-12-12).
+# these tools, e2e runs, builds and installs stay work behind a wrapper (nice, env,
+# time, timeout, sudo, caffeinate, command, exec, eval, xargs, a shell), in a pipe
+# or here-string into a shell, in the body of a command substitution, a shell -c
+# body or eval. A subagent may not change the session's claim.
+# Known limits. The guard knows work by name; a tool it does not name passes:
+# - builds, installs and runners: `go build`, `pip install`, `pod install`, `docker compose up`;
+# - write tools: `rsync`, `dd`, `truncate`, `patch`, `tar -x`, `unzip`, `install`, `ditto`, `find -delete`;
+# - interpreter code: heredoc code, a script file, a pipe into `psql`, and -c/-e code whose write call
+#   is not on the name list (`perl -e 'open F, ">x"'`);
+# - gh writes off the list (`gh secret set`, `gh label create`, `gh run rerun`), `gh api` -f/-F/--input/--raw-field without -X;
+# - writes outside the repo: `psql -c`, `git config`, `defaults write`, `crontab`, `osascript`;
+# - a script written to a temp dir and run from there;
+# - a command in `{ ...; }` or a function body, an if/then or do body, after `!`, or a quoted "git";
+# - zsh-only syntax, as the guard reads bash: `repeat 1 ...`, `foreach i (1) ...; end`, `*(e:'...':)`, `>f case`;
+# - a -c shell or option the -c check cannot see: `bash -c -- '...'`, `bash --rcfile x -c`, `"/bin/bash" -c`, `\bash -c`;
+# - in a subagent, a claim write spelled around the check: a variable, a line continuation, `se""t`,
+#   a quoted -c or eval body, the claim file itself;
+# - a vitest or jest file argument, read as a filter that can match more files;
+# - a package script (`pnpm lint`), whatever the project put in it;
+# - npx fetching a missing runner, dart test fetching packages;
+# - npx or wrangler with a read word last (`npx wrangler deploy list`);
+# - deploys not known by name (`vercel --prod`, `ssh host ./deploy.sh`, `kubectl apply`);
+# - an escaped or globbed script name, a for loop over tests/bin/cases;
+# - a push to a remote or branch that deploys on push, any script named release.sh;
+# - git mv, git rm, git checkout <rev> -- <path>, git pull, git worktree add, git plumbing;
+# - writes through MCP tools other than Paper and Claude-in-Chrome (another browser MCP, a board card).
 # Override: `ai-kit-claim.sh set role=build`.
-# Always exits 0. Fails open (silent) without jq or python3, on purpose.
+# Always exits 0. Fails open (silent) without jq or python3, and for a lead without lib/hook-common.sh, on purpose.
 # Wired for the plugin in workflow/hooks/hooks.json.
 
 set -uo pipefail
@@ -57,49 +70,69 @@ print(cur if isinstance(cur, str) else "")' "$1" <<<"$payload" 2>/dev/null
   fi
 }
 
-[ -n "$(read_field '.agent_id')" ] && exit 0
-
-session="$(read_field '.session_id')"
-[ -z "$session" ] && exit 0
-claim="${HOME}/.config/ai-kit/claims/${session//[^A-Za-z0-9_-]/_}.md"
-[ -f "$claim" ] || exit 0
-role="$(awk '
-  NR==1 && /^---$/ { fm=1; next }
-  fm && /^---$/ { exit }
-  fm && index($0, "role: ") == 1 { print substr($0, 7); exit }
-' "$claim" 2>/dev/null)"
-[ "$role" = "lead" ] || exit 0
-
-tool="$(read_field '.tool_name')"
+deny() {
+  if command -v jq >/dev/null 2>&1; then
+    jq -n --arg r "$1" \
+      '{hookSpecificOutput: {hookEventName: "PreToolUse", permissionDecision: "deny", permissionDecisionReason: $r}}'
+  else
+    local esc="${1//\\/\\\\}"
+    esc="${esc//\"/\\\"}"
+    printf '{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":"%s"}}\n' "$esc"
+  fi
+  exit 0
+}
 
 # Package runners pass only when the last non-flag word is a read verb
 # (`npx wrangler d1 list`) and no script runner is named; a help/version flag
 # passes only as the sole argument. HTTP clients pass unless they send a body
 # or method; httpie body items (`a=1`, `n:=1`, `f@x`) imply POST.
-# nice, a shell with flags, env, time, nohup or timeout in front of a command
-WRAPPER="nice([[:space:]]+-n[[:space:]]*-?[0-9]+|[[:space:]]+-[0-9]+|[[:space:]]+--adjustment=-?[0-9]+)?|(ba|z)?sh([[:space:]]+-[A-Za-z]+)*|env([[:space:]]+(-u[[:space:]]+[^-[:space:];&|][^[:space:];&|]*|-[A-Za-z-]+|''|\"\"|[A-Za-z_][A-Za-z0-9_]*=[^[:space:]]*))*|time([[:space:]]+-[A-Za-z]+)*|nohup|timeout([[:space:]]+--?[A-Za-z-]+(=[^[:space:];&|]*|[[:space:]]+[^-[:space:];&|][^[:space:];&|]*)?)*[[:space:]]+[0-9.]+[smhd]?"
+# a command in front of a command, with its flags and their values
+F='[^[:space:];&|]' S='[[:space:]]+'
+V="[^-[:space:];&|]${F}*" O="--([A-Za-z-]+(=${F}*)?)?"
+SHELL_W="(ba|z|da|k)?sh(${S}([-+]o${S}[A-Za-z]+|[-+][A-Za-z]+|--[A-Za-z-]+))*"
+WRAPPER="nice(${S}(-n[[:space:]]*-?[0-9]+|-[0-9]+|--adjustment(=|${S})-?[0-9]+|--))*"
+WRAPPER+="|env(${S}(-[uCP]${S}${V}|--(unset|chdir)${S}${V}|-[A-Za-z]${F}*|${O}|''|\"\"|[A-Za-z_][A-Za-z0-9_]*=[^[:space:]]*))*"
+WRAPPER+="|time(${S}(-[of]${S}${V}|-[A-Za-z]${F}*|${O}))*|nohup|g?timeout(${S}(-[ks]${S}${V}|--(kill-after|signal)${S}${V}|-[A-Za-z]${F}*|${O}))*${S}[0-9.]+[smhd]?"
+WRAPPER+="|sudo(${S}(-[ugCDhpUTrt]${S}${V}|-[A-Za-z]${F}*|${O}))*|caffeinate(${S}(-[tw]${S}${V}|-[A-Za-z]${F}*|--))*|command(${S}-p)?|exec(${S}(-a${S}${V}|-[cl]+))*|eval"
+WRAPPER+="|xargs(${S}(-[IndPLEsJRSa]${S}${V}|-[A-Za-z0-9]${F}*|${O}))*"
+# bash regex needs seconds on a long call with this alternation, so wrappers_out drops it in perl
+WRAPPER_WORD='(^|[^A-Za-z0-9_.-])(nice|(ba|z|da|k)?sh|env|time|nohup|g?timeout|sudo|caffeinate|command|exec|eval|xargs)([^A-Za-z0-9_.-]|$)'
 
 segment_is_work() {
-  local seg args i w url
+  local seg args i w url pm
   local lead='^[[:space:]$(`]*([A-Za-z_][A-Za-z0-9_]*=[^[:space:]]*[[:space:]]+)*([^[:space:]]*/)?'
   local read_verbs=' whoami list ls status info view show get describe audit outdated search why help doctor explain '
   local runners=' run run-script exec x dlx create '
   local http_write='[[:space:]](-X[[:space:]]*|--request[[:space:]=]+)(POST|PUT|PATCH|DELETE)|[[:space:]]-[A-Za-z]*[dFT]([[:space:]]|$)|[[:space:]]-d[^[:space:]]|--data|--form|--json|--upload-file|--post-|[[:space:]](POST|PUT|PATCH|DELETE)([[:space:]]|$)'
   local httpie_item='^[A-Za-z0-9_.-]+(=[^=]|=$|:=|@)'
-  local wrapped="^[[:space:]\$(\`]*([A-Za-z_][A-Za-z0-9_]*=[^[:space:]]*[[:space:]]+)*(${WRAPPER})[[:space:]]+(.*)$"
+  local wrapped="^[[:space:]\$(\`]*([A-Za-z_][A-Za-z0-9_]*=[^[:space:]]*[[:space:]]+)*(${SHELL_W}|${WRAPPER})[[:space:]]+(.*)$"
   while IFS= read -r seg; do
     seg="${seg%%[)\`]*}"
-    while [[ $seg =~ $wrapped ]]; do seg="${BASH_REMATCH[${#BASH_REMATCH[@]} - 1]}"; done
+    [[ $seg =~ $WRAPPER_WORD ]] && while [[ $seg =~ $wrapped ]]; do seg="${BASH_REMATCH[${#BASH_REMATCH[@]} - 1]}"; done
     if [[ $seg =~ ${lead}(npx|bunx|npm|pnpm|yarn|bun|wrangler)([[:space:]]+(.*))?$ ]]; then
+      pm="${BASH_REMATCH[3]}"
       read -r -a args <<<"${BASH_REMATCH[5]}"
-      [[ ${BASH_REMATCH[3]} == *npx && ${#args[@]} -gt 0 && ${args[0]} != -* ]] && args=("${args[@]:1}")
+      [[ $pm == npx && ${#args[@]} -gt 0 && ${args[0]} != -* ]] && args=("${args[@]:1}")
       [[ ${#args[@]} -eq 1 && " --help --version -h -v " == *" ${args[0]} "* ]] && continue
       w=""
-      for ((i = ${#args[@]} - 1; i >= 0; i--)); do
-        [[ $runners == *" ${args[i]} "* ]] && return 0
-        [[ -z $w && ${args[i]} != -* ]] && w="${args[i]}"
-      done
-      [[ $w == audit && " ${args[*]} " == *" --fix "* ]] && return 0
+      if [[ $pm == npx || $pm == bunx || $pm == wrangler ]]; then
+        for ((i = ${#args[@]} - 1; i >= 0; i--)); do
+          [[ $runners == *" ${args[i]} "* ]] && return 0
+          [[ -z $w && ${args[i]} != -* ]] && w="${args[i]}"
+        done
+      else
+        # a package manager's verb is its first word after the flags and their values
+        for ((i = 0; i < ${#args[@]}; i++)); do
+          case ${args[i]} in
+            --filter|-F|-C|--dir|--prefix|-w|--workspace|--cwd) i=$((i + 1)) ;;
+            -*) ;;
+            workspace) [[ $pm == yarn ]] && i=$((i + 1)) || { w=workspace; break; } ;;
+            *) w="${args[i]}"; break ;;
+          esac
+        done
+        [[ $runners == *" $w "* ]] && return 0
+      fi
+      [[ $w == audit && ( " ${args[*]} " == *" --fix "* || " ${args[*]} " == *" fix "* ) ]] && return 0
       [[ $read_verbs == *" $w "* ]] || return 0
     elif [[ $seg =~ ${lead}(curl|wget|https?|httpie)([[:space:]]|$) ]]; then
       [[ $seg =~ $http_write ]] && return 0
@@ -118,6 +151,74 @@ segment_is_work() {
   return 1
 }
 
+# 0 with the word's text in $text when it is one plain or quoted word that hides
+# nothing: no quotes or backslash inside a name, no $'..', no lone variable, and
+# no substitution in double quotes, whose output would run as code
+word_text() {
+  local w="$1" single="^'[^']*'$" double='^"[^"]*"$' plain='^[A-Za-z0-9_./:=+,@%-]+$'
+  local var='^[$]([{]?[A-Za-z_][A-Za-z0-9_]*[}]?|[0-9@*#])$' glued="[A-Za-z0-9_]('[^']*'|\"[^\"]*\")|('[^']*'|\"[^\"]*\")[A-Za-z0-9_]"
+  if [[ $w =~ $plain ]]; then text="$w"; return 0; fi
+  [[ $w =~ $single || $w =~ $double ]] || return 1
+  text="${w:1:${#w}-2}"
+  [[ $w == \"* && ( $text == *'$('* || $text == *'`'* ) ]] && return 1
+  ! [[ $text == *\\* || $text == *\$\'* || $text == *\$\"* || $text =~ $var || $text =~ $glued ]]
+}
+
+# 0 when a shell -c body or the words after eval are work or cannot be read;
+# past 8 bodies the call counts as work, as each one costs a full judge
+inner_is_work() {
+  local rest="$1" words body text n=0
+  local word="('[^']*'|\"[^\"]*\"|[^[:space:];&|'\"])+"
+  local shell_c="(^|[;&|(\`[:space:]])([^[:space:];&|]*/)?${SHELL_W}[[:space:]]+-[A-Za-z]*c[A-Za-z]*[[:space:]]+(${word})"
+  local evals="(^|[;&|(\`[:space:]])eval(([[:space:]]+${word})+)" next="^[[:space:]]+(${word})"
+  while [[ $rest =~ $shell_c ]]; do
+    words="${BASH_REMATCH[${#BASH_REMATCH[@]} - 2]}" rest="${rest#*"${BASH_REMATCH[0]}"}"
+    [ $((n += 1)) -le 8 ] && word_text "$words" || return 0
+    judge_all "$text" && return 0
+  done
+  rest="$1"
+  while [[ $rest =~ $evals ]]; do
+    words="${BASH_REMATCH[2]}" rest="${rest#*"${BASH_REMATCH[0]}"}" body=""
+    [ $((n += 1)) -le 8 ] || return 0
+    while [[ $words =~ $next ]]; do
+      words="${words:${#BASH_REMATCH[0]}}"
+      word_text "${BASH_REMATCH[1]}" || return 0
+      body+=" $text"
+    done
+    judge_all "$body" && return 0
+  done
+  return 1
+}
+
+# the command heads without the wrappers in front of them, a shell excepted
+wrappers_out() {
+  perl -0777 -pe 'BEGIN { $w = shift } s/(^|[;&|(`\n])([ \t]*)(?:(?:[A-Za-z_]\w*=\S*[ \t]+)*(?:[^\s;&|]*\/)?(?:$w)[ \t]+)+/$1$2/g' "$WRAPPER"
+}
+
+# 0 when the call runs the claim script with a verb that writes, at a command head,
+# behind wrappers or in a substitution. Quoted text with a space in it is an
+# argument (`rg "ai-kit-claim.sh set"`), not a command.
+claim_change() {
+  [[ $1 == *ai-kit-claim* ]] || return 1
+  local out
+  claim_at_head "$1" && return 0
+  [[ $1 == *'$('* || $1 == *'`'* ]] || return 1
+  out="$(perl "$HOOK_DIR/../lib/lead-allow.pl" --bodies <<<"$1" 2>/dev/null)" || return 0
+  while [ -n "$out" ]; do
+    claim_at_head "${out%%$'\x1e'*}" && return 0
+    out="${out#*$'\x1e'}"
+  done
+  return 1
+}
+
+claim_at_head() {
+  local c nl=$'\n'
+  local re="(^|[;&|(\`${nl}]|(if|then|else|elif|while|until|do|!|\{)[[:space:]])[[:space:]]*(([A-Za-z_][A-Za-z0-9_]*=[^[:space:]]*|([^[:space:];&|]*/)?${SHELL_W})[[:space:]]+)*"
+  re+="[\"']?[^[:space:];&|\"']*ai-kit-claim\.sh[\"']?([[:space:]]+(--session([[:space:]]+|=)[^[:space:];&|]+|--|-[A-Za-z-]+))*[[:space:]]+[\"']?(set|link|unlink|release)[\"']?([[:space:];&|)]|$)"
+  c="$(perl -0777 -pe 's/("[^"]*"|\x27[^\x27]*\x27)/$1 =~ m{\s} ? q{""} : $1/ge' <<<"$1" 2>/dev/null | wrappers_out)"
+  [[ $c =~ $re ]]
+}
+
 git_options_out() {
   sed -E 's/(^|[;&|(`[:space:]/])git([[:space:]]+(-[Cc][[:space:]]+[^[:space:];&|]+|--no-pager|-[pP]))+/\1git/g'
 }
@@ -125,9 +226,12 @@ git_options_out() {
 is_work_command() {
   # $1: the call, or the two texts of lead-allow.pl split by \x1f
   local cmd="${1%%$'\x1f'*}" re=""
-  # A tool counts only at the head of a pipeline segment, after env assignments
-  # and a path prefix, so `grep pest` or `cat Pest.php` stay reads.
-  local head='(^|[;&|(`])[[:space:]]*([A-Za-z_][A-Za-z0-9_]*=[^[:space:]]*[[:space:]]+)*(command[[:space:]]+)?([^[:space:];&|]*/)?'
+  shopt -u nocasematch
+  # A tool counts only at the head of a pipeline segment, after env assignments,
+  # wrappers and a path prefix, so `grep pest` or `cat Pest.php` stay reads.
+  local whole="$cmd"
+  local pre="[[:space:]]*(([A-Za-z_][A-Za-z0-9_]*=[^[:space:]]*|([^[:space:];&|]*/)?${SHELL_W})[[:space:]]+)*([^[:space:];&|]*/)?"
+  local head="(^|[;&|(\`])${pre}"
   local end='($|[[:space:];&|)`])'
   re+="|git (commit|push|merge|rebase|cherry-pick|reset|restore|clean|add)|git checkout (\.|--)"
   re+="|git stash([[:space:]]+(push|pop|drop|apply|clear|save|branch|store|create))?[[:space:]]*($|[;&|)])"
@@ -140,9 +244,8 @@ is_work_command() {
   re+="|gh (pr|issue|release|repo) (create|edit|merge|close|delete)|gh pr (comment|review)|gh issue (comment|reopen|transfer|lock|unlock)"
   re+="|gh api ([^;&|]*[[:space:]])?(-X|--method)[^[:space:];&|]*|gh workflow run|open -a|kill|pkill|killall"
   re="${head}(${re#|})${end}"
-  # the full suite, the heavy-run queue and deploys, also behind a shell, nice, env,
-  # time, nohup or timeout; a quoted script path is judged on the raw text
-  local exe="${head}((${WRAPPER})[[:space:]]+([^[:space:];&|]*/)?)*"
+  # the full suite, the heavy-run queue and deploys; a quoted script path is judged on the raw text
+  local exe="$head"
   local script="(run-all\.sh|ai-kit-heavy-run\.sh|[^[:space:];&|/\"']*deploy[^[:space:];&|/\"']*)"
   local heavy="${exe}${script}${end}" heavy_quoted="${exe}[\"']([^\"']*/)?${script}[\"']${end}"
   local deploy="${exe}(dep|kamal|fly|flyctl|envoy|firebase|netlify|vercel|serverless|sls|cap)[[:space:]]([^;&|]*[[:space:]])?deploy${end}"
@@ -155,6 +258,8 @@ is_work_command() {
   # a shell -c body counts as work when a runner, build or install word appears anywhere in it
   local names='npx|bunx|npm|pnpm|yarn|bun|vitest|jest|playwright|patrol|maestro|pest|paratest|phpunit|eslint|prettier|pint|tsc|phpstan|release-it|artisan|flutter|dart|composer|vite|next|astro|nuxt|turbo|nx|gradlew?|xcodebuild|run-all\.sh|ai-kit-heavy-run\.sh'
   local shell_body="${exe}[\"']([^\"']*[^A-Za-z0-9_.\"'-])?($names)([^A-Za-z0-9_.-]|\$)"
+  # a shell fed by a pipe or a here-string runs its input
+  local pipe_sh="(^|[^|])\\|${pre}(ba|z|da|k)?sh${end}" here_sh="${head}(ba|z|da|k)?sh([[:space:]][^;&|]*)?<<<"
 
   # App Store Connect and Google Play CLIs: reads pass, everything else writes
   local asc="${head}(asc|gplay) " asc_read="${head}(asc|gplay) .* (get|list|read)"
@@ -179,6 +284,10 @@ is_work_command() {
   else
     unquoted="$(tr '\n' ';' <<<"$unquoted")"
   fi
+  if [[ $1 =~ $WRAPPER_WORD ]]; then
+    cmd="$(wrappers_out <<<"$cmd")"
+    unquoted="$(wrappers_out <<<"$unquoted")"
+  fi
 
   segment_is_work "$unquoted" && return 0
   # in-place perl edits; case-sensitive so `perl -Ilib` stays a read
@@ -192,7 +301,8 @@ is_work_command() {
     [[ ${BASH_REMATCH[4]} =~ $write_call ]] && return 0
   shopt -s nocasematch
   [[ $unquoted =~ $re || $unquoted =~ $heavy || $cmd =~ $heavy_quoted || $unquoted =~ $deploy ]] && return 0
-  [[ $unquoted =~ $checks || $cmd =~ $shell_body ]] && return 0
+  [[ $unquoted =~ $checks || $cmd =~ $shell_body || $unquoted =~ $pipe_sh || $unquoted =~ $here_sh ]] && return 0
+  inner_is_work "$whole" && return 0
   [[ $cmd =~ $asc ]] && ! [[ $cmd =~ $asc_read ]] && return 0
   [[ $unquoted =~ $apply ]] && ! [[ $unquoted =~ $apply_read ]] && return 0
   [[ $stripped =~ $redirect ]] && return 0
@@ -200,6 +310,21 @@ is_work_command() {
 }
 
 HOOK_DIR="$(cd "$(dirname "$0")" && pwd)"
+
+# A subagent runs under its parent's session id, whatever the parent's role.
+if [ -n "$(read_field '.agent_id')" ]; then
+  [ "$(read_field '.tool_name')" = Bash ] && claim_change "$(read_field '.tool_input.command')" &&
+    deny "lead-guard: a subagent must not change the session's claim. It runs under the parent session's id, so ai-kit-claim.sh set, link, unlink and release would rewrite the parent's claim. Report the change to the session that spawned you; show and lead pass."
+  exit 0
+fi
+
+session="$(read_field '.session_id')"
+[ -z "$session" ] && exit 0
+# shellcheck source=../lib/hook-common.sh
+. "$HOOK_DIR/../lib/hook-common.sh" 2>/dev/null || exit 0
+[ "$(claim_role "$session")" = lead ] || exit 0
+
+tool="$(read_field '.tool_name')"
 cwd="$(read_field '.cwd')"
 [ -z "$cwd" ] && cwd="$PWD"
 
@@ -210,6 +335,32 @@ without_allowed() {
   . "$HOOK_DIR/../lib/shell-mask.sh" 2>/dev/null || return 1
   [ "$(LC_ALL=C tr -d '\001-\010\013-\037' <<<"$1")" = "$1" ] || return 1
   mask_shell <<<"$1" | perl "$HOOK_DIR/../lib/lead-allow.pl" "$cwd" 2>/dev/null
+}
+
+# 0 when the call is work, after what lead-allow.pl proved is taken out
+judge() {
+  local left
+  left="$(without_allowed "$1")" || left="${1//$'\x1f'/}"
+  # bash needs seconds past this size, and a hook that times out allows
+  [ "${#left}" -gt 65536 ] || is_work_command "$left"
+}
+
+# judge, and the body of each command substitution in the call
+judge_all() {
+  judge "$1" && return 0
+  [[ $1 == *'$('* || $1 == *'`'* || $1 == *[\<\>]'('* ]] && substitution_is_work "$1"
+}
+
+# 0 when the body of a command substitution is work or cannot be read; the
+# quoted ones are blanked before the patterns run
+substitution_is_work() {
+  local out body
+  out="$(perl "$HOOK_DIR/../lib/lead-allow.pl" --bodies <<<"$1" 2>/dev/null)" || { why=unreadable; return 0; }
+  while [ -n "$out" ]; do
+    body="${out%%$'\x1e'*}" out="${out#*$'\x1e'}"
+    judge "$body" && { why="$body"; return 0; }
+  done
+  return 1
 }
 
 # CONTEXT.md, docs/decisions.md, docs/roadmap.md or docs/adr/*.md at the root of
@@ -247,12 +398,13 @@ case "$tool" in
       .claude/settings.json|.claude/settings.local.json|*/.claude/settings.json|*/.claude/settings.local.json) exit 0 ;;
     esac
     [ "$tool" != NotebookEdit ] && is_coordination_doc "$path" && exit 0
+    # the lead sets heavy-run weights and capacity there
+    [ "$tool" != NotebookEdit ] && [ "$path" = "$HOME/.config/loadmaster/config.toml" ] && [ ! -L "$path" ] &&
+      [ "$(cd "${path%/*}" 2>/dev/null && pwd -P)" = "$(cd "$HOME" && pwd -P)/.config/loadmaster" ] && exit 0
     ;;
   Bash)
-    cmd="$(read_field '.tool_input.command')"
-    left="$(without_allowed "$cmd")" || left="${cmd//$'\x1f'/}"
-    # bash needs seconds past this size, and a hook that times out allows
-    [ "${#left}" -gt 65536 ] || is_work_command "$left" || exit 0
+    cmd="$(read_field '.tool_input.command')" why=""
+    judge_all "$cmd" || exit 0
     ;;
   mcp__claude-in-chrome__computer)
     case "$(read_field '.tool_input.action')" in screenshot|zoom) exit 0 ;; esac
@@ -273,15 +425,20 @@ esac
 msg="lead-guard: this session is lead (claim role=lead). The lead dispatches, coordinates and ships, it never makes work. $tool is work: hand it to a subagent (ai:builder for code, ai:designer for Paper designs and UI, general-purpose for CLI, browser and store consoles; the subagent default model applies; pass model only when another one fits the task). The lead keeps file reads, status commands, MCP reads, screenshots, peer messages, claims, memos, .claude/settings*.json edits, CONTEXT.md, docs/decisions.md, docs/roadmap.md, docs/adr/*.md and tracked CHANGELOG.md edits, git add of literal files, git commit of the staged tree (no -a, --amend or paths), git push without force or delete, git worktree remove and git branch -d without force, gh issue create/edit/comment/close, gh pr create and gh pr merge (no --delete-branch or --admin), board moves through ai-kit-issue-meta.sh, one test case file (bash tests/bin/cases/<name>.sh), shellcheck and the release script, and in any project one test file (vitest run, jest, pest, phpunit, php artisan test, flutter test --no-pub, dart test), a lint or type check (eslint without --fix, tsc --noEmit, prettier --check, pint --test, phpstan analyse, dart or flutter analyze, a lint or typecheck script) and a release (gh release create, git tag, release-it). Code, tests, rules, skills, the full suite, end-to-end runs, builds, installs, heavy runs and deploy commands stay work; browser actions and package runners count as work. Not the lead for this repo? \`ai-kit-claim.sh set role=build\`."
 [ "$tool" = Bash ] && msg+=" Writing a memo or temp file (.agents/memory, .planning, ~/.claude, /tmp)? Redirects, mkdir, touch, sed -i, cp and rm pass there with literal paths (\$HOME, \$TMPDIR and ~ resolve, recursive rm in temp dirs only); or use the Write tool. Issue text: --body-file. Every segment of a compound command must pass."
 # bash 3.2 splits a long command in seconds, and a hook that times out allows
-if [ "$tool" = Bash ] && [ "${#cmd}" -le 2000 ]; then
+if [ "${why:-}" = unreadable ]; then
+  msg+=" A command substitution in the call could not be read (unclosed, a case, or more than 8), so the call counts as work."
+elif [ -n "${why:-}" ]; then
+  why="${why//[[:cntrl:]\`]/ }"
+  [ "${#why}" -gt 80 ] && why="${why:0:77}..."
+  msg+=" Rejected command substitution: \`$why\` is work."
+elif [ "$tool" = Bash ] && [ "${#cmd}" -le 2000 ]; then
   segs="${cmd//&&/$'\n'}"; segs="${segs//||/$'\n'}"; segs="${segs//[;|]/$'\n'}"
   # ~37 ms a segment, and a hook that times out allows: look at the first 30 only
   n=0
   while IFS= read -r seg && [ $((n += 1)) -le 30 ]; do
     seg="${seg#"${seg%%[![:space:]]*}"}"; seg="${seg%"${seg##*[![:space:]]}"}"
     [ -n "$seg" ] || continue
-    seg_left="$(without_allowed "$seg")" || seg_left="${seg//$'\x1f'/}"
-    is_work_command "$seg_left" || continue
+    judge "$seg" || continue
     seg="${seg//[[:cntrl:]\`]/ }"
     [ "${#seg}" -gt 80 ] && seg="${seg:0:77}..."
     msg+=" Rejected segment: \`$seg\` is work."
@@ -289,12 +446,4 @@ if [ "$tool" = Bash ] && [ "${#cmd}" -le 2000 ]; then
   done <<<"$segs"
 fi
 
-if command -v jq >/dev/null 2>&1; then
-  jq -n --arg r "$msg" \
-    '{hookSpecificOutput: {hookEventName: "PreToolUse", permissionDecision: "deny", permissionDecisionReason: $r}}'
-else
-  esc="${msg//\\/\\\\}"
-  esc="${esc//\"/\\\"}"
-  printf '{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":"%s"}}\n' "$esc"
-fi
-exit 0
+deny "$msg"
