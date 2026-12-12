@@ -120,8 +120,15 @@ echo "=== claim-link: a released or dead claim is no longer linked ==="
 "$CLAIM" --session w1 release
 SHOW=$("$CLAIM" --session h1 show)
 assert "show before prune does not name a released linked session" '! grep "ai-kit link:" <<<"$SHOW" | grep -q "web-app"'
+assert "release by a linked session drops it from the head lead's list at once" '[ "$(field h1 linked)" = "[a1]" ]'
 "$CLAIM" --session h1 prune
-assert "released claim drops from the head lead's list at prune" '[ "$(field h1 linked)" = "[a1]" ]'
+assert "released claim stays off the head lead's list after prune" '[ "$(field h1 linked)" = "[a1]" ]'
+registry h3 third-head "$REPO_A"
+start h3 "$REPO_A" >/dev/null
+"$CLAIM" --session h3 link a1 >/dev/null
+"$CLAIM" --session h3 release
+assert "release by a head lead clears head_lead on its linked claims at once" '[ -z "$(field a1 head_lead)" ] && [ -z "$(field a1 head_lead_name)" ]'
+"$CLAIM" --session h1 link a1 >/dev/null
 registry w1 web-app "$REPO_C"
 W1_PID2=$LAST_PID
 start w1 "$REPO_C" >/dev/null
@@ -136,5 +143,15 @@ SHOW=$("$CLAIM" --session a1 show)
 assert "show names no head lead whose session is dead" '! grep -q "ai-kit link:" <<<"$SHOW"'
 "$CLAIM" --session a1 prune
 assert "dead head lead's name drops from the linked claim at prune" '[ -z "$(field a1 head_lead)" ] && [ -z "$(field a1 head_lead_name)" ]'
+
+echo "=== claim-link: a claim value never becomes a path outside the claims dir ==="
+# section: claim-link-paths
+registry x1 path-app "$REPO_A"
+start x1 "$REPO_A" >/dev/null
+printf -- '---\nrepo: x\nlinked: [../evil]\n---\n' > "$CLAIMS/x1.md"
+printf -- '---\nhead_lead: x1\nhead_lead_name: path-app\n---\n' > "$CLAIMS/../evil.md"
+cp "$CLAIMS/../evil.md" "$TMP_H/evil.before"
+"$CLAIM" --session x1 release
+assert "release leaves a file outside the claims dir byte-identical" 'cmp -s "$CLAIMS/../evil.md" "$TMP_H/evil.before"'
 
 print_summary_and_exit

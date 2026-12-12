@@ -158,6 +158,12 @@ TMP_P=$(mktemp -d)
 mkdir -p "$TMP_P/hooks" "$TMP_P/bin"
 cp "$HOOK" "$TMP_P/hooks/"
 cp "$CLAIM" "$TMP_P/bin/"
+set +e
+RAW=$(bash "$TMP_P/hooks/peer-sessions-check.sh" <<<"$OWN" 2>&1); RAW_RC=$?
+set -e
+assert "hook-common.sh not found -> exits 0 silent" '[ "$RAW_RC" -eq 0 ] && [ -z "$RAW" ]'
+mkdir -p "$TMP_P/bin/lib"
+cp "$AIKIT/bin/lib/hook-common.sh" "$TMP_P/bin/lib/"
 OUT=$(fire "$OWN" "$TMP_P/hooks/peer-sessions-check.sh")
 assert "plugin layout resolves bin/ai-kit-claim.sh and fires" 'grep -q "demo-app-7f" <<<"$OUT"'
 assert "rule file missing -> peers table without the protocol block" '! grep -q "Protocol" <<<"$OUT"'

@@ -74,7 +74,7 @@ if [ -z "$NODE" ]; then
 fi
 orphan probe-1
 if [ "$("$REAL_PS" -o ppid= -p "$ORPHAN" | tr -d ' ')" != 1 ] ||
-   ! "$REAL_PS" -Eww -o command= -p "$ORPHAN" 2>/dev/null | grep -q "AI_KIT_SESSION_ID=probe-1"; then
+   ! grep -q "AI_KIT_SESSION_ID=probe-1" < <("$REAL_PS" -Eww -o command= -p "$ORPHAN" 2>/dev/null); then
   echo "  skip: no pid-1 reparenting or env unreadable via ps -E on this host"
   print_summary_and_exit
 fi
@@ -106,6 +106,15 @@ assert "orphan of a live session in ~/.claude-*/sessions survives" 'alive "$O_AL
 assert "orphan without a marker survives" 'alive "$O_BARE"'
 assert "non-orphan with a dead sid survives" 'alive "$CHILD"'
 
+echo "=== session-reap: question markers ==="
+# section: session-reap-markers
+QM="$HOME/.config/ai-kit/questions"
+mkdir -p "$QM"
+: > "$QM/live-1"; : > "$QM/alt-1"; : > "$QM/gone-1"; : > "$QM/dead-9"
+fire "$(start)"
+assert "question marker of a dead session is removed" '[ ! -e "$QM/gone-1" ] && [ ! -e "$QM/dead-9" ]'
+assert "question marker of a live session stays" '[ -e "$QM/live-1" ] && [ -e "$QM/alt-1" ]'
+
 echo "=== session-reap: kills are logged ==="
 # section: session-reap-log
 assert "log line: ts event pid sid command" \
@@ -123,7 +132,9 @@ for reason in clear resume; do
   fire "$(end live-1 "$reason")"
   assert "SessionEnd reason=$reason -> ending-sid orphan survives" 'alive "$O_LIVE"'
 done
+assert "SessionEnd reason=clear/resume -> ending session's question marker stays" '[ -e "$QM/live-1" ]'
 fire "$(end live-1)"
+assert "SessionEnd reason=other -> ending session's question marker is removed" '[ ! -e "$QM/live-1" ]'
 assert "SessionEnd reason=other -> orphan of the ending session is killed" '! alive "$O_LIVE"'
 assert "SessionEnd also sweeps dead sessions" '! alive "$O_SRC"'
 assert "SessionEnd kill is logged" 'grep -q " SessionEnd $O_LIVE live-1 " "$LOG"'
@@ -134,8 +145,10 @@ orphan dead-3; O_NOREG=$ORPHAN
 orphan ending-1; O_ENDING=$ORPHAN
 mv "$REG" "$REG.away"
 rm -rf "$HOME/.claude-alt"
+: > "$QM/dead-8"
 fire "$(start)"
 assert "startup without registry -> dead-sid orphan survives" 'alive "$O_NOREG"'
+assert "startup without registry -> dead-sid question marker stays" '[ -e "$QM/dead-8" ]'
 fire "$(end ending-1)"
 assert "SessionEnd without registry -> ending-sid orphan still dies" '! alive "$O_ENDING"'
 assert "SessionEnd without registry -> dead-sid orphan survives" 'alive "$O_NOREG"'

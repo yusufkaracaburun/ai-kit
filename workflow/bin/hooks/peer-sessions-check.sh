@@ -20,11 +20,14 @@
 # whose claim has no role and whose project (main checkout path, claim key
 # root) has no live lead (`ai-kit-claim.sh lead`) takes role=lead under a
 # per-project lock; a role already in the claim (resume, compact, clear) is
-# kept. Only CLAUDE_CODE_ENTRYPOINT=cli takes it (not documented; recorded in
-# the claim as entrypoint), and not when the session registry misses this
-# session. A payload with agent_id gets nothing. There, every context opens
-# with one `ai-kit role:` line. Without the marker no role is assigned and the
-# output is as below without it.
+# kept. Only an interactive terminal session takes it: registry kind
+# interactive and every entrypoint present (environment, registry) cli; no kind
+# in the registry entry, CLAUDE_CODE_ENTRYPOINT=cli alone (none documented; the
+# environment value is recorded in the claim as entrypoint). Never when the
+# session registry misses this session. The root is the physical path, so a
+# symlinked folder is the same project. A payload with agent_id gets nothing.
+# There, every context opens with one `ai-kit role:` line. Without the marker
+# no role is assigned and the output is as below without it.
 #
 # With peers: ONE additionalContext — the peers table, the coordination
 # protocol (standards/rules/session-coordination.mini.md from its first
@@ -89,6 +92,8 @@ for cand in "$HOOK_DIR/../bin/ai-kit-claim.sh" "$HOOK_DIR/../ai-kit-claim.sh"; d
   [ -x "$cand" ] && { claim="$(cd "$(dirname "$cand")" && pwd)/ai-kit-claim.sh"; break; }
 done
 [ -n "$claim" ] || exit 0
+# shellcheck source=../lib/hook-common.sh
+. "$(dirname "$claim")/lib/hook-common.sh" 2>/dev/null || exit 0
 protocol="" rule=""
 for cand in "$HOOK_DIR/../standards/rules/session-coordination.mini.md" \
             "$HOOK_DIR/../../standards/rules/session-coordination.mini.md"; do
@@ -113,11 +118,13 @@ branch="$(git -C "$cwd" symbolic-ref --short HEAD 2>/dev/null || true)"
 # The main checkout is the project: it holds the marker and keys the lead, so
 # subdirectories and linked worktrees share one lead; repo is its readable name.
 root="$(git -C "$cwd" rev-parse --path-format=absolute --git-common-dir 2>/dev/null)" && root="$(dirname "$root")" || root="$cwd"
+# Physical path: a folder reached through a symlink is the same project, with the same lock.
+phys="$(cd -P "$root" 2>/dev/null && pwd)" && root="$phys"
 repo="$(basename "$root")"
 "$claim" set repo="$repo" root="$root" cwd="$cwd" entrypoint="${CLAUDE_CODE_ENTRYPOINT:-}" ${branch:+branch="$branch"} >/dev/null 2>&1 || true
 [ -n "${CLAUDE_ENV_FILE:-}" ] && echo "export AI_KIT_SESSION_ID=$sid" >> "$CLAUDE_ENV_FILE" 2>/dev/null
 
-role="$(sed -n 's/^role: //p' "$HOME/.config/ai-kit/claims/$sid.md" 2>/dev/null | head -1)"
+role="$(claim_role "$sid")"
 role_line=""
 if [ -f "$root/.ai-kit-setup" ]; then
   lock="$HOME/.config/ai-kit/claims/.lead-$(printf %s "$root" | cksum | cut -d' ' -f1).lock"
@@ -135,9 +142,24 @@ if [ -f "$root/.ai-kit-setup" ]; then
   # Exit 3: the registry does not list this session, so no lead can be proven gone.
   [ "$role" = lead ] || lead="$("$claim" lead "$root" 2>/dev/null)" || known=""
   # Only an interactive terminal session takes the lead; `claude -p` reports sdk-cli
-  # (seen 2026-12-12). Not documented: IDE and desktop sessions may report another
-  # value and then never become lead automatically. To be measured from the claims.
-  if [ -z "$role" ] && [ -z "$lead" ] && [ -n "$known" ] && [ "${CLAUDE_CODE_ENTRYPOINT:-}" = cli ]; then
+  # (seen 2026-12-12). Neither the registry's kind and entrypoint nor the environment
+  # variable is documented, so every signal present must agree: kind interactive,
+  # entrypoint cli. No kind in the registry entry: the environment variable alone.
+  terminal_session() {
+    local f json kind="" entry=""
+    # Only the entry of a live process: a stale file can carry the same session id.
+    while IFS= read -r f; do
+      json="$(<"$f")"
+      [[ $json =~ \"pid\":([0-9]+) ]] && kill -0 "${BASH_REMATCH[1]}" 2>/dev/null || continue
+      [[ $json =~ \"kind\":\"([^\"]*)\" ]] && kind="${BASH_REMATCH[1]}"
+      [[ $json =~ \"entrypoint\":\"([^\"]*)\" ]] && entry="${BASH_REMATCH[1]}"
+      break
+    done < <(grep -l -F "\"sessionId\":\"$sid\"" "$HOME"/.claude/sessions/*.json \
+      ${CLAUDE_CONFIG_DIR:+"$CLAUDE_CONFIG_DIR"/sessions/*.json} "$HOME"/.claude-*/sessions/*.json 2>/dev/null)
+    [ -n "$kind" ] || { [ "${CLAUDE_CODE_ENTRYPOINT:-}" = cli ]; return; }
+    [ "$kind" = interactive ] && [ "${CLAUDE_CODE_ENTRYPOINT:-cli}" = cli ] && [ "${entry:-cli}" = cli ]
+  }
+  if [ -z "$role" ] && [ -z "$lead" ] && [ -n "$known" ] && terminal_session; then
     if take_lock; then
       lead="$("$claim" lead "$root" 2>/dev/null || true)"
       [ -n "$lead" ] || { "$claim" set role=lead >/dev/null 2>&1 && role=lead; }
@@ -151,11 +173,13 @@ if [ -f "$root/.ai-kit-setup" ]; then
   elif [ -n "$lead" ]; then
     role_line="ai-kit role: ${lead#* } (session ${lead%% *}) is lead of $repo; this session is not lead${role:+ (role=$role)}."
   else
-    role_line="ai-kit role: no live lead on $repo; this session is not lead${role:+ (role=$role)}${busy:+ (lead lock busy; \`ai-kit-claim.sh set role=lead\` to take it)}."
+    role_line="ai-kit role: no live lead on $repo; this session is not lead${role:+ (role=$role); \`ai-kit-claim.sh set role=lead\` takes it}${busy:+ (lead lock busy; \`ai-kit-claim.sh set role=lead\` to take it)}."
   fi
 fi
 
 peers="$("$claim" show 2>/dev/null || true)"
+# The role line above already says when the role is free.
+peers="$(grep -v '^ai-kit role: ' <<<"$peers")"
 if [ -z "$peers" ]; then
   if [ -n "$role_line" ] && [ -z "$rule" ]; then
     ctx="$role_line"

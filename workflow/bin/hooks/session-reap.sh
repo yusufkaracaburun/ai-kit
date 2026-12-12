@@ -81,6 +81,17 @@ sweep() {
   done
   [ "$scan" = 1 ] || [ -n "$ending" ] || return 0
 
+  # question-gate.sh markers, one file per session id.
+  for f in "$HOME/.config/ai-kit/questions"/*; do
+    [ -f "$f" ] || continue
+    sid="${f##*/}"
+    if [ "$sid" = "$ending" ]; then
+      command rm -f "$f"
+    elif [ "$scan" = 1 ]; then
+      case "$live" in *" $sid "*) ;; *) command rm -f "$f" ;; esac
+    fi
+  done
+
   # ps -E appends the env after the args; the last marker on the line wins.
   targets="$(ps -A -Eww -o pid=,ppid=,uid=,command= 2>/dev/null |
     awk -v uid="$(id -u)" -v ending="$ending" -v live="$live" -v scan="$scan" '

@@ -27,11 +27,11 @@ git -C "$REPO_A" commit -q --allow-empty -m init
 
 PIDS=()
 registry() {
-  # registry <session_id> <name> <cwd>: a live session backed by its own sleeper
+  # registry <session_id> <name> <cwd> [extra json]: a live session backed by its own sleeper
   sleep 300 &
   PIDS+=("$!")
-  printf '{"pid":%s,"sessionId":"%s","cwd":"%s","name":"%s","status":"idle","updatedAt":%s000}\n' \
-    "$!" "$1" "$3" "$2" "$(date +%s)" > "$REG/$!.json"
+  printf '{"pid":%s,"sessionId":"%s","cwd":"%s","name":"%s"%s,"status":"idle","updatedAt":%s000}\n' \
+    "$!" "$1" "$3" "$2" "${4:-}" "$(date +%s)" > "$REG/$!.json"
 }
 cleanup() { kill "${PIDS[@]}" 2>/dev/null || true; wait 2>/dev/null; rm -rf "$TMP_H"; }
 trap cleanup EXIT
@@ -47,6 +47,7 @@ if raw:
 role_of() { sed -n 's/^role: //p' "$CLAIMS/$1.md" 2>/dev/null | head -1; }
 root_of() { dirname "$(git -C "$1" rev-parse --path-format=absolute --git-common-dir)"; }
 lock_of() { echo "$CLAIMS/.lead-$(printf %s "$(root_of "$1")" | cksum | cut -d" " -f1).lock"; }
+marked() { mkdir -p "$TMP_H/$1"; git -C "$TMP_H/$1" init -q -b main; echo '{}' > "$TMP_H/$1/.ai-kit-setup"; echo "$TMP_H/$1"; }
 LEAD_TAIL=' As lead it delegates code, tests and design to subagents and the lead guard denies them on this thread; to do the work yourself, run `ai-kit-claim.sh set role=build`.'
 
 echo "=== lead-auto: first session on a repo is lead, second is not ==="
@@ -74,12 +75,6 @@ start p1 "$TMP_H/x/proj" >/dev/null
 registry p2 proj-y "$TMP_H/y/proj"
 OUTP2=$(start p2 "$TMP_H/y/proj")
 assert "two projects with the same folder name each get their own lead" '[ "$(role_of p1)" = lead ] && [ "$(role_of p2)" = lead ] && head -1 <<<"$OUTP2" | grep -qF "this session is lead of proj."'
-printf -- '---\nrepo: proj\nrole: lead\n---\n' > "$CLAIMS/p3.md"
-registry p3 proj-old "$TMP_H/y/proj"
-"$CLAIM" --session p2 release
-registry p4 proj-z "$TMP_H/y/proj"
-start p4 "$TMP_H/y/proj" >/dev/null
-assert "a lead claim without root never counts as a project's lead" '[ "$(role_of p4)" = lead ]'
 mkdir -p "$REPO_A/src"
 registry s4 sub-app "$REPO_A/src"
 start s4 "$REPO_A/src" >/dev/null
@@ -88,6 +83,58 @@ git -C "$REPO_A" worktree add -q "$TMP_H/wt-feature" -b feat/x
 registry s10 wt-app "$TMP_H/wt-feature"
 OUT10=$(start s10 "$TMP_H/wt-feature")
 assert "session in a linked worktree joins the marked repo's lead" '[ "$(role_of s10)" != lead ] && head -1 <<<"$OUT10" | grep -qF "first-app (session s1) is lead of demo-app"'
+
+echo "=== lead-auto: a symlinked folder is the same project ==="
+# section: lead-auto-symlink
+NG="$TMP_H/plain-marked"
+mkdir -p "$NG"
+echo '{}' > "$NG/.ai-kit-setup"
+ln -s "$NG" "$TMP_H/link-marked"
+registry n1 plain-real "$NG"
+start n1 "$NG" >/dev/null
+registry n2 plain-link "$TMP_H/link-marked"
+start n2 "$TMP_H/link-marked" >/dev/null
+assert "non-git folder reached through a symlink gets the first session's lead" '[ "$(role_of n1)" = lead ] && [ "$(role_of n2)" != lead ]'
+assert "both claims record the physical root" '[ "$(sed -n "s/^root: //p" "$CLAIMS/n2.md")" = "$(cd -P "$NG" && pwd)" ] && [ "$(sed -n "s/^root: //p" "$CLAIMS/n1.md")" = "$(cd -P "$NG" && pwd)" ]'
+ln -s "$REPO_A" "$TMP_H/link-app"
+registry n3 app-link "$TMP_H/link-app"
+start n3 "$TMP_H/link-app" >/dev/null
+assert "git repo reached through a symlink joins its lead" '[ "$(role_of n3)" != lead ] && grep -qx "root: $(cd -P "$REPO_A" && pwd)" "$CLAIMS/n3.md"'
+SR="$TMP_H/sym-real"
+mkdir -p "$SR"
+echo '{}' > "$SR/.ai-kit-setup"
+ln -s "$SR" "$TMP_H/sym-link"
+# A lead that started before the update stored the symlink path as its root.
+printf -- '---\nrepo: sym-link\nroot: %s\ncwd: %s\nrole: lead\n---\n' "$TMP_H/sym-link" "$TMP_H/sym-link" > "$CLAIMS/n4.md"
+registry n4 sym-old-lead "$TMP_H/sym-link"
+registry n5 sym-via-link "$TMP_H/sym-link"
+start n5 "$TMP_H/sym-link" >/dev/null
+registry n6 sym-via-real "$SR"
+start n6 "$SR" >/dev/null
+assert "lead with a stored symlink root stays the only lead" '[ "$(role_of n5)" != lead ] && [ "$(role_of n6)" != lead ]'
+
+echo "=== lead-auto: a lead claim written before root existed ==="
+# section: lead-auto-oldclaim
+O1=$(marked old-a)
+mkdir -p "$O1/src"
+printf -- '---\nrepo: src\ncwd: %s\nrole: lead\n---\n' "$O1/src" > "$CLAIMS/o1.md"
+registry o1 old-lead-a "$O1/src"
+registry o2 new-a "$O1"
+OUTO2=$(start o2 "$O1")
+assert "old lead claim whose cwd lies inside the root is the project's lead" '[ "$(role_of o2)" != lead ] && head -1 <<<"$OUTO2" | grep -qF "old-lead-a (session o1) is lead of old-a"'
+O3=$(marked old-b)
+printf -- '---\nrepo: old-b\nrole: lead\n---\n' > "$CLAIMS/o3.md"
+registry o3 old-lead-b "$O3"
+registry o4 new-b "$O3"
+start o4 "$O3" >/dev/null
+assert "old lead claim without cwd counts by its repo name" '[ "$(role_of o4)" != lead ]'
+O5=$(marked old-c)
+mkdir -p "$TMP_H/elsewhere/old-c"
+printf -- '---\nrepo: old-c\ncwd: %s\nrole: lead\n---\n' "$TMP_H/elsewhere/old-c" > "$CLAIMS/o5.md"
+registry o5 old-lead-c "$TMP_H/elsewhere/old-c"
+registry o6 new-c "$O5"
+start o6 "$O5" >/dev/null
+assert "old lead claim: cwd outside the root wins over a matching repo name" '[ "$(role_of o6)" = lead ]'
 
 echo "=== lead-auto: no setup marker, no automatic lead ==="
 # section: lead-auto-unmarked
@@ -103,6 +150,11 @@ OUT1R=$(start s1 "$REPO_A" resume)
 OUT2R=$(start s2 "$REPO_A" compact)
 assert "resumed lead keeps role=lead" '[ "$(role_of s1)" = lead ] && head -1 <<<"$OUT1R" | grep -qF "this session is lead"'
 assert "resumed non-lead stays non-lead" '[ "$(role_of s2)" != lead ] && head -1 <<<"$OUT2R" | grep -qF "first-app (session s1) is lead"'
+RB=$(marked role-body)
+registry b1 role-body "$RB"
+printf -- '---\nrole: build\n---\nrole: lead\n' > "$CLAIMS/b1.md"
+OUTB=$(start b1 "$RB" resume)
+assert "a role: line outside the frontmatter is not the role" 'head -1 <<<"$OUTB" | grep -qF "this session is not lead (role=build)"'
 assert "one lead claim on the repo after resumes" '[ "$(grep -lx "role: lead" "$CLAIMS"/*.md | xargs grep -lx "repo: demo-app" | wc -l | tr -d " ")" -eq 1 ]'
 
 echo "=== lead-auto: sessions that never become lead ==="
@@ -124,6 +176,41 @@ registry s13 api-ide "$REPO_B"
 CLAUDE_CODE_ENTRYPOINT=claude-vscode start s13 "$REPO_B" >/dev/null
 assert "other entrypoint takes no lead role" '[ -z "$(role_of s13)" ]'
 
+echo "=== lead-auto: the registry kind must agree with the entrypoint ==="
+# section: lead-auto-kind
+K1=$(marked kind-1)
+registry k1 kind-cli "$K1" ',"kind":"interactive","entrypoint":"cli"'
+start k1 "$K1" >/dev/null
+assert "kind interactive + entrypoint cli -> lead" '[ "$(role_of k1)" = lead ]'
+K2=$(marked kind-2)
+registry k2 kind-bg "$K2" ',"kind":"background","entrypoint":"cli"'
+start k2 "$K2" >/dev/null
+assert "registry kind other than interactive -> no lead, even with entrypoint cli" '[ -z "$(role_of k2)" ]'
+K3=$(marked kind-3)
+registry k3 kind-print "$K3" ',"kind":"interactive"'
+CLAUDE_CODE_ENTRYPOINT=sdk-cli start k3 "$K3" >/dev/null
+assert "kind interactive but environment says sdk-cli -> no lead" '[ -z "$(role_of k3)" ]'
+K4=$(marked kind-4)
+registry k4 kind-regent "$K4" ',"kind":"interactive","entrypoint":"sdk-cli"'
+start k4 "$K4" >/dev/null
+assert "kind interactive but registry entrypoint sdk-cli -> no lead" '[ -z "$(role_of k4)" ]'
+K5=$(marked kind-5)
+registry k5 kind-noenv "$K5" ',"kind":"interactive","entrypoint":"cli"'
+env -u CLAUDE_CODE_ENTRYPOINT bash -c "$(declare -f start); HOOK='$HOOK' start k5 '$K5'" >/dev/null
+assert "kind interactive and no entrypoint in the environment -> lead" '[ "$(role_of k5)" = lead ]'
+# A stale registry file of an earlier process with the same session id; 0.json sorts first.
+K6=$(marked kind-6)
+registry k6 kind-stale-bg "$K6" ',"kind":"interactive","entrypoint":"cli"'
+printf '{"pid":99999999,"sessionId":"k6","cwd":"%s","kind":"background","entrypoint":"cli"}\n' "$K6" > "$REG/0.json"
+start k6 "$K6" >/dev/null
+assert "stale registry entry with another kind is ignored (live says interactive)" '[ "$(role_of k6)" = lead ]'
+K7=$(marked kind-7)
+registry k7 kind-stale-int "$K7" ',"kind":"background","entrypoint":"cli"'
+printf '{"pid":99999999,"sessionId":"k7","cwd":"%s","kind":"interactive","entrypoint":"cli"}\n' "$K7" > "$REG/0.json"
+start k7 "$K7" >/dev/null
+assert "stale interactive entry does not make a background session lead" '[ -z "$(role_of k7)" ]'
+command rm -f "$REG/0.json"
+
 echo "=== lead-auto: a freed role goes to the next session ==="
 # section: lead-auto-free
 registry s7 api-next "$REPO_B"
@@ -140,6 +227,23 @@ kill "${PIDS[0]}" 2>/dev/null; wait "${PIDS[0]}" 2>/dev/null || true
 registry s9 after-crash "$REPO_A"
 start s9 "$REPO_A" >/dev/null
 assert "lead claim of a dead session does not block the role" '[ "$(role_of s9)" = lead ]'
+
+echo "=== lead-auto: a running session is told when the lead left ==="
+# section: lead-auto-leadless
+NL=$(marked nolead)
+TAKE='`ai-kit-claim.sh set role=lead` takes it'
+registry m1 nolead-lead "$NL"
+start m1 "$NL" >/dev/null
+registry m2 nolead-build "$NL"
+start m2 "$NL" >/dev/null
+"$CLAIM" --session m2 set role=build >/dev/null
+assert "show names no missing lead while the lead is live" '! "$CLAIM" --session m2 show | grep -qF "no live lead"'
+"$CLAIM" --session m1 release
+SHOWM=$("$CLAIM" --session m2 show)
+assert "show of a non-lead says the project has no lead and how to take it" '[ "$(grep -cF "ai-kit role: no live lead on nolead; $TAKE." <<<"$SHOWM")" -eq 1 ]'
+OUTM=$(start m2 "$NL" resume)
+assert "context of a non-lead says how to take the free role, once" 'head -1 <<<"$OUTM" | grep -qF "no live lead on nolead" && [ "$(grep -cF "$TAKE" <<<"$OUTM")" -eq 1 ]'
+assert "the non-lead keeps its role" '[ "$(role_of m2)" = build ]'
 
 echo "=== lead-auto: one lead when sessions start together ==="
 # section: lead-auto-lock
