@@ -61,7 +61,7 @@ Workers delete, move and copy with `command rm -f`, `command mv -f` and `command
 Any skill that sets `ready-for-agent` (`triage`, `to-issues`, `to-prd`) posts the brief in this order, so no issue ever carries the label without its brief:
 
 1. `gh issue create` without the label, or use the existing issue.
-2. `gh issue comment <n> --body-file <brief.md>`, the comment starting with the literal `## Agent Brief`.
+2. `gh issue comment <n> --body-file <brief.md>`, the comment starting with the literal `## Agent Brief`. To read it back: `gh issue view <n> --json comments -q '.comments[-1].body'` (`--comments` with `--json` fails).
 3. `gh issue edit <n> --add-label <label>`, the label string `docs/agents/triage-labels.md` maps to the role.
 
 A brief that cannot be written from the context at hand means no label: route the issue to `needs-info` instead.

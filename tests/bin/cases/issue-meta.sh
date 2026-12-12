@@ -139,6 +139,10 @@ run_meta 82 --type Epic
 assert "issue-meta: Epic falls back to Feature with one message" 'grep -q "issues/82 -f type=Feature" <<<"$CALLS" && [ "$(grep -c "no Epic type in this repo, using Feature" <<<"$OUT")" -eq 1 ]'
 run_meta 83 --type Story
 assert "issue-meta: Story falls back to Task with one message" 'grep -q "issues/83 -f type=Task" <<<"$CALLS" && [ "$(grep -c "no Story type in this repo, using Task" <<<"$OUT")" -eq 1 ]'
+write_meta "$TYPES" "$PRIO" "$BOARDS"
+sed -i.bak 's#"repository":{#&"owner":{"__typename":"User"},#' "$TMP_IM/meta.json"
+run_meta 85 --type Story
+assert "issue-meta: user-owned repo sets no type and says why once" '[ "$RC" -eq 0 ] && ! grep -q "type=" <<<"$CALLS" && [ "$(grep -c "acme/demo is user-owned, issue types do not apply; type not set" <<<"$OUT")" -eq 1 ] && ! grep -q "using" <<<"$OUT"'
 write_meta '{"id":"IT_b","name":"Bug"}' "$PRIO" "$BOARDS"
 run_meta 84 --type Story
 assert "issue-meta: no Story and no Task type skips the type" '[ "$RC" -eq 0 ] && ! grep -q "type=" <<<"$CALLS" && [ "$(grep -c "type skipped" <<<"$OUT")" -eq 1 ] && ! grep -q "using" <<<"$OUT"'
@@ -182,11 +186,9 @@ assert "issue-meta: --status Doing looks up the parent once" '[ "$(echo "$CALLS"
 parent_status() {
   echo '{"data":{"repository":{"issue":{"parent":{"number":40,"projectItems":{"nodes":[{"id":"PVTI_par","fieldValueByName":{"name":"'"$1"'"},"project":{"id":"PVT_b","field":'"$STATUS_FIELD"'}}]}}}}}}' > "$TMP_IM/parent-status.json"
 }
-for st in Backlog Next; do
-  parent_status "$st"
-  run_meta 69 --status Doing
-  assert "issue-meta: Doing moves a parent in $st to Doing" 'echo "$CALLS" | grep "updateProjectV2ItemFieldValue" | grep "itemId=PVTI_par" | grep -q "optionId=S_doing" && echo "$OUT" | grep -q "#69 set Status Doing, parent #40 Doing$"'
-done
+parent_status Backlog
+run_meta 69 --status Doing
+assert "issue-meta: Doing moves a parent in Backlog to Doing" 'echo "$CALLS" | grep "updateProjectV2ItemFieldValue" | grep "itemId=PVTI_par" | grep -q "optionId=S_doing" && echo "$OUT" | grep -q "#69 set Status Doing, parent #40 Doing$"'
 parent_status Blocked
 run_meta 69 --status Doing
 assert "issue-meta: Doing leaves a parent in Blocked alone" '! echo "$CALLS" | grep -q "itemId=PVTI_par" && echo "$OUT" | grep -q "#69 set Status Doing$"'
@@ -366,6 +368,8 @@ run_meta 105 --type Task --parent 40 --priority Low
 assert "issue-meta: --parent links by the child's numeric id" '[ "$RC" -eq 0 ] && echo "$CALLS" | grep -q "api -X POST repos/{owner}/{repo}/issues/40/sub_issues -F sub_issue_id=9001$" && echo "$OUT" | grep -q "parent #40"'
 run_meta https://github.com/acme/demo/issues/106 --type Task --parent https://github.com/acme/other/issues/7
 assert "issue-meta: --parent URL links under that repo" 'echo "$CALLS" | grep -q "api -X POST repos/acme/other/issues/7/sub_issues -F sub_issue_id=9001$"'
+run_meta acme/demo#109 --type Task --parent acme/other#7
+assert "issue-meta: owner/repo#N works for the issue and --parent" '[ "$RC" -eq 0 ] && echo "$CALLS" | grep -q "api -X PATCH repos/acme/demo/issues/109 -f type=Task" && echo "$CALLS" | grep -q "api -X POST repos/acme/other/issues/7/sub_issues -F sub_issue_id=9001$" && echo "$CALLS" | grep "issueFieldValues" | grep -q "owner=acme -F name=other -F number=7"'
 sed -i.bak 's#"issue":{"id":"I_new",#&"parent":{"url":"https://github.com/acme/demo/issues/40"},#' "$TMP_IM/meta.json"
 run_meta 107 --type Task --parent 40
 assert "issue-meta: already linked to that parent makes no link call" '[ "$RC" -eq 0 ] && ! echo "$CALLS" | grep -q sub_issues'

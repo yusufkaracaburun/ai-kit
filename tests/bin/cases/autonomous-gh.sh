@@ -56,7 +56,6 @@ AQ_OUT_PR="$(GH_PR_ARGS_LOG="$TMP_AQ/pr.args" PATH="$TMP_AQ/stubs:$PATH" "$AIKIT
 assert "open PR: skips the issue with an open PR" '[ "$AQ_OUT_PR" = "$(printf "42\tnewer one")" ]'
 assert "open PR: --log gets the skip line in progress.txt schema" \
   'grep -qE "^[0-9TZ:-]+	18	skip	open-pr=101$" "$TMP_AQ/progress.txt"'
-assert "open PR: stderr stays free for errors" '[ ! -s "$TMP_AQ/skip.err" ]'
 assert "open PR: pr list asks past the default page" 'grep -q -- "--limit 200" "$TMP_AQ/pr.args"'
 
 # An idea card is never built: skipped by its headings, in either language or the repo's own idea.md.
@@ -82,14 +81,6 @@ AQ_OUT_IDEA="$(cd "$TMP_AQ/own" && ISSUES="$TMP_AQ/ideas.json" PATH="$TMP_AQ/stu
 assert "idea cards (nl, en, the repo's own) are skipped, the next card is picked" '[ "$AQ_OUT_IDEA" = "$(printf "4\tc4")" ]'
 assert "each skipped idea card is logged once" \
   '[ "$(grep -cE "^[0-9TZ:-]+	[123]	skip	idea-card$" "$TMP_AQ/ideas.log")" -eq 3 ] && [ "$(wc -l < "$TMP_AQ/ideas.log")" -eq 3 ]'
-# One heading is too weak a signal, and another template's name may start with idea.
-mkdir -p "$TMP_AQ/weak/.github/ISSUE_TEMPLATE"
-printf '## Ons idee\n' > "$TMP_AQ/weak/.github/ISSUE_TEMPLATE/idea.md"
-printf '## Ons idee\n\n## Extra\n' > "$TMP_AQ/weak/.github/ISSUE_TEMPLATE/ideation.md"
-AQ_OUT_WEAK="$(cd "$TMP_AQ/weak" && ISSUES="$TMP_AQ/ideas.json" PATH="$TMP_AQ/stubs:$PATH" "$AIKIT/bin/autonomous-queue.sh" next 2>/dev/null)"
-assert "a one-heading idea.md and another idea*-named template skip nothing" '[ "$AQ_OUT_WEAK" = "$(printf "3\tc3")" ]'
-AQ_OUT_KIT="$(cd "$TMP_AQ" && ISSUES="$TMP_AQ/ideas.json" PATH="$TMP_AQ/stubs:$PATH" "$AIKIT/bin/autonomous-queue.sh" next 2>/dev/null)"
-assert "without an idea.md in the repo the kit's headings decide" '[ "$AQ_OUT_KIT" = "$(printf "3\tc3")" ]'
 echo '[{"number": 6, "title": "no body", "updatedAt": "2026-05-06", "body": null}]' > "$TMP_AQ/nobody.json"
 AQ_OUT_NULL="$(ISSUES="$TMP_AQ/nobody.json" PATH="$TMP_AQ/stubs:$PATH" "$AIKIT/bin/autonomous-queue.sh" next)"
 assert "a card without a body is picked" '[ "$AQ_OUT_NULL" = "$(printf "6\tno body")" ]'

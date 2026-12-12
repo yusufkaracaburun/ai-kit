@@ -29,7 +29,7 @@ export TMPDIR="$TMP_H/tmpdir/"
 # Hook calls cost ~90 ms each, so the allow/deny lists run QJOBS at a time in
 # the background; flush asserts them in call order. Flush before any fixture
 # change or timing assert, so each call still sees the state it was written for.
-Q="$TMP_H/q" QJOBS=4 QN=0 QDESC=() QWANT=()
+Q="$TMP_H/q" QJOBS=2 QN=0 QDESC=() QWANT=()
 mkdir -p "$Q"
 queue() {
   # queue <desc> <empty|set> <fn> <arg>: OUT of `fn arg`, asserted at flush

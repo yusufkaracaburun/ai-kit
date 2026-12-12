@@ -208,7 +208,8 @@ quoted `git`, xargs and `find -delete`.
 "The lead never executes" narrows to "the lead never makes work". Two ship
 subagents cost 85,008 and 82,566 tokens for two or three commands each, and
 the review gate already denies a commit or push of an unapproved tree in every
-session, the lead's included.
+session, the lead's included. One exception: a push may ship a branch the
+remote already has, but only as `<remote>/<branch>:refs/heads/<new>`.
 
 The lead may now also:
 
@@ -216,9 +217,17 @@ The lead may now also:
   `--amend`, `--no-verify` or paths. A `$(cat <<'EOF' … EOF)` message passes.
 - `git push` to a remote named by letters, digits, dots, dashes and
   underscores, with literal refs and `-u`, `--tags` or `--follow-tags`. Quotes
-  are read away first. Force, `--delete`, `--mirror`, `--prune`, a URL or
-  `ext::` remote, a refspec that starts with `+` and a refspec that holds a
-  `:` anywhere stay denied.
+  are read away first. A `src:dst` refspec with both sides set passes
+  (2026-12-12). Force, `--delete`, `--mirror`, `--prune`, a URL or `ext::`
+  remote, a refspec that starts with `+`, a `:` refspec with an empty side and
+  `a:b:c` stay denied. The review gate still checks the pushed tree. It lets a
+  branch the remote already has through without an APPROVE only as
+  `<remote>/<branch>:refs/heads/<new>`, without `+`, when `git ls-remote` on
+  the remote's push URL reports `<new>` absent. Every other form needs an
+  APPROVE.
+- append with `>>` to its lead docs: the root `CONTEXT.md`,
+  `docs/decisions.md`, `docs/roadmap.md`, `docs/adr/*.md` and a tracked
+  `CHANGELOG.md`.
 - `gh pr create`, `gh pr merge` without `--delete-branch` or `--admin`, and
   `gh issue close`.
 - edit `docs/adr/*.md` at the root of its repo or a worktree of it, and a

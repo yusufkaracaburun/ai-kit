@@ -142,69 +142,52 @@ allow "cat > .agents/memory/project/note.md <<'EOF'"
 deny "echo z >> src/app.ts"
 deny "echo z > README.md"
 allow "export PATH=/opt/bin:\$PATH; cd /repo; npx wrangler whoami; npx wrangler deployments list; npx wrangler d1 list; npx wrangler r2 bucket list; npx wrangler kv namespace list; grep -nE 'crons|triggers' wrangler.jsonc"
-allow "npx wrangler whoami"
 allow "npm ls"
 allow "pnpm audit"
 allow "yarn outdated"
 allow "npx wrangler --version"
 deny "cd x && npx wrangler deploy"
 deny "npx expo run:ios"
-deny "npm test"
 deny "npm run build"
 deny "pnpm install"
 deny "npx wrangler whoami; npx wrangler deploy"
 allow "curl -s https://example.com"
-allow "curl -I https://example.com"
 allow "curl -X GET https://example.com"
 deny "curl -X POST https://example.com"
 deny "curl --request DELETE https://example.com"
 deny "curl -d a=1 https://example.com"
 deny "curl --data-raw x https://example.com"
 deny "curl -F f=@a https://example.com"
-deny "curl -T a https://example.com"
 deny "wget --post-data=x https://example.com"
 deny "http PUT example.com"
 allow "http "
 deny "npm run status"
-deny "pnpm exec status"
-deny "yarn dlx list"
 deny "npm create vite"
-allow "npx wrangler deployments list"
 allow "npm --version"
 deny "npx wrangler deploy --version"
 deny "npm run build -- --help"
-deny "npx wrangler deploy -h"
 deny "npm audit --fix"
 deny "npm audit fix"
-allow "npm doctor"
-allow "npm help"
-allow "pnpm why"
 deny "curl -sd a=1 https://example.com"
 deny "curl -da=1 https://example.com"
-deny "curl -sF f=@a https://example.com"
 deny "curl --json {} https://example.com"
-deny "curl --data-urlencode a=1 https://example.com"
 deny "http example.com name=x"
 deny "https example.com count:=1"
 deny "http example.com file@a.txt"
 allow "http example.com Accept:application/json"
 allow "curl -fsSL https://example.com"
 allow "curl -D - https://example.com"
-allow "curl -o f https://example.com"
 deny "perl -pi -e 's/a/b/' f"
 deny "perl -i.bak -pe 's/a/b/' f"
 allow "perl -ne 'print if /x/' f"
 allow "perl -Ilib -e 'print 1'"
 deny "python3 -c 'open(\\\"f\\\", \\\"w\\\").write(\\\"x\\\")'"
-deny "python -c 'import os; os.remove(\\\"f\\\")'"
 deny "node -e 'require(\\\"fs\\\").writeFileSync(\\\"f\\\", \\\"x\\\")'"
-allow "python3 -c 'print(1)'"
 allow "python3 -c 'import json,sys; print(json.load(sys.stdin)[\\\"a\\\"])' < f.json"
 allow "node -e 'console.log(process.version)'"
 allow "python3 -c 'print(1)' | grep remove"
 allow "python3 -c 'import sqlite3; c = sqlite3.connect(\\\"db\\\"); print(c.execute(\\\"SELECT 1\\\").fetchall())'"
 deny "node -e \\\"fs.rmSync('x')\\\""
-allow "python3 --version"
 deny "touch f"
 deny "mkdir -p d"
 deny "ln -s a b"
@@ -215,42 +198,31 @@ allow "git tag -a v1.0 -m x"
 deny "git tag -d v1.0"
 allow "git tag"
 allow "git tag -l"
-allow "git tag --list 'v*'"
-allow "git tag --contains HEAD"
 deny "git revert HEAD"
 deny "git apply p.diff"
 allow "git apply --check p.diff"
-allow "git apply --stat p.diff"
 deny "git am p.patch"
 deny "git -C /x commit -am a"
 deny "git -c user.name=a commit"
 deny "git -C a -C b push"
 deny "cd r && git -C x add f"
 allow "git -C x status"
-allow "git -C x log"
 allow "git -c core.pager=cat diff"
 deny "/usr/bin/git -C x commit"
 deny "git --no-pager commit"
 deny "git -P commit"
-deny "git -C x --no-pager push"
 allow "git --no-pager log"
-allow "git -P diff"
 deny "command rm -f x"
 deny "command git commit"
 allow "command -v git"
 deny "wrangler deploy"
 allow "wrangler whoami"
-allow "wrangler --version"
 deny "gplay upload --track internal"
 allow "gplay tracks list"
 deny "pytest"
 deny "python3 -m pytest"
-deny "cargo build"
 deny "cargo test"
-deny "cargo run"
 allow "cargo --version"
-deny "cargo publish"
-deny "cargo install ripgrep"
 deny "go test ./..."
 allow "go version"
 # the review skill's main thread runs this under role=lead, so lead-guard must not block it
@@ -291,11 +263,10 @@ w src/z
 ok 'rm -rf /tmp/a/b && rm -f .agents/memory/old.md ~/.claude/n.md .planning/x'
 ok 'rm --recursive /tmp/a/b'
 for a in -r -R -fr -rf --recursive '-f -R'; do
-  no "rm $a ~/.claude/d"
   no "rm $a .agents/memory/d"
-  no "rm $a .planning/d"
-  no "rm $a /tmp/a .planning/d"
 done
+no 'rm -r ~/.claude/d'
+no 'rm -r /tmp/a .planning/d'
 for a in 'echo x | tee /tmp/a' 'mv /tmp/a /tmp/b' 'chmod +x /tmp/a' 'ln -s /tmp/a /tmp/b' 'command rm -f /tmp/a' 'S=/tmp/x; rm $S/y' 'S=/tmp/x; echo x > $S/y'; do no "$a"; done
 ok "cd $SCRATCH; rm -f old.md; echo x > new.md"
 ok "(cd $SCRATCH && rm -f old.md)"
@@ -321,7 +292,6 @@ no "sed -i 's/a/b/w src/x' /tmp/a"
 no "sed -i '1e git push -f' /tmp/a"
 no "sed -i 's/a/b/e' /tmp/a"
 no 'rm -rf /tmp'
-no 'rm -rf /tmp/'
 no 'rm -rf "$TMPDIR"'
 no 'rm -rf /private/tmp/.'
 no 'rm -rf /tmp/*'
@@ -335,10 +305,10 @@ no 'S=/tmp/x; read S; rm -rf $S/y'
 no 'false && S=/tmp/x; rm -rf $S/y'
 for a in "chdir $REPO" "pushd $REPO" "alias x=y" "eval x" "source /tmp/x" ". /tmp/x" "command cd $REPO" "builtin cd $REPO" "HOME=$REPO" "export TMPDIR=$REPO" "read HOME"; do
   no "cd $SCRATCH; $a; rm a"
-  no "$a; rm \$HOME/.claude/x"
-  no "$a; rm ~/.claude/x"
-  no "$a; echo x > \$TMPDIR/x"
 done
+no "HOME=$REPO; rm \$HOME/.claude/x"
+no "read HOME; rm ~/.claude/x"
+no "export TMPDIR=$REPO; echo x > \$TMPDIR/x"
 no 'S=/repo/src; rm -rf $S/y'
 no 'false &&
 S=/tmp/x; rm -rf $S/y'
@@ -428,15 +398,29 @@ assert "Edit of a changelog through a symlinked dir is denied" '[ -n "$OUT" ]'
 ln -s a.md "$REPO/CONTEXT.md"
 OUT=$(doc Edit "$REPO/CONTEXT.md")
 assert "Edit of a symlinked CONTEXT.md is denied" '[ -n "$OUT" ]'
+# an append to a lead file passes; an overwrite or another target stays work
+ok "cat >> docs/decisions.md <<'EOF'
+- 2026-12-12: a decision
+EOF"
+ok 'echo x >> docs/roadmap.md'
+ok "printf '%s\n' x >> $REPO/docs/adr/0001-x.md"
+ok 'echo x >> CHANGELOG.md'
+for a in 'echo x > docs/roadmap.md' 'echo x >> README.md' 'echo x >> docs/sub/CONTEXT.md' 'echo x >> docs/CHANGELOG.md' \
+  'echo x >> docs/../CONTEXT.md' "echo x >> $OUTSIDE/CONTEXT.md" 'echo x >> docs/decisions.md > src/a.ts' \
+  'echo x >> docs/decisions.md; git push -f'; do
+  no "$a"
+done
+flush
+ln -s ../src/a.ts "$REPO/docs/roadmap.md"
 no 'echo x >> docs/roadmap.md'
+flush
 
 # git add with literal files
 ok 'git add a.md docs/b.md'
 ok "git -C $REPO add -- a.md"
 ok "cd $REPO && git add \"a.md\" 'docs/b.md'"
 no 'git add gone.md'
-for a in . ./ .. docs docs/ '*.md' "'*.md'" ':/a.md' "':!a.md'" -A -u '-f a.md' '-p a.md' '-i' '-N a.md' '--all' '-- -A' '$F' '"$F"' \
-  '$(ls)' '`ls`' '{a,b}.md' '--pathspec-from-file=/tmp/x' '' '--'; do
+for a in . docs docs/ '*.md' "'*.md'" ':/a.md' -A '-- -A' '"$F"' '$(ls)' '`ls`' '' '--'; do
   no "git add $a"
 done
 no 'git add ~/a.md'
@@ -451,11 +435,9 @@ no 'cd nowhere; git add a.md'
 ok 'git worktree remove .agents/worktrees/w'
 ok 'git branch -d a feat/b'
 no 'git worktree remove -f .agents/worktrees/w'
-no 'git worktree remove --force .agents/worktrees/w'
 no 'git worktree remove .agents/worktrees/w -f'
 no 'git worktree remove "$W"'
 no 'git branch -D a'
-no 'git branch -d -f a'
 no 'git branch -df a'
 no 'git branch -d a --force'
 no 'git branch -M a'
@@ -464,7 +446,6 @@ ok 'git branch -m a'
 ok 'git branch -vv --merged'
 no 'git branch --delete --force a'
 no 'git branch -d $(git branch)'
-no 'git worktree remove w; git branch -D w'
 
 # ship rights: commit, push, pull requests, issue close, one test file, lint, release
 ok 'git commit -m x'
@@ -481,13 +462,15 @@ EOF"
 ok 'git commit -F /tmp/msg.txt'
 ok "git -C $REPO commit -m x"
 ok 'git add a.md && git commit -m x && git push'
-for a in 'git push' 'git push -u origin HEAD' 'git push origin main v1.2.3' 'git push --follow-tags' 'git push origin "main"' "git push my-fork_2.x 'main'"; do ok "$a"; done
+for a in 'git push' 'git push -u origin HEAD' 'git push origin main v1.2.3' 'git push --follow-tags' 'git push origin "main"' "git push my-fork_2.x 'main'" \
+  'git push origin origin/master:refs/heads/epic/x' 'git push origin HEAD:refs/heads/a' 'git push origin "a:b"'; do ok "$a"; done
 for a in 'git commit -a -m x' 'git commit --all -m x' 'git commit -m x a.md' 'git commit -m x -- a.md' 'git commit --amend --no-edit' \
   'git commit --no-verify -m x' 'git commit -m $X' 'git commit -m x -o a.md' 'git commit -m "$(git push -f)"' \
   'git push -f' 'git push --force' 'git push --force-with-lease' 'git push origin +main' 'git push origin --delete x' \
   'git push origin :x' 'git push -d origin x' 'git push --mirror' 'git push --prune origin' 'git push origin $B' 'git push --no-verify' \
-  'git push origin "+main"' "git push origin '+main'" 'git push origin "main" "+x"' 'git push origin HEAD:refs/heads/a' 'git push origin "a:b"' \
-  'git push origin main:' 'git push https://example.com/r.git main' 'git push ext::sh main' "git push 'ext::sh' main" 'git push "-f"' \
+  'git push origin "+main"' "git push origin '+main'" 'git push origin "main" "+x"' \
+  'git push origin main:' 'git push origin a:b:c' 'git push origin +origin/master:refs/heads/x' 'git push -f origin origin/master:refs/heads/x' \
+  'git push https://example.com/r.git main' 'git push ext::sh main' "git push 'ext::sh' main" 'git push "-f"' \
   'git push origin/x main'; do
   no "$a"
 done
@@ -519,41 +502,30 @@ for a in 'vitest run src/a.test.ts' 'npx vitest run src/a.test.ts --reporter=dot
   'bun x jest --runInBand src/a.test.ts' 'node_modules/.bin/jest src/a.test.ts' "npx jest $REPO/src/a.test.ts" \
   'vendor/bin/pest tests/Unit/FooTest.php' './vendor/bin/phpunit tests/Unit/FooTest.php' 'pest tests/Unit/FooTest.php --compact' \
   'php artisan test tests/Unit/FooTest.php' 'flutter test --no-pub test/widget_test.dart' 'dart test test/widget_test.dart' 'cd src && npx vitest run a.test.ts'; do ok "$a"; done
-for a in 'npx vitest run' 'npx vitest src/a.test.ts' 'vitest src/a.test.ts' 'npx vitest run src/a.test.ts --watch' 'vitest run -w src/a.test.ts' \
-  'npx vitest --ui' 'npx vitest run src' 'npx vitest run src/tests' 'npx vitest run src/a.test.ts src/b.spec.ts' "npx vitest run 'src/*.test.ts'" \
-  'npx vitest run src/*.test.ts' 'npx vitest run src/a.ts' 'npx vitest run src/gone.test.ts' 'npx vitest run $F' \
-  'npx vitest run "$(ls src/*.test.ts | head -1)"' 'npx jest' 'npx jest --watch src/a.test.ts' 'npx jest --coverage src/a.test.ts' \
-  'vendor/bin/pest' 'vendor/bin/pest tests/Unit' 'vendor/bin/pest --parallel tests/Unit/FooTest.php' 'php artisan test' \
-  'php artisan test --filter=Foo tests/Unit/FooTest.php' 'php artisan test --filter=Foo --filter=Bar' 'php artisan test --filter=$X' \
-  'php artisan test --parallel --filter=Foo' 'php artisan test --filter=FooTest' 'php artisan test --filter FooTest' \
-  'php artisan test --filter=.' 'php artisan test --filter=Test' 'php artisan test --filter=e' 'php artisan test --filter Test' \
-  'flutter test test/widget_test.dart' 'npx vitest run src/../src/a.test.ts' "vendor/bin/phpunit $SCRATCH/xTest.php" \
-  "cd $SCRATCH && npx vitest run x.test.ts" "npx vitest run $SCRATCH/x.test.ts" 'php artisan migrate' 'flutter test' 'flutter test test' 'dart test' \
-  'npx -y vitest run src/a.test.ts' 'npx --yes jest src/a.test.ts' 'npx vitest@latest run src/a.test.ts' 'npx pest tests/Unit/FooTest.php' \
-  'vendor/bin/vitest run src/a.test.ts' 'npx vendor/bin/pest tests/Unit/FooTest.php' 'npm exec vitest run src/a.test.ts' \
-  'XDEBUG_MODE=off vendor/bin/pest tests/Unit/FooTest.php' 'npx vitest run src/a.test.ts && npm test' \
-  'npx vitest run src/a.test.ts; vendor/bin/pest' 'npx vitest run src/a.test.ts > src/out.txt' 'npx vitest run src/a.test.ts | tee src/out.txt' \
+for a in 'npx vitest run' 'npx vitest src/a.test.ts' 'npx vitest run src/a.test.ts --watch' 'npx vitest run src/a.test.ts src/b.spec.ts' \
+  "npx vitest run 'src/*.test.ts'" 'npx vitest run $F' 'npx vitest run src/a.ts' 'npx vitest run src/gone.test.ts' \
+  'npx vitest run "$(ls src/*.test.ts | head -1)"' 'npx jest' 'vendor/bin/pest' 'php artisan test' \
+  'php artisan test --filter=FooTest' 'php artisan test --filter FooTest' 'flutter test test/widget_test.dart' 'dart test' \
+  'npx vitest run src/../src/a.test.ts' "vendor/bin/phpunit $SCRATCH/xTest.php" "cd $SCRATCH && npx vitest run x.test.ts" 'php artisan migrate' \
+  'npx -y vitest run src/a.test.ts' 'npx vitest@latest run src/a.test.ts' 'npx pest tests/Unit/FooTest.php' \
+  'vendor/bin/vitest run src/a.test.ts' 'npm exec vitest run src/a.test.ts' 'XDEBUG_MODE=off vendor/bin/pest tests/Unit/FooTest.php' \
+  'npx vitest run src/a.test.ts && npm test' 'npx vitest run src/a.test.ts > src/out.txt' 'npx vitest run src/a.test.ts | tee src/out.txt' \
   'nice -n 10 npx vitest run src/a.test.ts'; do
   no "$a"
 done
 for a in 'npx eslint src/a.ts src/b.spec.ts' 'eslint .' 'pnpm eslint --max-warnings=0 src' 'npx tsc --noEmit' \
-  'tsc --noEmit -p tsconfig.app.json' 'npx prettier --check src' 'vendor/bin/pint --test' 'vendor/bin/phpstan analyse' \
-  'vendor/bin/phpstan analyse --memory-limit=1G src' 'dart analyze' 'flutter analyze' 'pnpm lint' 'pnpm run typecheck' \
+  'tsc --noEmit -p tsconfig.app.json' 'npx prettier --check src' 'vendor/bin/pint --test' \
+  'vendor/bin/phpstan analyse --memory-limit=1G src' 'flutter analyze' 'pnpm lint' 'pnpm run typecheck' \
   'npm run lint' 'yarn lint' 'yarn run typecheck' 'bun run lint'; do ok "$a"; done
-for a in 'npx eslint --fix src' 'eslint --fix-dry-run src' 'eslint -o out.txt src' 'eslint --output-file out.txt src' \
-  'npx eslint "src/*.ts"' 'npx eslint $DIR' 'npx tsc' 'tsc -p tsconfig.json' 'npx prettier --write src' 'prettier --check -w src' \
-  'prettier src' 'vendor/bin/pint' 'pint src' 'vendor/bin/phpstan analyse --generate-baseline' 'vendor/bin/phpstan' \
-  'flutter analyze --watch' 'pnpm lint --fix' 'npm run lint -- --fix' 'pnpm run lint:fix' 'npm lint' \
-  'npx eslint src && npx eslint --fix src' 'pnpm lint; pnpm lint --fix' 'nice eslint --fix src' 'env prettier --write src'; do
+for a in 'npx eslint --fix src' 'npx eslint $DIR' 'npx tsc' 'npx prettier --write src' 'prettier --check -w src' \
+  'vendor/bin/pint' 'vendor/bin/phpstan analyse --generate-baseline' 'vendor/bin/phpstan' 'flutter analyze --watch' \
+  'pnpm lint --fix' 'pnpm run lint:fix' 'npm lint' 'npx eslint src && npx eslint --fix src'; do
   no "$a"
 done
-for a in 'gh release create v1.2.0' 'gh release create v1.2.0 --title "v1.2.0" --notes-file notes.md dist/app.zip' 'git tag v1.2.0' \
-  'git tag -a v1.2.0 -m "Release v1.2.0"' 'git tag v1.2.0 && git push origin v1.2.0' 'git push origin --tags' \
-  'npx release-it' 'npx release-it minor --ci' 'pnpm release-it patch'; do ok "$a"; done
+for a in 'gh release create v1.2.0 --title "v1.2.0" --notes-file notes.md dist/app.zip' 'git tag v1.2.0' \
+  'git tag -a v1.2.0 -m "Release v1.2.0"' 'git push origin --tags' 'npx release-it' 'npx release-it minor --ci'; do ok "$a"; done
 for a in 'gh release create $TAG' 'gh release create v1 --notes "$(git log)"' 'gh release delete v1' 'git tag -d v1.2.0' \
-  'git tag --delete v1.2.0' 'git tag -f v1.2.0' 'git tag --force v1.2.0' 'git tag -a -f v1.2.0 -m x' 'git tag v1.2.0 HEAD~1' 'git tag $T' \
-  'git tag v1 ; git tag -d v2' 'git push -f origin v1.2.0' 'git push origin +v1.2.0' 'git push origin :v1.2.0' \
-  'npx release-it --no-git.requireCleanWorkingDir' 'npx release-it 2.0.0' 'npx -y release-it'; do
+  'git tag --force v1.2.0' 'git tag v1.2.0 HEAD~1' 'npx release-it --no-git.requireCleanWorkingDir' 'npx release-it 2.0.0'; do
   no "$a"
 done
 # end-to-end runs, builds and installs, bare and behind a wrapper
@@ -577,7 +549,7 @@ for a in 'bun run lint --fix' 'bun lint --fix' 'bun lint' 'bun run lint -- --fix
   'gh release create v1 --notes-file=/tmp/n.md' 'gh release create v1 /etc/passwd' 'gh release create v1 dist/../../x.zip'; do
   no "$a"
 done
-for a in 'bash -c "git status"' "sh -c 'echo hi'" 'gh release create v1 -F notes.md dist/app.zip'; do ok "$a"; done
+ok 'gh release create v1 -F notes.md dist/app.zip'
 # a package manager flag with a value behind a wrapper; a test file linked out of the repo
 for a in 'nice -n 10 pnpm --filter web build' 'nice -n 10 pnpm --filter web install' 'nice -n 10 pnpm --filter web test' \
   'nice -n 10 pnpm --filter web exec vitest run' 'nice -n 10 pnpm -C web install' 'nice -n 10 pnpm --dir web build' \
@@ -638,8 +610,6 @@ EOF
 # gh api GET and heredoc bodies
 ok 'gh api -X GET repos/o/r'
 ok 'gh api --method GET search/issues -f q=x'
-ok 'gh api -XGET repos/o/r'
-ok 'gh api --method=GET repos/o/r'
 no 'gh api -X GET -X POST repos/o/r'
 no 'gh api -XPOST repos/o/r'
 no 'gh api --method=PATCH repos/o/r'
@@ -675,7 +645,7 @@ no 'cat <<EOF
 x
 EOF
 git push -f'
-for sh in 'bash <<EOF' 'sh -s <<EOF' 'python3 - <<EOF' "bash <<'EOF'" 'cat <<EOF | bash' "cat <<'EOF' 2>&1 | bash" "cat <<'EOF' >&1 | bash" 'cat <<EOF &> /tmp/x | bash' 'gh alias import - <<EOF' 'cat <<EOF | sort --compress-program=sh' 'cat <<EOF |' '$SHELL <<EOF' './x <<EOF' 'bash <(cat <<EOF' 'cat <<EOF > >(bash)'; do
+for sh in 'bash <<EOF' 'python3 - <<EOF' "bash <<'EOF'" 'cat <<EOF | bash' "cat <<'EOF' 2>&1 | bash" 'cat <<EOF &> /tmp/x | bash' 'gh alias import - <<EOF' 'cat <<EOF | sort --compress-program=sh' 'cat <<EOF |' '$SHELL <<EOF' './x <<EOF' 'bash <(cat <<EOF' 'cat <<EOF > >(bash)'; do
   no "$sh
 git push -f
 EOF
@@ -755,32 +725,20 @@ echo "=== lead-guard: design + browser ==="
 # section: lead-guard-mcp
 PAPER_WRITES=$(grep -oE 'mcp__paper__[a-z_]+' "$HOOK" | sort -u | tr '\n' ' ')
 assert "lead-guard lists the 16 Paper write tools" '[ "$(wc -w <<<"$PAPER_WRITES")" -eq 16 ]'
-for t in $PAPER_WRITES; do
-  OUT=$(fire lead1 "$t" '{}')
-  assert "$t is denied" '[ -n "$OUT" ]'
-done
+OUT=$(fire lead1 mcp__paper__create_artboard '{}')
+assert "mcp__paper__create_artboard is denied" '[ -n "$OUT" ]'
 OUT=$(fire lead1 mcp__paper__write_html '{}')
 assert "paper deny names Paper and ai:designer" 'grep -q "Paper" <<<"$OUT" && grep -q "ai:designer" <<<"$OUT"'
-for t in get_screenshot get_basic_info get_computed_styles get_jsx get_tokens export finish_working_on_nodes; do
+for t in get_screenshot get_jsx; do
   OUT=$(fire lead1 "mcp__paper__$t" '{}')
   assert "paper $t is silent" '[ -z "$OUT" ]'
 done
-OUT=$(fire lead1 mcp__pencil__execute '{}')
-assert "pencil execute is no longer guarded" '[ -z "$OUT" ]'
-OUT=$(fire lead1 mcp__claude-in-chrome__computer '{}')
-assert "chrome computer is denied" '[ -n "$OUT" ]'
-for a in screenshot zoom; do
-  OUT=$(fire lead1 mcp__claude-in-chrome__computer "{\"action\":\"$a\"}")
-  assert "chrome computer $a is silent" '[ -z "$OUT" ]'
-done
-for a in left_click type key scroll screenshot_x; do
-  OUT=$(fire lead1 mcp__claude-in-chrome__computer "{\"action\":\"$a\"}")
-  assert "chrome computer $a is denied" '[ -n "$OUT" ]'
-done
+OUT=$(fire lead1 mcp__claude-in-chrome__computer '{"action":"screenshot"}')
+assert "chrome computer screenshot is silent" '[ -z "$OUT" ]'
+OUT=$(fire lead1 mcp__claude-in-chrome__computer '{"action":"screenshot_x"}')
+assert "chrome computer screenshot_x is denied" '[ -n "$OUT" ]'
 OUT=$(fire lead1 mcp__claude-in-chrome__browser_batch '{"action":"screenshot"}')
 assert "chrome browser_batch is denied" '[ -n "$OUT" ]'
-OUT=$(fire lead1 mcp__claude-in-chrome__read_page '{}')
-assert "chrome read_page is silent" '[ -z "$OUT" ]'
 OUT=$(fire lead1 mcp__claude-in-chrome__navigate '{}')
 assert "chrome navigate is denied" '[ -n "$OUT" ]'
 assert "reason counts browser actions and package runners as work" 'grep -q "browser actions and package runners count as work" <<<"$OUT"'

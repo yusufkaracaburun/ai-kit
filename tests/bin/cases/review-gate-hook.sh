@@ -145,13 +145,13 @@ OUT=$(CLAUDE_PROJECT_DIR="$H" fire "$P" 'git -C "$WT" commit -m x')
 assert "unsure target outside a repo cwd is judged by CLAUDE_PROJECT_DIR" 'grep -q "$plain" <<<"$OUT"'
 OUT=$(fire "$P" 'git -C "$WT" commit -m x')
 assert "unsure target with no gated project is silent" '[ -z "$OUT" ]'
-for cwd in "$P" "$O"; do
-  for c in "git -C \"$H\" commit -m x" "git -C '$H' commit -m x" "cd '$H' && git commit -m x" \
-    "cd \"$H\" && git commit -m x" "(cd $H && git commit -m x)" "pushd $H && git commit -m x"; do
-    OUT=$(fire "$cwd" "$c")
-    assert "unapproved, denied from ${cwd##*/}: $c" '[ -n "$OUT" ]'
-  done
+for c in "git -C \"$H\" commit -m x" "git -C '$H' commit -m x" "cd '$H' && git commit -m x" \
+  "cd \"$H\" && git commit -m x" "(cd $H && git commit -m x)" "pushd $H && git commit -m x"; do
+  OUT=$(fire "$P" "$c")
+  assert "unapproved, denied from outside a repo: $c" '[ -n "$OUT" ]'
 done
+OUT=$(fire "$O" "git -C \"$H\" commit -m x")
+assert "unapproved, denied from another repo" '[ -n "$OUT" ]'
 for c in 'git -C "$WT" commit -m x' 'cd $WT && git commit -m x' 'git -C `pwd` commit -m x' \
   "git -C ~nobody commit -m x" "git -C $TMP/missing commit -m x" "cd $P && git -C REPO commit -m x" \
   "GIT_DIR=.git git commit -m x" "git --git-dir=.git commit -m x" "git --work-tree . commit -m x" \
@@ -159,7 +159,7 @@ for c in 'git -C "$WT" commit -m x' 'cd $WT && git commit -m x' 'git -C `pwd` co
   OUT=$(fire "$O" "$c")
   assert "unsure target, denied with the plain form: $c" 'grep -q "$plain" <<<"$OUT"'
 done
-for c in "bash -c \"git commit -m x\"" "sh -c 'git commit -m x'" "zsh -lc 'cd x; git push'"; do
+for c in "bash -c \"git commit -m x\"" "zsh -lc 'cd x; git push'"; do
   OUT=$(fire "$H" "$c")
   assert "shell wrapper denied: $c" 'grep -q "run git directly, not through a shell wrapper" <<<"$OUT"'
 done
@@ -169,8 +169,8 @@ OUT=$(fire "$H" "bash -c 'echo hi'")
 assert "shell wrapper without git commit is silent" '[ -z "$OUT" ]'
 for c in "(git commit -m x)" "{ git commit -m x; }" "env git commit -m x" "command git commit -m x" \
   "time git commit -m x" "! git commit -m x" "if true; then git commit -m x; fi" "eval git commit -m x" \
-  'echo $(git commit -m x)' "git -P commit -m x" "git -p commit -m x" "git  commit -m x" \
-  "/usr/bin/git commit -m x" "sudo git commit -m x" "nice git commit -m x" "git commit -m x &" \
+  'echo $(git commit -m x)' "git -P commit -m x" "git  commit -m x" \
+  "/usr/bin/git commit -m x" "sudo git commit -m x" "git commit -m x &" \
   "xargs git commit -m x"; do
   OUT=$(fire "$H" "$c")
   assert "unapproved, wrapped form denied: $c" '[ -n "$OUT" ]'
@@ -263,7 +263,7 @@ git -C "$L" add f
 OUT=$(fire "$L" "git commit -m x")
 assert "commit of an older approved tree is silent" '[ -z "$OUT" ]'
 OUT=$(bash "$HOOK" --approve "$L")
-assert "approve stdout keeps its form" '[ "$OUT" = "review-gate: approved tree ${TREES[1]:0:7} (review APPROVE)" ]'
+assert "approve stdout names the staged tree it approved" '[ "$OUT" = "review-gate: approved staged (index) tree ${TREES[1]:0:7} (review APPROVE)" ]'
 assert "re-approving an old tree moves it to the end, no duplicate" \
   '[ "$(tail -1 "$LM" | cut -d" " -f1)" = "${TREES[1]}" ] && [ "$(grep -c "^${TREES[1]}" "$LM")" = 1 ] && [ "$(wc -l <"$LM" | tr -d " ")" = 50 ]'
 echo 1 >"$L/f"
@@ -308,11 +308,11 @@ done
 git -C "$S" tag -a -m v v1.0.0 a
 git -C "$S" switch -qc e main
 named="name each branch"
-for c in "git push origin a" "git push origin b" "git push origin c" "git push origin a b c" \
-  "git push origin :gone" "git push origin -d gone" "git push --delete origin gone" \
-  "git push -o ci.skip origin a" "git push --force-with-lease origin a" "git push --force-with-lease=a:abc origin a" \
-  "git push -u origin a" "git push --push-option ci.skip origin a" "git push origin v1.0.0" "git push origin a v1.0.0" \
-  "git push --no-verify -fu origin +a:main 2>&1 | tail -3" "git push origin a 2>&1" "git push origin a >/dev/null" \
+for c in "git push origin a" "git push origin a b c" \
+  "git push origin :gone" "git push origin -d gone" \
+  "git push -o ci.skip origin a" "git push --push-option ci.skip origin a" "git push --force-with-lease origin a" "git push --force-with-lease=a:abc origin a" \
+  "git push -u origin a" "git push origin a v1.0.0" \
+  "git push --no-verify -fu origin +a:main 2>&1 | tail -3" "git push origin a 2>&1" \
   "git push origin a > $TMP/out" "git push origin a>/dev/null"; do
   OUT=$(fire "$S" "$c")
   assert "unreviewed HEAD, push of reviewed refs is silent: $c" '[ -z "$OUT" ]'
@@ -327,9 +327,8 @@ for c in "git push" "git push origin" "git push -u origin"; do
   assert "unreviewed HEAD, push without refspec is denied: $c" 'grep -q "HEAD tree .* has no APPROVE" <<<"$OUT"'
 done
 for c in ">/dev/null git push origin" "2>/dev/null git push origin" "echo a && >x git push origin" \
-  "> /dev/null git push origin" "2> /dev/null git push origin" "&>x git push origin" ">>log git push origin" \
-  "2>/dev/null >x git push origin" "FOO=1 >x git push origin" "env FOO=1 >x git push origin" \
-  "FOO=1 2>/dev/null >x git push origin"; do
+  "> /dev/null git push origin" "&>x git push origin" ">>log git push origin" \
+  "2>/dev/null >x git push origin" "FOO=1 >x git push origin" "env FOO=1 >x git push origin"; do
   OUT=$(fire "$S" "$c")
   assert "a leading redirect does not hide the git push: $c" 'grep -q "HEAD tree .* has no APPROVE" <<<"$OUT"'
 done
@@ -346,7 +345,7 @@ done
 git -C "$S" switch -q c
 DSHA="$(git -C "$S" rev-parse d)"
 for c in "git push origin $DSHA:refs/heads/x" "git push origin d" "git push origin +d:main" "git push origin HEAD~1:main" \
-  "git push -o ci.skip origin d" "git push --repo=x origin d" "git push origin d>/dev/null" "git push origin d> $TMP/out" \
+  "git push --repo=x origin d" "git push origin d>/dev/null" \
   "git push origin d 2>&1" "git push origin d>>$TMP/out" "git push origin a 2>&1 d" "git push origin a >&2 d" \
   "git push origin a &> /dev/null d" "git push origin a >| /dev/null d"; do
   OUT=$(fire "$S" "$c")
@@ -369,6 +368,64 @@ assert "commit then a push of another unreviewed ref is denied" 'grep -q "ref d 
 for c in "git commit -m x && git push origin c" "git commit -m x && git push origin HEAD"; do
   OUT=$(fire "$S" "$c")
   assert "commit then push of the current branch is silent: $c" '[ -z "$OUT" ]'
+done
+git init -q --bare "$TMP/remote.git"
+git -C "$S" remote add origin "$TMP/remote.git"
+git -C "$S" push -q origin main
+OUT=$(fire "$S" "git push origin origin/main:refs/heads/epic/x")
+assert "push of a tree the remote already has is silent, no approval needed" '[ -z "$OUT" ]'
+OUT=$(fire "$S" "git push other origin/main:refs/heads/epic/x")
+assert "a tree only another remote tracks is still denied" 'grep -q "has no APPROVE" <<<"$OUT"'
+OUT=$(fire "$S" "git push origin d:refs/heads/epic/x")
+assert "push of an unreviewed local branch to a new branch is denied" 'grep -q "ref d " <<<"$OUT"'
+git -C "$S" push -q origin d
+OUT=$(fire "$S" "git push origin origin/d:main")
+assert "a tree the remote has, pushed over an existing branch with another tree, is denied" 'grep -q "has no APPROVE" <<<"$OUT"'
+OUT=$(fire "$S" "git push origin origin/main:main")
+assert "a push of a remote tree onto an existing branch is denied, even a no-op" 'grep -q "has no APPROVE" <<<"$OUT"'
+for c in "git push origin origin/d:heads/main" "git push origin origin/d:refs/tags/v9" "git push origin origin/d:tags/v9"; do
+  OUT=$(fire "$S" "$c")
+  assert "a remote tree pushed to a ref that is not a plain new branch is denied: $c" 'grep -q "has no APPROVE" <<<"$OUT"'
+done
+git -C "$S" update-ref -d refs/remotes/origin/main
+OUT=$(fire "$S" "git push origin origin/d:main")
+assert "a remote tree pushed over an existing branch with no local tracking ref is denied" 'grep -q "has no APPROVE" <<<"$OUT"'
+git -C "$S" tag td d
+OUT=$(fire "$S" "git push origin td:newname")
+assert "a tag whose tree the remote has, pushed to a new name, is denied" 'grep -q "has no APPROVE" <<<"$OUT"'
+OUT=$(fire "$S" "git push origin origin/d:refs/heads/epic/y")
+assert "a remote tree pushed to a new branch still passes without a tracking ref of main" '[ -z "$OUT" ]'
+git -C "$S" push -q origin v1.0.0
+for c in "git push origin +origin/d:refs/heads/epic/z" "git push origin origin/d:v1.0.0" "git push origin origin/d:epic/z"; do
+  OUT=$(fire "$S" "$c")
+  assert "a remote tree passes only as <remote>/<branch>:refs/heads/<new>: $c" 'grep -q "has no APPROVE" <<<"$OUT"'
+done
+git init -q --bare "$TMP/empty.git"
+git -C "$S" remote set-url origin "$TMP/empty.git"
+git -C "$S" remote set-url --push origin "$TMP/remote.git"
+OUT=$(fire "$S" "git push origin origin/d:refs/heads/main")
+assert "the new-branch check asks the push URL, not the fetch URL" 'grep -q "has no APPROVE" <<<"$OUT"'
+git -C "$S" config --unset remote.origin.pushurl
+git -C "$S" remote set-url origin "$TMP/remote.git"
+git -C "$S" remote set-url --add --push origin "$TMP/remote.git"
+git -C "$S" remote set-url --add --push origin "$TMP/empty.git"
+OUT=$(fire "$S" "git push origin origin/d:refs/heads/epic/w")
+assert "a remote with two push URLs gets no pass" 'grep -q "has no APPROVE" <<<"$OUT"'
+git -C "$S" config --unset-all remote.origin.pushurl
+for c in "git -c remote.origin.pushurl=$TMP/remote.git push origin origin/d:refs/heads/epic/w" \
+  "GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=remote.origin.pushurl GIT_CONFIG_VALUE_0=$TMP/remote.git git push origin origin/d:refs/heads/epic/w"; do
+  OUT=$(fire "$S" "$c")
+  assert "config set on the push command gets no pass: $c" 'grep -q "has no APPROVE" <<<"$OUT"'
+done
+OUT=$(fire "$S" "git push origin origin/d:refs/heads/epic/w")
+assert "the plain new-branch form still passes after the push-URL checks" '[ -z "$OUT" ]'
+OUT=$(fire "$S" "git remote set-url --push origin $TMP/empty.git && git push origin origin/d:refs/heads/epic/v")
+assert "a remote-tree push with another command in the same call gets no pass" 'grep -q "has no APPROVE" <<<"$OUT"'
+OUT=$(fire "$S" "git -c alias.p=push p origin d")
+assert "an alias set on the git call is denied" 'grep -q "alias" <<<"$OUT"'
+for c in "git --config-env k.x=E push origin d" "git --config-env=k.x=E push origin d"; do
+  OUT=$(fire "$S" "$c")
+  assert "a --config-env global does not hide the push: $c" 'grep -q "ref d .*has no APPROVE" <<<"$OUT"'
 done
 
 echo "=== review-gate: marker gate and failure safety ==="

@@ -10,7 +10,8 @@
 #       `gh issue create|edit|comment|close`, `gh pr create`, `gh pr merge`
 #       without --delete-branch or --admin, `git tag`, `gh release create`, and a
 #       project's one test file, lint, type check or release-it (check_allowed);
-#     - redirects into those dirs, `-X GET` of `gh api`, and heredoc bodies that
+#     - redirects into those dirs, `>>` appends to the lead's docs (lead_doc),
+#       `-X GET` of `gh api`, and heredoc bodies that
 #       are data.
 #     The hook judges what is left, so a segment this cannot prove stays denied.
 #     Exit 1: the mask cannot be trusted for this call, nothing was taken out.
@@ -366,13 +367,13 @@ sub commit_allowed {
     return 1;
 }
 
-# No force, delete, mirror or prune, a remote by name, and no `+` or `:` in a refspec.
+# No force, delete, mirror or prune, a remote by name, no `+` and no empty side of a `:` refspec.
 sub push_allowed {
     my $remote = 0;
     for (@{ $_[0] }) {
         next if /^(?:-[uqv]+|--(?:set-upstream|quiet|verbose|tags|follow-tags))$/;
         my ($t) = literal($_);
-        return if !defined $t || $t =~ /^\+|:/ || !$remote++ && $t !~ /^[\w.-]+$/;
+        return if !defined $t || $t =~ /^\+/ || $t =~ /:/ && $t !~ /^[^:]+:[^:]+$/ || !$remote++ && $t !~ /^[\w.-]+$/;
     }
     return 1;
 }
@@ -430,6 +431,20 @@ sub test_file {
     return if !defined $t || $t !~ m{(?:^|/)[^/]*(?:test|spec)[^/]*$}i;
     my ($real) = in_repo($t);
     return defined $real && -f $real;
+}
+
+# CONTEXT.md, docs/decisions.md, docs/roadmap.md or docs/adr/*.md at the repository root, or a CHANGELOG.md in HEAD.
+sub lead_doc {
+    my ($real) = in_repo(shift);
+    return if !defined $real;
+    my $repo = repo_top();
+    my $rel  = substr($real, length($repo) + 1);
+    return 1 if $rel =~ m{^(?:CONTEXT\.md|docs/(?:decisions|roadmap)\.md|docs/adr/[^/]+\.md)$};
+    return if $rel !~ m{(?:^|/)CHANGELOG\.md$};
+    open(my $git, '-|', 'git', '-C', $repo, 'ls-tree', '--name-only', 'HEAD', '--', $rel) or return;
+    my $tracked = <$git>;
+    close $git;
+    return defined $tracked && $tracked ne '';
 }
 
 sub one_file { my $p = args(@_) or return; @$p == 1 && test_file($p->[0]) }
@@ -523,10 +538,10 @@ for (my $i = 0; $i < @t; $i += 2) {
     }
     my ($kept, $bad) = ($seg, $subst || $seg =~ /\x0e/);
     if (!$subst) {
-        $kept =~ s{($q)|(?:(?<!\S)\d+|&)?(?<!<)>>?[ \t]*((?:$q|[^\s"'\\<>&])+)}{
-            my $whole = $&;
-            my ($f) = defined $1 ? () : expand($2);
-            defined $f && $f !~ /[*?]/ && inside($f) > 1 ? ' ' : $whole;
+        $kept =~ s{($q)|(?:(?<!\S)\d+|&)?(?<!<)(>>?)[ \t]*((?:$q|[^\s"'\\<>&])+)}{
+            my ($whole, $op) = ($&, $2 // '');
+            my ($f) = defined $1 ? () : expand($3);
+            defined $f && $f !~ /[*?]/ && (inside($f) > 1 || $op eq '>>' && lead_doc($f)) ? ' ' : $whole;
         }ge;
     }
     (my $plain = $kept) =~ s{($q)|(?:(?<!\S)\d+|&)?>>?[ \t]*(?:/dev/null|&[\d-]+)(?!\S)|(?<!<)<<-?[ \t]*(?:$q|\w+)|<{1,3}[ \t]*(?:$q|[^\s"'\\<>&])+}{defined $1 ? $1 : ' '}ge;

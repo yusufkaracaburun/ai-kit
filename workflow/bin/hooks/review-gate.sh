@@ -13,7 +13,9 @@
 # it, after the verify pass re-derives APPROVE. `--skip` is the one override,
 # a user-only step, logged to <git-dir>/ai-kit/gate-log.
 # A commit is checked against the index. A push is checked per refspec against
-# the tree of its source (a delete passes), with no refspec against HEAD^{tree};
+# the tree of its source (a delete passes; so does a branch the remote already
+# has, but only as `<remote>/<branch>:refs/heads/<new>`, no `+`, where
+# `git ls-remote` on the push URL reports <new> absent), with no refspec against HEAD^{tree};
 # `--all`, `--mirror`, globs, variables, unknown refs or options are denied.
 # When the hook cannot tell which tree ships to which repo (a quoted or
 # variable target, a shell wrapper, staging in the same command) it denies
@@ -33,6 +35,8 @@
 #   hides a local `git commit` in it; a later push in its own call is still checked;
 # - `git -C <ungated> commit && git -C <gated> push origin HEAD` pushes an
 #   unreviewed HEAD: the committed flag is not tied to one repo.
+# - an alias already in git config and a push from inside a script are not seen
+#   by a text-level hook; they sit on the same honour level as `--approve`.
 #
 # Gated on .ai-kit-setup branches.review_gate_hook (default wired); silent
 # without a marker. Always exits 0 in hook mode. Fails open (silent) without
@@ -61,7 +65,7 @@ if [ "${1:-}" = --approve ]; then
     fi
     printf '%s %s %s\n' "$tree" "$now" "$reason"; } | tail -n 50 >"$tmp" && mv -f "$tmp" "$f" || { command rm -f "$tmp"; exit 1; }
   [ -n "$skip" ] && printf '%s %s %s\n' "$now" "$tree" "$skip" >>"$gd/ai-kit/gate-log"
-  echo "review-gate: approved tree ${tree:0:7} ($reason)"
+  echo "review-gate: approved staged (index) tree ${tree:0:7} ($reason)"
   exit 0
 fi
 
@@ -139,7 +143,7 @@ approved() { [ -n "$1" ] && [[ $nl$list$nl == *"$nl$1 "* || $nl$list$nl == *"$nl
 
 # check <dir> <verb> <args>: deny unless the tree it ships carries an APPROVE
 check() {
-  local dir="$1" gd tree list w words src branch takes=0 remote=0 refs=0
+  local dir="$1" gd tree list w words src dst url plus branch takes=0 remote="" refs=0
   gd="$(git -C "$dir" rev-parse --absolute-git-dir 2>/dev/null)" || return 0
   marker_hook_on "$(git -C "$dir" rev-parse --show-toplevel)" review-gate wired || return 0
   list="$(cat "$gd/ai-kit/review-ok" 2>/dev/null)"
@@ -172,13 +176,21 @@ check() {
         --no-verbose|--no-quiet|--no-tags|--no-dry-run|--no-porcelain|--no-force|--no-force-if-includes|--no-thin|--no-set-upstream|--no-progress|--no-prune|--no-verify|--no-follow-tags|--no-atomic) ;;
         -*|*[\$\`*?[]*|'""') deny "$unread" ;;
         *)
-          ((remote)) || { remote=1; continue; }
-          refs=1 w="${w#+}" src="${w%%:*}"
+          [ -n "$remote" ] || { remote="$w"; continue; }
+          refs=1 plus="${w%%[!+]*}" w="${w#+}" src="${w%%:*}"
           # Empty src deletes `:dst`; a bare `:` is git's matching refspec and ships every branch.
           if [ -z "$src" ]; then [[ $w == :?* ]] && continue; deny "$unread"; fi
           ((committed)) && [[ $src == HEAD || $src == "$branch" ]] && continue
           tree="$(git -C "$dir" rev-parse --verify -q "$src^{tree}")" || deny "$unread"
           approved "$tree" && continue
+          # Only `<remote>/<branch>:refs/heads/<new>` skips review; ls-remote on the push URL exits 2 when <new> is absent.
+          dst="${w#*:}"
+          if ((lone)) && [[ -z $plus && $w == *:* && $dst == refs/heads/* ]] && git check-ref-format "$dst" &&
+            [[ $(git -C "$dir" rev-parse --symbolic-full-name "$src" 2>/dev/null) == "refs/remotes/$remote/"?* ]] &&
+            ((!push_cfg)) && url="$(git -C "$dir" remote get-url --push --all "$remote" 2>/dev/null)" && [[ $url != *$'\n'* ]]; then
+            GIT_TERMINAL_PROMPT=0 git -C "$dir" ls-remote --exit-code "$url" "$dst" </dev/null >/dev/null 2>&1
+            [ $? = 2 ] && continue
+          fi
           git check-ref-format --branch "$src" >/dev/null 2>&1 || src="(a name the gate does not echo)"
           deny "review-gate: pushed ref $src (tree ${tree:0:7}) has no APPROVE. Run /ai:review on that branch (verdict APPROVE), then retry.$skip_hint$approve_hint"
           ;;
@@ -234,7 +246,7 @@ prefix_re='^[[:space:]]*(\{|!|then|do|else|time|env|command|eval|exec|nice|sudo|
 # Bash allows redirects before the command name and after assignments: `FOO=1 >x>y git push`.
 # Group 1 keeps the assignments; a target ends at a space or at the next redirect.
 redir_re='^([[:space:]]*([A-Za-z_][A-Za-z0-9_]*=[^[:space:]]*[[:space:]]+)*)[0-9]*[<>]+[[:space:]]*[^[:space:]<>]+([[:space:]]+|([<>]))(.*)$'
-git_re='^[[:space:]]*(([A-Za-z_][A-Za-z0-9_]*=[^[:space:]]*[[:space:]]+)*)([^[:space:]]*/)?git(([[:space:]]+(-[Cc][[:space:]]+[^[:space:]]+|--(git-dir|work-tree|namespace)[[:space:]]+[^[:space:]]+|--[a-z-]+(=[^[:space:]]+)?|-[A-Za-z]))*)[[:space:]]+([a-z-]+)([[:space:]]+(.*))?$'
+git_re='^[[:space:]]*(([A-Za-z_][A-Za-z0-9_]*=[^[:space:]]*[[:space:]]+)*)([^[:space:]]*/)?git(([[:space:]]+(-[Cc][[:space:]]+[^[:space:]]+|--(git-dir|work-tree|namespace|config-env)[[:space:]]+[^[:space:]]+|--[a-z-]+(=[^[:space:]]+)?|-[A-Za-z]))*)[[:space:]]+([a-z-]+)([[:space:]]+(.*))?$'
 cd_re='^[[:space:]]*(cd|pushd)([[:space:]]+([^[:space:]]*))?[[:space:]]*$'
 c_re='-C[[:space:]]+([^[:space:]]+)(.*)'
 # resolve <base> <dir>: prints the path, fails on a target the hook cannot know
@@ -247,6 +259,11 @@ resolve() {
   esac
 }
 nl=$'\n'
+# bash 3.2 runs ${var//pat/} in quadratic time; tr is linear, and LC_ALL=C keeps odd bytes.
+split="$(LC_ALL=C tr ';&|(' '\n\n\n\n' <<<"$unquoted")"
+# A config change earlier in the same command can redirect the push, so the remote-tree pass needs the push alone.
+lone=0
+[ "$(grep -c '[^[:space:]]' <<<"$split")" = 1 ] && lone=1
 base="$cwd" base_ok=1 staged=0 committed=0 moved=0
 while IFS= read -r seg; do
   seg="${seg%%)*}"
@@ -261,6 +278,8 @@ while IFS= read -r seg; do
   fi
   [[ $seg =~ $git_re ]] || continue
   envs="${BASH_REMATCH[1]}" globals="${BASH_REMATCH[4]}" verb="${BASH_REMATCH[9]}" args="${BASH_REMATCH[11]}"
+  [[ $globals =~ (-c|--config-env)[[:space:]=]+[Aa][Ll][Ii][Aa][Ss]\. ]] &&
+    { gated_here && deny "review-gate: an alias set on the git call hides what it runs: drop -c alias.* / --config-env alias.* and run the plain git command."; continue; }
   [[ $verb =~ ^(switch|checkout)$ && $args =~ ^-[cCbB][[:space:]]+[^[:space:]]+[[:space:]]*$ ]] && continue
   case "$verb" in
     commit|push) ;;
@@ -269,6 +288,9 @@ while IFS= read -r seg; do
     *) continue ;;
   esac
   [[ $envs$globals =~ GIT_(DIR|WORK_TREE|INDEX_FILE)=|--git-dir|--work-tree ]] && { unsure "$verb"; continue; }
+  # Config set on the call itself can change the push URL the hook's own git never sees.
+  push_cfg=0
+  [[ $envs =~ GIT_CONFIG || $globals =~ (^|[[:space:]])(-c|--config-env) ]] && push_cfg=1
   dir="$base" ok="$base_ok"
   while ((ok)) && [[ $globals =~ $c_re ]]; do
     dir="$(resolve "$dir" "${BASH_REMATCH[1]}")" || ok=0
@@ -278,6 +300,5 @@ while IFS= read -r seg; do
   ((ok)) || { unsure "$verb"; continue; }
   check "$dir" "$verb" "$args"
   [ "$verb" = commit ] && committed=1 moved=0
-# bash 3.2 runs ${var//pat/} in quadratic time; tr is linear, and LC_ALL=C keeps odd bytes.
-done < <(LC_ALL=C tr ';&|(' '\n\n\n\n' <<<"$unquoted")
+done <<<"$split"
 exit 0

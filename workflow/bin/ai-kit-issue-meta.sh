@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # ai-kit-issue-meta.sh: give one issue its type, Priority, board spot and board Status.
 #
-# Type: set when the repo offers issue types, else skipped. A repo without the Epic type
-#   gets Feature, one without Story gets Task. --type Feature is an alias of Epic.
+# Type: set when the repo offers issue types, else skipped; a user-owned repo gets none.
+#   A repo without the Epic type gets Feature, one without Story gets Task. --type Feature is an alias of Epic.
 # Priority: --priority, else (only with --type or --only-unset) the Priority the issue
 #   already has is kept, else the --parent issue's Priority, else Medium. Set as
 #   the Priority issue field; repos without that field get the P label instead.
@@ -23,7 +23,7 @@
 #   --status with no board to put the card on: exit 1.
 # Exits 2 on bad arguments.
 #
-# Usage:
+# Usage (an issue is a number, a URL or owner/repo#N):
 #   ai-kit-issue-meta.sh <issue-number|issue-url> --type Epic|Story|Task|Bug
 #                        [--priority Urgent|High|Medium|Low] [--parent <issue>]
 #                        [--status Backlog|Next|Doing|Blocked|Done] [--only-unset]
@@ -65,10 +65,12 @@ gh() {
     alarm $t; waitpid $p, 0; my $rc = $? & 127 ? 128 + ($? & 127) : $? >> 8; kill "TERM", -$p; exit $rc' "${AI_KIT_GH_TIMEOUT:-30}" gh "$@"
 }
 
-# Sets REF_OWNER, REF_NAME, REF_NUM; a bare number uses gh's {owner}/{repo} of the cwd repo.
+# Sets REF_OWNER, REF_NAME, REF_NUM from a URL or owner/repo#N; a bare number uses gh's {owner}/{repo} of the cwd repo.
 parse_ref() {
   local url_re='^https://github\.com/([A-Za-z0-9._-]+)/([A-Za-z0-9._-]+)/issues/([0-9]+)([/?#].*)?$'
   if [[ "$1" =~ $url_re ]]; then
+    REF_OWNER="${BASH_REMATCH[1]}"; REF_NAME="${BASH_REMATCH[2]}"; REF_NUM="${BASH_REMATCH[3]}"
+  elif [[ "$1" =~ ^([A-Za-z0-9._-]+)/([A-Za-z0-9._-]+)#([0-9]+)$ ]]; then
     REF_OWNER="${BASH_REMATCH[1]}"; REF_NAME="${BASH_REMATCH[2]}"; REF_NUM="${BASH_REMATCH[3]}"
   elif [[ "$1" =~ ^#?([0-9]+)$ ]]; then
     REF_OWNER='{owner}'; REF_NAME='{repo}'; REF_NUM="${BASH_REMATCH[1]}"
@@ -99,11 +101,11 @@ case "$TYPE" in ""|Epic|Story|Task|Bug) ;; *) bad "--type must be Epic, Story, T
 case "$PRIORITY" in ""|Urgent|High|Medium|Low) ;; *) bad "--priority must be Urgent, High, Medium or Low" ;; esac
 case "$STATUS" in ""|Backlog|Next|Doing|Blocked|Done) ;; *) bad "--status must be Backlog, Next, Doing, Blocked or Done" ;; esac
 [ -z "$ONLY_UNSET" ] || [ -z "$PRIORITY" ] || bad "--priority overwrites, drop --only-unset"
-parse_ref "$ISSUE" || bad "not an issue number or URL: $ISSUE"
+parse_ref "$ISSUE" || bad "not an issue number, owner/repo#N or URL: $ISSUE"
 OWNER="$REF_OWNER" NAME="$REF_NAME" NUM="$REF_NUM"
 [ "$OWNER" != '{owner}' ] || git rev-parse --git-dir >/dev/null 2>&1 || bad "$ISSUE is a bare number outside a git repo: run inside the repo or pass the issue URL"
 if [ -n "$PARENT" ]; then
-  parse_ref "$PARENT" || bad "not an issue number or URL: $PARENT"
+  parse_ref "$PARENT" || bad "not an issue number, owner/repo#N or URL: $PARENT"
   [ "$REF_OWNER" != '{owner}' ] || { REF_OWNER="$OWNER"; REF_NAME="$NAME"; }
 fi
 
@@ -155,7 +157,7 @@ ISSUE_PRIORITY_FIELDS='labels(first:100){nodes{name} pageInfo{hasNextPage}} issu
 ITEM_FIELDS='id fieldValueByName(name:"Status"){... on ProjectV2ItemFieldSingleSelectValue{name}} project{id title field(name:"Status"){... on ProjectV2SingleSelectField{id options{id name}}}}'
 BOARD_FIELDS='id field(name:"Status"){... on ProjectV2SingleSelectField{options{name}}}'
 # shellcheck disable=SC2016
-META_QUERY='query($owner:String!,$name:String!,$number:Int!){repository(owner:$owner,name:$name){issueTypes(first:20){nodes{id name}} issueFields(first:20){nodes{... on IssueFieldSingleSelect{id name options{id name}}}} issues(states:OPEN,first:50,orderBy:{field:CREATED_AT,direction:DESC}){nodes{projectsV2(first:10){nodes{id}}}} projectsV2(first:2){nodes{'"$BOARD_FIELDS"'}} issue(number:$number){id databaseId url parent{url} issueType{name} '"$ISSUE_PRIORITY_FIELDS"' projectItems(first:10){nodes{'"$ITEM_FIELDS"'}} projectsV2(first:10){nodes{'"$BOARD_FIELDS"'}}}}}'
+META_QUERY='query($owner:String!,$name:String!,$number:Int!){repository(owner:$owner,name:$name){owner{__typename} issueTypes(first:20){nodes{id name}} issueFields(first:20){nodes{... on IssueFieldSingleSelect{id name options{id name}}}} issues(states:OPEN,first:50,orderBy:{field:CREATED_AT,direction:DESC}){nodes{projectsV2(first:10){nodes{id}}}} projectsV2(first:2){nodes{'"$BOARD_FIELDS"'}} issue(number:$number){id databaseId url parent{url} issueType{name} '"$ISSUE_PRIORITY_FIELDS"' projectItems(first:10){nodes{'"$ITEM_FIELDS"'}} projectsV2(first:10){nodes{'"$BOARD_FIELDS"'}}}}}'
 if ! command -v python3 >/dev/null 2>&1; then
   note "python3 not found, nothing set"
   exit 0
@@ -220,12 +222,12 @@ candidates = sorted(own, key=lambda p: -boards[p]) + [p for p, _ in boards.most_
 fits = [p for p in candidates if not os.environ["STATUS"] or os.environ["STATUS"] in columns.get(p, {os.environ["STATUS"]})]
 board = os.environ["PIN_ID"] or (fits or candidates or [""])[0]
 issue = repo.get("issue") or {}
-print("|".join([issue.get("id", ""), repo_type, field.get("id", ""), options, board, "1" if board in own else "", (issue.get("issueType") or {}).get("name") or "", str(issue.get("databaseId") or ""), issue.get("url") or "", (issue.get("parent") or {}).get("url") or ""]))
+print("|".join([issue.get("id", ""), repo_type, field.get("id", ""), options, board, "1" if board in own else "", (issue.get("issueType") or {}).get("name") or "", str(issue.get("databaseId") or ""), issue.get("url") or "", (issue.get("parent") or {}).get("url") or "", (repo.get("owner") or {}).get("__typename") or ""]))
 ' 2>/dev/null); then
   note "could not parse gh's reply for #$NUM, nothing set"
   exit 0
 fi
-IFS='|' read -r ISSUE_ID REPO_TYPE FIELD_ID OPTIONS PROJECT_ID ON_BOARD OWN_TYPE ISSUE_DB_ID ISSUE_URL OWN_PARENT <<<"$PARSED"
+IFS='|' read -r ISSUE_ID REPO_TYPE FIELD_ID OPTIONS PROJECT_ID ON_BOARD OWN_TYPE ISSUE_DB_ID ISSUE_URL OWN_PARENT OWNER_KIND <<<"$PARSED"
 if [ -z "${ISSUE_ID:-}" ]; then
   note "#$NUM not found, nothing set"
   exit 0
@@ -236,6 +238,9 @@ if [ -z "$TYPE" ]; then
   :
 elif [ -n "$ONLY_UNSET" ] && [ -n "$OWN_TYPE" ]; then
   DONE+=("kept type $OWN_TYPE")
+elif [ "$OWNER_KIND" = User ]; then
+  REPO_PATH="${ISSUE_URL#https://github.com/}"
+  note "${REPO_PATH%/issues/*} is user-owned, issue types do not apply; type not set"
 elif [ -n "$REPO_TYPE" ]; then
   [ "$REPO_TYPE" = "$TYPE" ] || note "no $TYPE type in this repo, using $REPO_TYPE"
   TYPE="$REPO_TYPE"

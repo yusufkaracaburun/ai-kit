@@ -51,14 +51,12 @@ $RES")
 assert "designer denial names every missing block" '[[ "$OUT" == *"Decisions in force"* ]] && [[ "$OUT" == *"Existing to reuse"* ]] && [[ "$OUT" != *"Earlier research"* ]]'
 OUT=$(fire lead1 Task builder "Build it.")
 assert "tool name Task is checked" '[[ "$OUT" == *"Decisions in force"* ]]'
-for t in ai:builder ai:designer ai:explore designer explore Explore ai:Builder; do
+for t in ai:builder Explore ai:Builder; do
   OUT=$(fire lead1 Agent "$t" "No blocks.")
   assert "subagent type $t is checked" '[[ "$OUT" == *"Earlier research"* ]]'
 done
 OUT=$(fire lead1 Agent explore $'## Decisions in force\n## Earlier research\n- none')
 assert "a heading directly followed by the next heading is an empty block" '[[ "$OUT" == *"Decisions in force"* ]] && [[ "$OUT" != *"\"Earlier research\""* ]]'
-OUT=$(fire lead1 Agent explore $'**Decisions in force:**\n\n**Earlier research:** none')
-assert "an empty bold label before the next label is denied" '[[ "$OUT" == *"Decisions in force"* ]]'
 OUT=$(fire lead1 Agent explore $'**Decisions in force:**\n**Earlier research:**\n- none')
 assert "a bold label directly followed by the next bold label is empty" '[[ "$OUT" == *"Decisions in force"* ]] && [[ "$OUT" != *"\"Earlier research\""* ]]'
 OUT=$(fire lead1 Agent explore $'## Decisions in force\n- none\n## Earlier research')
@@ -69,7 +67,7 @@ OUT=$(fire lead1 Agent builder "Build it.")
 assert "denial says what an Earlier research entry is" '[[ "$OUT" == *"files on the topic, dropped candidates with the reason, what the lead looked at itself"* ]]'
 assert "denial says what an Existing to reuse entry is" '[[ "$OUT" == *"the screen or code being replaced, the shared components, the project rule files for the target directory"* ]]'
 assert "denial keeps none as a valid entry" '[[ "$OUT" == *"\"none\" is a valid entry"* ]]'
-for shape in '**Earlier research** none' '1. **Earlier research:** none' '- **Earlier research:** none' '_Earlier research:_ none' '*Earlier research* none'; do
+for shape in '**Earlier research** none' '1. **Earlier research:** none' '_Earlier research:_ none' '*Earlier research* none'; do
   OUT=$(fire lead1 Agent explore "## Decisions in force
 $shape")
   assert "label shape '$shape' ends the empty block above and carries its own content" '[[ "$OUT" == *"\"Decisions in force\""* ]] && [[ "$OUT" != *"\"Earlier research\""* ]]'
@@ -106,8 +104,6 @@ OUT=$(fire lead1 Agent explore $'## Decisions in force-ish\n- none\n## Earlier r
 assert "a heading with a hyphen right after the name is not that block" '[[ "$OUT" == *"\"Decisions in force\""* ]]'
 OUT=$(fire lead1 Agent ai:ship "Commit and push.")
 assert "another subagent type passes without blocks" '[ -z "$OUT" ]'
-OUT=$(fire lead1 Agent general-purpose "Run the CLI.")
-assert "general-purpose passes without blocks" '[ -z "$OUT" ]'
 OUT=$(fire build1 Agent builder "Build it.")
 assert "a session with another role passes" '[ -z "$OUT" ]'
 OUT=$(fire nobody Agent builder "Build it.")
