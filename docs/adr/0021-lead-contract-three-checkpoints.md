@@ -83,7 +83,10 @@ dated 2026-12-12; a later line wins. The hook for each is in the map below.
    delegates, coordinates, checks, judges and keeps the records. This holds
    only in a project with the kit's setup marker; elsewhere a session is lead
    only when it sets the role itself. Decision 10 narrows "never executes" to
-   "never makes work".
+   "never makes work". 2026-12-12, review leftovers (#391): the project is the
+   physical path of the main checkout, so a folder reached through a symlink
+   has the same lead, and only a live interactive terminal session takes the
+   role (see the map).
 9. **Linked sessions** (Q9, Q12). The owner names one session head lead of
    others. It records the link and tells them; each names its lead in its
    status block. Only the head lead asks about a choice that spans repos; a
@@ -128,14 +131,20 @@ dated 2026-12-12; a later line wins. The hook for each is in the map below.
 - Hooks check form, not truth. A lead can write "none" under "Earlier research"
   or note a look it did not take. A report section with any text under it
   passes; no hook checks the Dropped columns or that "Tests" holds real output.
+  A builder or designer report that stops early passes without its section
+  when its first line or heading is a real "Blocked" or "Question"; the hook
+  cannot tell a real reason from an invented one.
 - "Existing to reuse" can be incomplete; the hook checks that nested rule files
   are named, not that the list is whole.
 - No hook sees the owner's approval for a merge, a release or a deploy. Unknown
   deploy commands, and a push to a branch that deploys on push, pass the lead
-  guard. These pass too: a command in a double-quoted substitution, a pipe
-  into `sh` or `xargs`, and a command behind a wrapper flag that takes a value
-  (`env -C dir`, `timeout -k5 10`). The full list is under "Known limits" in
-  the ADR-0017 amendments and in the header of `lead-guard.sh`.
+  guard. The guard knows work by name and reads commands as bash. It does
+  not look into a command in `{ ...; }`, a function, an if/then or do body,
+  after `!` or behind a quoted command name; it passes some git commands on
+  purpose (`git mv`, `git pull`, `git worktree add`), a script run from a
+  temp dir and writes through other MCP tools; and it cannot stop a spelling
+  chosen to get around it. That is a summary. The one list is "Known limits"
+  in the header of `lead-guard.sh`; ADR-0017 groups it in classes.
 - `bin/release.sh` runs `git commit` and `git push` inside the script, so
   neither passes the review gate.
 - A research brief to any other agent type, such as `general-purpose` or
@@ -143,17 +152,38 @@ dated 2026-12-12; a later line wins. The hook for each is in the map below.
 - The report hook and the reply hook send back once; the second try passes
   (`stop_hook_active`). The brief, report and question gates pass silently
   without `jq`; without it the reply check reads the status block through
-  `python3` and skips the Needs-you check.
-- The automatic lead rests on `CLAUDE_CODE_ENTRYPOINT=cli`, which Claude Code
-  does not document. An IDE or desktop session may report another value and
-  then never becomes lead on its own.
+  `python3` and skips the Needs-you check. In a lead session, every lead
+  hook, the guard included, passes silently when it cannot load
+  `lib/hook-common.sh`. The exception is the guard's denial of a subagent's
+  claim write, which runs before the lib is loaded.
+- The automatic lead rests on the registry entry's `kind` and `entrypoint`
+  and on `CLAUDE_CODE_ENTRYPOINT`, none of which Claude Code documents. On
+  2026-12-12 a headless run reported `kind` interactive with entrypoint
+  `sdk-cli`, so `kind` alone does not tell a terminal from a headless run and
+  the rule needs every signal present to agree. The terminal case is
+  unproven until a terminal session starts after the update. An IDE or
+  desktop session may report other values and then never becomes lead on
+  its own.
+- A claim is pruned once its session is dead and another session starts. A
+  session resumed after its claim was pruned has no role; one whose claim
+  survived keeps its role.
 - The `Lead: <name>` line of a linked session, the head lead's sole right to
   ask about choices across repos, over-asking and a passive lead stay text. A
   session without the lead role is not blocked on open points in prose.
-- No hook ran against a live session before the release; the test cases feed
+- Live run, 2026-12-12 (Claude Code 2.1.346, headless sessions with the
+  local plugin): the lead guard, the review gate on a lead's commit, the
+  brief gate (the host used the tool name `Agent` in that run), the report gate (also for a background
+  subagent, so SubagentStop fires for it), the reply check, the lead nudge
+  and the subagent claim denial fired as written. Not proven by that run:
+  the question gate (the question tool is absent headless), the automatic
+  lead role in a terminal (from code, `peer-sessions-check.sh` also gives
+  the role to a resumed interactive session without a role in a set-up
+  project without a live lead; not seen live), the cleanup at session end, and whether the
+  report gate read the last message or the transcript. The test cases feed
   recorded payload shapes.
 - A lead session that was already running when the kit updated has a claim
-  without a project root; it must restart or run `/clear`.
+  without a project root; it counts by its working directory until it
+  restarts.
 - Sloppy work reaching the owner gets smaller, not zero. Small tasks cost
   more, because a solo session is lead and delegates.
 
@@ -166,8 +196,8 @@ dated 2026-12-12; a later line wins. The hook for each is in the map below.
 - Harder or costlier: a brief takes two or three blocks; a report can bounce
   once; an interactive solo session in a set-up project is lead, so the lead
   guard denies its edits to repo files until it runs
-  `ai-kit-claim.sh set role=build`. The guard
-  has gaps that only the rule text carries.
+  `ai-kit-claim.sh set role=build`. The guard has gaps, listed in its
+  header, that the rule text points to.
 - Text only: truth of a brief or report, when to ask, the head lead's right
   to ask across repos, and the owner's approval for a release or deploy.
 
@@ -182,14 +212,21 @@ Each hook acts only on the main thread of a session whose claim says
   prefix; every other type passes, and so does a spawn from inside a
   subagent. It denies a brief that lacks a block with content
   (`lib/has-block.sh`), a `.agents/research/` path in the "Earlier research"
-  block that does not exist in the repo or its main checkout, and, for build and design, a nested
+  block that does not exist in the repo or its main checkout (a path may
+  hold spaces or start with `./`), and, for build and design, a nested
   `.claude/rules/` file that is not named (or its directory marked "none
-  apply"). Other file paths in the block are not checked.
+  apply"). Other file paths in the block are not checked. An explore denial
+  also names the "Dropped" section the report will need.
 - **Report in**, `report-gate.sh` (SubagentStop). It reads the subagent's last
-  message and sends it back once when its required `##` section is missing or
-  empty (`lib/report-sections.sh`): "Dropped" for explore, the built-in one
-  included, "Tests" for builder, "Audit evidence" for designer. It never reads
-  the transcript.
+  message, or, when that is empty, the last assistant text in the subagent's
+  own transcript (`agent_transcript_path`). It sends the report back once
+  when its required `##` section is missing or empty
+  (`lib/report-sections.sh`): "Dropped" for explore, the built-in one
+  included, "Tests" for builder, "Audit evidence" for designer. A builder or
+  designer report that stops early passes: its first line reads "Blocked on"
+  and a word, or "Blocked:" or "Question:" with a reason that is not "none",
+  "n/a" or the like, or its first heading is "Blocked" or "Question". It passes silently
+  when neither the message nor the transcript has text.
 - **Reply to the owner**, three hooks. `question-gate.sh` (PreToolUse on
   `AskUserQuestion`, every session) denies a question whose first option has
   no "(Recommended" or "(Aanbevolen" mark and, on a pass, writes a marker per
@@ -205,23 +242,36 @@ Each hook acts only on the main thread of a session whose claim says
   file must exist inside the repository the command runs in, `flutter test`
   needs `--no-pub`, and `gh release create` needs the tag first and is denied
   with `-R`, `--repo`, `--target` or any absolute or `..` path. Runners,
-  builds, installs and end-to-end tools count as work behind `nice`, `env`,
-  `time` and `timeout` with their common flags, and anywhere in a shell `-c`
-  body. `review-gate.sh` denies a commit or push of a tree without a
+  builds, installs and end-to-end tools count as work behind a wrapper with
+  its flags, in a pipe or here-string into a shell, in a command
+  substitution and in a `-c` or `eval` body. The lead may also edit the
+  loadmaster config. In every session, a subagent's `ai-kit-claim.sh set`,
+  `link`, `unlink` or `release` is denied; `show`, `lead` and `prune` pass.
+  `review-gate.sh` denies a commit or push of a tree without a
   `/ai:review` APPROVE in every session of a project whose setup marker turns
   it on (the default); `bin/release.sh` commits and pushes inside the script
   and does not reach it.
-- **Lead role**, `peer-sessions-check.sh` (SessionStart). In a project whose
-  main checkout holds `.ai-kit-setup`, a session with no role, no live lead on
-  that main checkout path, an entry in the session registry and
-  `CLAUDE_CODE_ENTRYPOINT=cli` takes `role=lead` under a lock per project. Its
-  start context names the lead and the head-lead links.
+- **Lead role**, `peer-sessions-check.sh` (SessionStart). It writes the
+  claim with the project root, the physical path of the main checkout. In a
+  project whose main checkout holds `.ai-kit-setup`, a session takes
+  `role=lead` under a lock per project when it has no role, the session
+  registry lists it, no live lead claims that root (an older claim without a
+  root counts by its working directory), and it is an interactive terminal:
+  the registry entry of its live process says `kind` interactive and every
+  entrypoint present is `cli`; with no `kind`, `CLAUDE_CODE_ENTRYPOINT=cli`
+  alone. Its start context names the lead and the head-lead links, and tells
+  a session with another role in a project without a live lead how to take
+  the role. `session-reap.sh`, at session start and at session end, removes
+  the question markers of the ending session and of dead sessions.
 - **Links**, `bin/ai-kit-claim.sh link` and `unlink`. `link` refuses a session
   without a live claim, writes `linked` on the head lead's claim and
   `head_lead` on each linked claim, and removes a session from its old head
-  lead's list. `set` refuses the link keys; `prune` drops links to dead claims.
+  lead's list. `set` refuses the link keys; `release` clears the links of
+  its claim at once, and `prune` drops links to dead claims.
 - **Research folder.** No hook writes or guards it. The explore agent's own
-  instructions make it append-only.
+  instructions make it append-only and refuse to write outside a repository.
+  The folder sits in the main checkout; a worktree of a bare repo uses its
+  own root, a submodule its own working directory.
 
 ## Decision line to section map
 

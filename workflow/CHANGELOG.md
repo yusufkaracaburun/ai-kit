@@ -17,12 +17,26 @@
 ### Changed
 
 - A lead commits the staged tree, pushes without force, opens and merges a pull request, closes an issue, edits the changelog and decision records, and runs the release script itself. The review gate still denies an unapproved tree, and writing code and tests, heavy runs and deploys stay with a subagent (#390).
-- The lead part of the session-coordination rule is rewritten around three checkpoints (brief out, report in, reply to the owner) and when to ask or act, down from 1111 to 696 words. It names what each hook checks and what the lead guard misses (#386).
-- In any project, the lead guard lets a lead run one test file inside the repository, a lint or type check, and a release in the same repository (`gh release create`, `git tag`, `release-it`). Test runners, end-to-end runs, builds and installs still count as work, also behind `nice`, `env`, `time` and `timeout` with their common flags, and anywhere in a shell `-c` body (#392).
+- The lead part of the session-coordination rule is rewritten around three checkpoints (brief out, report in, reply to the owner) and when to ask or act, down from 1111 to 696 words. It names what each hook checks and points to the header of `lead-guard.sh` for what the guard still passes. The diagnose, harvest and to-prd skills and the ship brief say the same: a lead commits, pushes and merges itself, a session that is not lead uses a ship brief (#386, #391).
+- In any project, the lead guard lets a lead run one test file inside the repository, a lint or type check, and a release in the same repository (`gh release create`, `git tag`, `release-it`). Test runners, end-to-end runs, builds and installs still count as work (#392).
+- The lead may edit `~/.config/loadmaster/config.toml`, the heavy-run weights and capacity, and no other file there (#391).
+
+### Fixed
+
+- The lead guard reads past wrappers and their flags (`sudo`, `caffeinate`, `env -C dir`, `timeout -k5 10`, `time -o file`, `command`, `exec`, `xargs`, `eval`) and judges a command substitution, a pipe or here-string into a shell, and a `-c` or `eval` body as commands, so a build or install hidden there is denied. What it still passes is listed in the header of `lead-guard.sh` (#391).
+- A subagent can no longer run `ai-kit-claim.sh set`, `link`, `unlink` or `release`, in any session: it runs under its parent's session id and would rewrite the parent's claim. `show`, `lead` and `prune` still pass (#391).
+- The brief gate accepts a block heading with extra text, CRLF line ends, a rule path with `./` and a research path with spaces, and no longer accepts a block that holds only a bold label or a horizontal rule. A long brief no longer runs past the hook timeout and passes unchecked (#391).
+- The report gate reads the subagent's own transcript when its last message is empty, instead of passing the report. A builder or designer that stops early with a real "Blocked:" or "Question:" line passes without its section; "Blocked: none" does not count (#391).
+- A project reached through a symlink has one lead, not two. Only a live interactive terminal session takes the role, and a lead claim written before this release still counts by its working directory. A session with another role in a project without a live lead is told how to take the role (#391).
+- `ai-kit-claim.sh release` clears the session's links at once, and session start and session end remove the question markers of sessions that no longer live (#391).
+- The explore agent's research folder sits in the main checkout, also from a linked worktree; a worktree of a bare repo uses its own root and a submodule its own working directory. The agent writes nothing outside a repository. The nested-config check exits 2 instead of reporting clean when its shared lib is missing (#391).
 
 ### Upgrade notes
 
-- After updating, a lead session that was already running must restart or run `/clear`: its claim has no project root yet, so a new session on the same project can take the lead role next to it.
+- After updating, restart every session that was running: the new hooks load at session start, and the restart writes the project root into the claim. Until then a lead claim without a root counts by its working directory.
+- In a project with `.ai-kit-setup`, a solo interactive session is now lead, and the lead guard denies its edits to repo files until it runs `ai-kit-claim.sh set role=build`.
+- A session with another role in a project without a live lead is told in its start context that `ai-kit-claim.sh set role=lead` takes the role.
+- A session resumed after its claim was pruned (its session died and another session started) has no role; in a set-up project without a live lead it can then become lead. Run `ai-kit-claim.sh set role=<role>` to set the role you want.
 
 ## 2.45.0 — 2026-12-11
 

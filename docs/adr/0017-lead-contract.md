@@ -199,6 +199,9 @@ Known limits: `gh api -f` or `-F` without `-X` posts and passes. A script
 written to a temp dir can be run from it. The patterns still miss
 `{ git push; }`, if/then and do bodies, `!`, time, env and eval prefixes, a
 quoted `git`, xargs and `find -delete`.
+2026-12-12: time, env and eval prefixes and xargs are now read
+(amendment 2026-12-12, #391). The current list of gaps is the header of
+`workflow/bin/hooks/lead-guard.sh`.
 
 ## Amendment 2026-12-12 (the lead ships, #390)
 
@@ -250,6 +253,12 @@ install. That holds behind `nice`, `env`, `time` and `timeout`, with their
 flags skipped (`env -i`, `env -u X`, `time -p`, `nice --adjustment=N`), and
 anywhere in a shell `-c` body that names a runner, build, install or
 end-to-end tool, `run-all.sh` or `ai-kit-heavy-run.sh`.
+2026-12-12, review leftovers (#391): superseded. These forms stay denied
+behind a wrapper with its flags (`nice`, `env`, `time`, `timeout`, `sudo`,
+`caffeinate`, `command`, `exec`, `eval`, `xargs`, a shell), in a pipe or
+here-string into a shell, in a command substitution, and in a shell `-c` or
+`eval` body, which the guard judges as a command. The current list is the
+header of `workflow/bin/hooks/lead-guard.sh`.
 
 Newly denied: `run-all.sh`, `ai-kit-heavy-run.sh`, a command whose name
 contains `deploy`, `deploy` under dep, kamal, fly, envoy, firebase, netlify,
@@ -268,6 +277,10 @@ patterns. `git mv`, `git rm`, `git checkout <rev> -- <path>`, `git pull`,
 `git worktree add` and the git plumbing commands change the working tree and
 pass the guard; that was true before this amendment too. The rule text carries
 these cases (#386); no pattern chases them.
+2026-12-12, review leftovers (#391): the `sudo` and `caffeinate` sentence is
+superseded; the guard reads past both. The rule text no longer lists single
+gaps either. It points to the header of `workflow/bin/hooks/lead-guard.sh`,
+the one current list of what the guard still passes.
 
 Known limits since #392, from 594 reviewer probes:
 
@@ -281,6 +294,36 @@ Known limits since #392, from 594 reviewer probes:
   `pnpm vitest` and `yarn jest` pass too and run a package script of that
   name when one exists.
 - `dart test` and `npx` may fetch packages before they run.
+
+2026-12-12, review leftovers (#391): the first three items are superseded; the
+guard now judges substitutions, pipes into a shell or `xargs`, and commands
+behind wrapper flags with a value. The last three stay. The current list is
+the "Known limits" part of the header of `workflow/bin/hooks/lead-guard.sh`.
+In summary, what it still passes falls into these classes; the header is the
+list and may hold more:
+
+- tools, deploys and write commands the guard does not know by name, and
+  writes through MCP tools other than Paper and Claude-in-Chrome;
+- ordinary bash it does not look into: a command in `{ ...; }` or a function
+  body, an if/then or do body, after `!`, or a quoted command name, as in
+  `if true; then pnpm install; fi` or `{ git push -f origin main; }`;
+- git commands that change the working tree and pass on purpose (`git mv`,
+  `git rm`, `git pull`, `git worktree add`, git plumbing);
+- a script written to a temp dir and run from there;
+- zsh-only syntax, because the guard reads a command as bash;
+- spellings chosen to get around a check, such as a hidden `-c` option or, in
+  a subagent, a claim write spelled through a variable;
+- what other tools do with an allowed form: vitest and jest read the file as
+  a filter, a package script runs whatever it holds, and `npx` or `dart test`
+  may fetch packages first.
+
+Added by the review leftovers (#391), 2026-12-12:
+
+- The lead may edit `~/.config/loadmaster/config.toml`, the heavy-run weights
+  and capacity, and only that file (not through a symlink).
+- A subagent may not run `ai-kit-claim.sh set`, `link`, `unlink` or `release`,
+  in any session: it runs under its parent's session id, so the write would
+  change the parent's claim. `show`, `lead` and `prune` pass.
 
 The hook cannot see the owner's yes for a merge, a release or a deploy; the
 rule text carries that (#386).
