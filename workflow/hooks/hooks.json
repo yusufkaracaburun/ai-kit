@@ -58,6 +58,16 @@
             "command": "${CLAUDE_PLUGIN_ROOT}/bin/hooks/question-gate.sh"
           }
         ]
+      },
+      {
+        "matcher": "^(Agent|Task)$",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "${CLAUDE_PLUGIN_ROOT}/bin/hooks/brief-gate.sh",
+            "timeout": 5
+          }
+        ]
       }
     ],
     "UserPromptSubmit": [
