@@ -5,7 +5,7 @@ AIKIT="$(cd "$(dirname "$0")/../../.." && pwd)"
 source "$AIKIT/tests/bin/lib/harness.sh"
 
 HOOK="$AIKIT/bin/hooks/lead-nudge.sh"
-LINE='Lead reply: open with the status block in a ```yaml fence, keys Doing / Where / Needs-you (count) / Advice; the recommendation goes in the same turn as any question; invoke the phase skill, do not name it; after the first lookup, lookups go to an agent; briefs carry "Decisions in force"; general-purpose spawns for CLI, browser or mechanical work pass model "sonnet". The block opens every reply, one-word replies ("ok", "bedankt") included; terse or caveman voice does not drop it.'
+LINE='Lead reply: open with the status block in a ```yaml fence, keys Doing / Where / Needs-you (count) / Advice. Invoke the phase skill, do not only name it. Three checkpoints: brief out carries "Decisions in force" and "Earlier research" (brief-gate.sh); report in needs its section (report-gate.sh), and you open the evidence of each dropped candidate yourself; reply to the owner asks every open point through AskUserQuestion this turn, recommended option first, the recommendation also in Advice (lead-reply-check.sh). Ask only for a choice that is the owner'"'"'s; act on the rest of the asked task. The block opens every reply, one-word replies ("ok", "bedankt") included; terse or caveman voice does not drop it.'
 
 TMP_H=$(mktemp -d)
 export HOME="$TMP_H"
@@ -25,6 +25,7 @@ OUT=$(fire lead1 "wat is de status van de PR")
 assert "lead + normal prompt prints the line" '[ "$OUT" = "$LINE" ]'
 OUT=$(fire lead1 "ok")
 assert "lead + one-word prompt prints the line" '[ "$OUT" = "$LINE" ]'
+assert "rule says a terse voice keeps the block" 'grep -qF "terse replies included" "$AIKIT/standards/rules/session-coordination.mini.md"'
 assert "nudge says terse voice keeps the block" '[[ "$OUT" == *"caveman voice does not drop it"* ]]'
 assert "nudge names the yaml fence" '[[ "$OUT" == *'"'"'```yaml'"'"'* ]]'
 OUT=$(fire lead1 "!git status")
@@ -32,6 +33,24 @@ assert "lead + shell escape is silent" '[ -z "$OUT" ]'
 for p in "/ai:tdd" "<cross-session-message from=\"p\">x</cross-session-message>" "<agent-message from=\"b\">x</agent-message>" "<task-notification>x</task-notification>"; do
   OUT=$(fire lead1 "$p")
   assert "lead + skill, peer or relayed prompt nudges: ${p:0:20}" '[ "$OUT" = "$LINE" ]'
+done
+
+echo "=== lead-nudge: matches the rule ==="
+# section: lead-nudge-rule
+RULE="$AIKIT/standards/rules/session-coordination.mini.md"
+KEYS="$(awk '/^[ \t]*```yaml/ {f=1; next} f && /^[ \t]*```/ {exit} f {sub(/^[ \t]*/, ""); sub(/:.*/, ""); print}' "$RULE")"
+assert "rule template has the four status keys" '[ "$(tr "\n" " " <<<"$KEYS")" = "Doing Where Needs-you Advice " ]'
+for key in $KEYS; do
+  assert "nudge names status key $key" '[[ "$LINE" == *"$key"* ]]'
+done
+for cp in "brief out" "report in" "reply to the owner" "phase skill"; do
+  assert "rule and nudge name checkpoint: $cp" 'grep -qF -- "$cp" "$RULE" && [[ "$LINE" == *"$cp"* ]]'
+done
+for hook in brief-gate.sh report-gate.sh lead-reply-check.sh; do
+  assert "rule and nudge name hook $hook" 'grep -qF -- "$hook" "$RULE" && [[ "$LINE" == *"$hook"* ]]'
+done
+for phrase in "asked once" "stop re-asking" "/tmp/ak-" "never executes" 'model "sonnet"' "yourself (report-gate.sh)"; do
+  assert "nudge no longer says: $phrase" '[[ "$LINE" != *"$phrase"* ]]'
 done
 
 echo "=== lead-nudge: not lead ==="

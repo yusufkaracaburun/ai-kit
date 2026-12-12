@@ -91,8 +91,11 @@ Bundled (via `workflow/.claude-plugin/plugin.json`):
   the bundled `log-skill.sh` via `${CLAUDE_PLUGIN_ROOT}`, no project paths
   required.
 - The SessionStart peer-sessions hook (`workflow/bin/hooks/peer-sessions-check.sh`,
-  ADR-0014). Fires only when other Claude Code sessions are live on the
-  machine; resolves `${CLAUDE_PLUGIN_ROOT}/bin/ai-kit-claim.sh` and reads the
+  ADR-0014). Fires on every session start except in a subagent: with live
+  peers it injects the peers table and the protocol, in a lead session the
+  protocol, otherwise a one-line pointer. In a project with `.ai-kit-setup`,
+  the first interactive session without a live lead gets `role=lead`. It
+  resolves `${CLAUDE_PLUGIN_ROOT}/bin/ai-kit-claim.sh` and reads the
   protocol from `${CLAUDE_PLUGIN_ROOT}/standards/rules/session-coordination.mini.md`.
 - The SessionStart and SessionEnd global-rules hook
   (`workflow/bin/hooks/global-rules-link.sh`, ADR-0015). Keeps
@@ -109,8 +112,11 @@ Bundled (via `workflow/.claude-plugin/plugin.json`):
   `$TMPDIR`), Claude Code settings files (`.claude/settings.json`,
   `.claude/settings.local.json`, for `/update-config`), coordination actions
   (`CONTEXT.md`, `docs/decisions.md`, `docs/roadmap.md`, `git add` of literal
-  files, `git worktree remove`, `git branch -d`, `gh issue create|edit|comment`,
-  screenshots) and subagents pass.
+  files, `git worktree remove`, `git branch -d`, `gh issue create|edit|comment|close`,
+  screenshots), `docs/adr/*.md`, a `CHANGELOG.md` that exists in HEAD, one test
+  case file, `shellcheck`, the release script, `git commit` and `git push`
+  (`review-gate.sh` checks the review approval), `gh pr create`, `gh pr merge`
+  without `--delete-branch`, and subagents pass.
   Turn it off with `ai-kit-claim.sh set role=build`. ADR-0017.
 - The UserPromptSubmit lead-nudge hook (`workflow/bin/hooks/lead-nudge.sh`). In a
   `role=lead` session, prints one line restating the lead reply contract before

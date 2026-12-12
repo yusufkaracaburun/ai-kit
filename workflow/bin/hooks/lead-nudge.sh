@@ -56,5 +56,5 @@ if [ "$role" != "lead" ]; then
   exit 0
 fi
 
-echo 'Lead reply: open with the status block in a ```yaml fence, keys Doing / Where / Needs-you (count) / Advice; the recommendation goes in the same turn as any question; invoke the phase skill, do not name it; after the first lookup, lookups go to an agent; briefs carry "Decisions in force"; general-purpose spawns for CLI, browser or mechanical work pass model "sonnet". The block opens every reply, one-word replies ("ok", "bedankt") included; terse or caveman voice does not drop it.'
+echo 'Lead reply: open with the status block in a ```yaml fence, keys Doing / Where / Needs-you (count) / Advice. Invoke the phase skill, do not only name it. Three checkpoints: brief out carries "Decisions in force" and "Earlier research" (brief-gate.sh); report in needs its section (report-gate.sh), and you open the evidence of each dropped candidate yourself; reply to the owner asks every open point through AskUserQuestion this turn, recommended option first, the recommendation also in Advice (lead-reply-check.sh). Ask only for a choice that is the owner'"'"'s; act on the rest of the asked task. The block opens every reply, one-word replies ("ok", "bedankt") included; terse or caveman voice does not drop it.'
 exit 0

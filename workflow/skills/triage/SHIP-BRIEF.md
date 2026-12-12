@@ -1,6 +1,6 @@
 # Ship brief
 
-One change gets one ship brief. A single general-purpose subagent (Task tool) runs commit, PR, merge and deploy, in that order, and stops at the first red check or at a deploy the user has not approved. A batch is the one exception to one change per brief: several branches, each reviewed and approved in turn in this worktree, ship in one run. The lead writes the brief and reads the report; it never runs these steps itself. One spawn for the whole chain, because a spawn per step mostly pays start-up cost.
+A lead does the commit, the push and the merge itself once `/ai:review` approved the staged tree; a merge still needs the owner's quoted yes. The steps `lead-guard.sh` denies a lead (a branch switch, deleting a squash-merged branch, editing a comment through the API) go to an agent with this brief. So does a deploy, after the owner approved it, and every step for a session that is not lead. One change gets one ship brief. A single general-purpose subagent (Task tool) runs commit, PR, merge and deploy, in that order, and stops at the first red check or at a deploy the user has not approved. A batch is the one exception to one change per brief: several branches, each reviewed and approved in turn in this worktree, ship in one run. One spawn for the whole chain, because a spawn per step mostly pays start-up cost.
 
 Skills that hand off to it: `to-prd` (Idea mode), `autonomous`, `harvest`, `diagnose`.
 
