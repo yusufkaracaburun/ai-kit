@@ -16,16 +16,25 @@
 # branch) for the current session, so a session that never registers is
 # still visible to the others, and prunes claims whose session is gone.
 #
+# Role, only in a project whose main checkout holds .ai-kit-setup: a session
+# whose claim has no role and whose project (main checkout path, claim key
+# root) has no live lead (`ai-kit-claim.sh lead`) takes role=lead under a
+# per-project lock; a role already in the claim (resume, compact, clear) is
+# kept. Only CLAUDE_CODE_ENTRYPOINT=cli takes it (not documented; recorded in
+# the claim as entrypoint), and not when the session registry misses this
+# session. A payload with agent_id gets nothing. There, every context opens
+# with one `ai-kit role:` line. Without the marker no role is assigned and the
+# output is as below without it.
+#
 # With peers: ONE additionalContext — the peers table, the coordination
 # protocol (standards/rules/session-coordination.mini.md from its first
 # bullet on, read at fire time so the rule has one home), and the instruction
-# to call `ListAgents` once and register a claim. Solo with a role=lead claim
-# (resume, compact): the protocol alone. Solo otherwise: one line pointing at
-# the rule, so a solo session pays one line, and no role is set.
+# to call `ListAgents` once and register a claim. Solo with a role=lead claim:
+# the protocol alone. Solo otherwise: one line pointing at the rule.
 #
 # Silent by design — a hook must never break a session. Missing registry,
 # malformed payload, helper not found: exit 0, no output. Rule file not
-# found: peers table without the protocol block, nothing when solo.
+# found: peers table without the protocol block; solo, the role line or nothing.
 #
 # Peers are machine-wide, so this ships in the plugin's own manifest
 # (workflow/hooks/hooks.json) — every session gets it, no /ai:setup needed.
@@ -63,6 +72,8 @@ print(v if isinstance(v, str) else "")' "$1" <<<"$payload" 2>/dev/null
 
 sid="$(read_field '.session_id')"
 [ -z "$sid" ] && exit 0
+# A subagent payload may carry its parent's session id: never touch or report that claim.
+[ -n "$(read_field '.agent_id')" ] && exit 0
 # Lands unquoted in CLAUDE_ENV_FILE and names the claim file; same charset
 # ai-kit-claim.sh enforces so both resolve to the same claim.
 sid="${sid//[^A-Za-z0-9_-]/_}"
@@ -99,13 +110,67 @@ emit() {
 export AI_KIT_SESSION_ID="$sid"
 "$claim" prune >/dev/null 2>&1 || true
 branch="$(git -C "$cwd" symbolic-ref --short HEAD 2>/dev/null || true)"
-"$claim" set repo="$(basename "$cwd")" cwd="$cwd" ${branch:+branch="$branch"} >/dev/null 2>&1 || true
+# The main checkout is the project: it holds the marker and keys the lead, so
+# subdirectories and linked worktrees share one lead; repo is its readable name.
+root="$(git -C "$cwd" rev-parse --path-format=absolute --git-common-dir 2>/dev/null)" && root="$(dirname "$root")" || root="$cwd"
+repo="$(basename "$root")"
+"$claim" set repo="$repo" root="$root" cwd="$cwd" entrypoint="${CLAUDE_CODE_ENTRYPOINT:-}" ${branch:+branch="$branch"} >/dev/null 2>&1 || true
 [ -n "${CLAUDE_ENV_FILE:-}" ] && echo "export AI_KIT_SESSION_ID=$sid" >> "$CLAUDE_ENV_FILE" 2>/dev/null
+
+role="$(sed -n 's/^role: //p' "$HOME/.config/ai-kit/claims/$sid.md" 2>/dev/null | head -1)"
+role_line=""
+if [ -f "$root/.ai-kit-setup" ]; then
+  lock="$HOME/.config/ai-kit/claims/.lead-$(printf %s "$root" | cksum | cut -d' ' -f1).lock"
+  # Symlink to the holder's pid: atomic to create, and a dead holder's lock is taken over.
+  take_lock() {
+    local i
+    for i in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20; do
+      ln -s "$$" "$lock" 2>/dev/null && return 0
+      kill -0 "$(readlink "$lock" 2>/dev/null)" 2>/dev/null || { command rm -f "$lock"; continue; }
+      sleep 0.1
+    done
+    return 1
+  }
+  lead="" busy="" known=1
+  # Exit 3: the registry does not list this session, so no lead can be proven gone.
+  [ "$role" = lead ] || lead="$("$claim" lead "$root" 2>/dev/null)" || known=""
+  # Only an interactive terminal session takes the lead; `claude -p` reports sdk-cli
+  # (seen 2026-12-12). Not documented: IDE and desktop sessions may report another
+  # value and then never become lead automatically. To be measured from the claims.
+  if [ -z "$role" ] && [ -z "$lead" ] && [ -n "$known" ] && [ "${CLAUDE_CODE_ENTRYPOINT:-}" = cli ]; then
+    if take_lock; then
+      lead="$("$claim" lead "$root" 2>/dev/null || true)"
+      [ -n "$lead" ] || { "$claim" set role=lead >/dev/null 2>&1 && role=lead; }
+      command rm -f "$lock"
+    else
+      busy=1
+    fi
+  fi
+  if [ "$role" = lead ]; then
+    role_line="ai-kit role: this session is lead of $repo. As lead it delegates code, tests and design to subagents and the lead guard denies them on this thread; to do the work yourself, run \`ai-kit-claim.sh set role=build\`."
+  elif [ -n "$lead" ]; then
+    role_line="ai-kit role: ${lead#* } (session ${lead%% *}) is lead of $repo; this session is not lead${role:+ (role=$role)}."
+  else
+    role_line="ai-kit role: no live lead on $repo; this session is not lead${role:+ (role=$role)}${busy:+ (lead lock busy; \`ai-kit-claim.sh set role=lead\` to take it)}."
+  fi
+fi
 
 peers="$("$claim" show 2>/dev/null || true)"
 if [ -z "$peers" ]; then
-  [ -n "$rule" ] || exit 0
-  if grep -qx 'role: lead' "$HOME/.config/ai-kit/claims/$sid.md" 2>/dev/null; then
+  if [ -n "$role_line" ] && [ -z "$rule" ]; then
+    ctx="$role_line"
+  elif [ -z "$rule" ]; then
+    exit 0
+  elif [ -n "$role_line" ] && [ "$role" = lead ]; then
+    ctx="$role_line
+No peers live.
+
+Protocol (session-coordination rule):
+$protocol"
+  elif [ -n "$role_line" ]; then
+    ctx="$role_line
+No peer sessions live. Lead contract and status-block template: $rule."
+  elif [ "$role" = lead ]; then
     ctx="ai-kit: this session is lead (claim role=lead), no peers live.
 
 Protocol (session-coordination rule):
@@ -116,17 +181,24 @@ $protocol"
   emit "$ctx"
   exit 0
 fi
-role_hint="role=lead (no other session on this repo: you are lead)"
-awk -F'|' -v r="$(basename "$cwd")" 'NR>2 { gsub(/^ +| +$/, "", $3); if ($3 == r) f=1 } END { exit !f }' <<<"$peers" && role_hint="role=…"
 
-ctx="ai-kit peer sessions: other Claude Code sessions are live on this machine. Coordinate — do not re-negotiate.
+if [ -n "$role_line" ]; then
+  role_hint="role=… "
+  [ -z "$role" ] || role_hint=""
+else
+  role_hint="role=lead (no other session on this repo: you are lead) "
+  awk -F'|' -v r="$(basename "$cwd")" 'NR>2 { gsub(/^ +| +$/, "", $3); if ($3 == r) f=1 } END { exit !f }' <<<"$peers" && role_hint="role=… "
+fi
+ctx="${role_line:+$role_line
+
+}ai-kit peer sessions: other Claude Code sessions are live on this machine. Coordinate — do not re-negotiate.
 
 $peers
 ${protocol:+
 Protocol (session-coordination rule):
 $protocol
 }
-Do now: call \`ListAgents\` once, then register with \`$claim set $role_hint owns=… depends_on=…\` (AI_KIT_SESSION_ID=$sid is exported for this session; your skeleton claim already records repo, cwd and branch)."
+Do now: call \`ListAgents\` once, then register with \`$claim set ${role_hint}owns=… depends_on=…\` (AI_KIT_SESSION_ID=$sid is exported for this session; your skeleton claim already records repo, cwd and branch)."
 
 emit "$ctx"
 exit 0

@@ -5,6 +5,8 @@
 # — YAML frontmatter, nothing else:
 #
 #   name, repo, cwd, branch      where the session works (hook writes these)
+#   root                         main checkout path, the project's identity (hook)
+#   entrypoint                   CLAUDE_CODE_ENTRYPOINT the session reported (hook)
 #   role                         lead | build | design | e2e | review
 #   owns                         [paths, Paper frames, devices]
 #   provides                     [api version, plugin release, ...]
@@ -22,6 +24,8 @@
 #   ai-kit-claim.sh [--session ID] show                live peers as a table (own row omitted)
 #   ai-kit-claim.sh [--session ID] release             delete own claim
 #   ai-kit-claim.sh [--session ID] prune               delete every stale claim
+#   ai-kit-claim.sh [--session ID] lead ROOT           "<session> <name>" of ROOT's live lead (first by id);
+#                                                      exit 3 when the registry does not list this session
 #
 # --session beats $AI_KIT_SESSION_ID, which bin/hooks/peer-sessions-check.sh
 # exports for the session via CLAUDE_ENV_FILE. No dependencies beyond
@@ -30,7 +34,7 @@
 set -euo pipefail
 
 CLAIMS_DIR="${HOME}/.config/ai-kit/claims"
-KEYS="name repo cwd branch role owns provides depends_on"
+KEYS="name repo root cwd branch entrypoint role owns provides depends_on"
 LIST_KEYS="owns provides depends_on"
 ROLES="lead build design e2e review"
 
@@ -40,7 +44,8 @@ Usage: ai-kit-claim.sh [--session ID] set key=value ...   create or update own c
        ai-kit-claim.sh [--session ID] show                live peers as a table (own row omitted)
        ai-kit-claim.sh [--session ID] release             delete own claim
        ai-kit-claim.sh [--session ID] prune               delete every stale claim
-Keys: name repo cwd branch role owns provides depends_on. ID defaults to $AI_KIT_SESSION_ID.
+       ai-kit-claim.sh [--session ID] lead ROOT           "<session> <name>" of ROOT's live lead (first by id); exit 3 when the registry does not list this session
+Keys: name repo root cwd branch entrypoint role owns provides depends_on. ID defaults to $AI_KIT_SESSION_ID.
 EOF
   exit 2
 }
@@ -189,10 +194,34 @@ claim_prune() {
   done
 }
 
+# A lead claim counts only while its session is live, so a crashed lead frees
+# the role at the next session start.
+claim_lead() {
+  local file sid line live
+  [ -n "${1:-}" ] || usage
+  need_session
+  live="$(live_sessions)"
+  # Same guard as prune: a registry that misses the caller cannot prove any lead dead.
+  grep -q "^$SESSION$SEP" <<<"$live" || exit 3
+  for file in "$CLAIMS_DIR"/*.md; do
+    [ -f "$file" ] || continue
+    sid="$(basename "$file" .md)"
+    [ "$sid" != "$SESSION" ] || continue
+    [ "$(claim_get role "$file")" = lead ] && [ "$(claim_get root "$file")" = "$1" ] || continue
+    line="$(grep -m1 "^$sid$SEP" <<<"$live")" || continue
+    line="${line#*"$SEP"}"
+    line="${line%%"$SEP"*}"
+    [ -n "$line" ] || line="$(claim_get name "$file")"
+    printf '%s %s\n' "$sid" "${line:-${sid:0:8}}"
+    return 0
+  done
+}
+
 case "$CMD" in
   set) claim_set "$@" ;;
   show) claim_show ;;
   release) need_session; command rm -f "$CLAIMS_DIR/$SESSION.md" ;;
   prune) claim_prune ;;
+  lead) claim_lead "$@" ;;
   *) usage ;;
 esac
