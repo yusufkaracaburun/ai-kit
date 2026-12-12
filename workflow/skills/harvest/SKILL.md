@@ -1,6 +1,6 @@
 ---
 name: harvest
-description: Promote a pattern a shipped app already solved well into an ai-kit rule, so the next app starts with it instead of reinventing it. Use when the user says "harvest this", "turn this into a rule", "we solved this well, keep it", "why did we solve this twice", "/ai:harvest", or after finishing work whose approach should outlive the repo it was written in.
+description: Promote a pattern a shipped app already solved well into an ai-kit rule, so the next app starts with it instead of reinventing it. Use when the user says "harvest this", "turn this into a rule", "we solved this well, keep it", "why did we solve this twice", "/ai:harvest", or after finishing work whose approach should outlive the repo it was written in, or when a report says the lead made a mistake ("the lead got this wrong", "lead-fout").
 ---
 
 # Harvest
@@ -15,8 +15,9 @@ Harvesting is not authoring. The material must already exist, already ship, and 
 - **A tool, library or repo someone linked** — that is [`should-i-use`](../should-i-use/SKILL.md), and community rules go through [`recommend-rules`](../recommend-rules/SKILL.md) under the two-source promotion quorum. External material has a different evidence bar than your own shipped code.
 - **A fix that only makes sense in this repo** — a workaround for one vendor's API, a migration for one schema. Real, valuable, not a rule.
 - **Something you just wrote and have not shipped** — come back when it has survived contact with production.
+- **A report of a mistake the lead made**: take the path in [Lead-mistake reports](#lead-mistake-reports), not the bar below.
 
-If the input matches one of the above, route and stop.
+If the input matches one of the above, route and stop; a lead-mistake report routes to its section below.
 
 ## The bar
 
@@ -102,6 +103,29 @@ bash bin/sync-plugin-rules.sh                        # universal always-on → w
 The rule total did not move, so the count guard stays silent and the `--list` assertion is untouched — do not go looking for either. What still applies: the merged bullets carry the mechanism and the silent failure, not a summary of the source repo, and the host rule's scope must actually reach the repos that supplied the evidence. If it does not, the merge is wrong and it wants its own rule.
 
 **From another repo:** open a PR against `yusufkaracaburun/ai-kit` on branch `harvest/<name>` adding the rule file, with a body that states the three bar criteria and the evidence for each. Show the user the full rule and PR body before any `gh` write call, then run `review` on the staged rule and hand branch, commit and PR to one ship brief ([`triage/SHIP-BRIEF.md`](../triage/SHIP-BRIEF.md)) with merge and deploy `none`. Inside the ai-kit clone the same ship brief lands the rule once the checks above are green and `review` approves.
+
+## Lead-mistake reports
+
+A report that the lead got something wrong is not a pattern to promote. One more rule per incident did not stop the six classes that recur (ADR-0021). Every report gets three steps:
+
+1. **Record it.** One row in `.agents/memory/project/lead-mistakes.md` of the repo where the mistake happened (create it with a header row when absent): date, what happened, class, checkpoint with a hole or "none".
+2. **Assign one class.** A report that fits none gets a new class letter and name, written in the row.
+3. **Propose a kit change only for a checkpoint hole.** The three checkpoints are the brief that goes out to a subagent, the report that comes back, and the reply to the owner. A hole means that checkpoint's fixed form should have caught the mistake and did not: a field the form lacks, or a hook that did not fire. Then propose the fix, a check first (hook, test) and rule text only for what no tool can decide. No hole: park the row for the monthly workflow audit and change nothing.
+
+| Class | Failure |
+| --- | --- |
+| A | Unverified claim relayed or accepted |
+| B | Enforcement overstated |
+| C | Decision or brief distorted |
+| D | Asking what could be looked up, or offering a feature without measured use |
+| E | Over-asking permission |
+| F | Scope added unasked |
+| G | Own or recorded work not reused (ADR-0021: research not reused) |
+| H | Lead executes inline |
+| I | Reply contract skipped |
+| J | Review bypassed |
+
+**Worked example, parked.** In one app the lead asked the owner which test runner the repo uses; `package.json` named it. Class D. The question went out as an interactive question with a recommended option, so the reply checkpoint's form held; the fault is what was asked, which no form check sees. No hole, so the row is parked for the audit and the kit does not change.
 
 ## Hard rules
 
