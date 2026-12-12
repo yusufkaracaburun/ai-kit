@@ -9,10 +9,16 @@
 # Exit codes:
 #   0 — clean (nothing nested)
 #   1 — warning (nested rules, skills or a second .ai-kit-setup)
+#   2 — cannot run (lib missing or project path not found)
 #
 # Report-only. Never edits. Symlinked subdirectories are not followed and
 # directory names with a newline are not supported.
 set -uo pipefail
+
+SCRIPT_BIN="$(cd "$(dirname "$0")" && pwd)"
+# shellcheck source=lib/hook-common.sh
+source "$SCRIPT_BIN/lib/hook-common.sh" 2>/dev/null ||
+  { echo "nested-config: cannot load $SCRIPT_BIN/lib/hook-common.sh; no check was run." >&2; exit 2; }
 
 PROJECT_PATH="${1:-$PWD}"
 PROJECT_PATH="${PROJECT_PATH%/}"
@@ -45,10 +51,8 @@ while IFS= read -r hit; do
   esac
   warned=1
 done < <(
-  # shortcut: any dir named fixtures is skipped as test data; narrow to -path '*/tests/*fixtures' if a real package uses that name.
-  find . -mindepth 1 \
-    \( -path ./.claude -o -path ./.ai-kit-setup -o -path '*/.agents/worktrees' -o -path '*/.claude/worktrees' \
-       -o -name node_modules -o -name vendor -o -name .git -o -name dist -o -name build -o -name fixtures \) -prune \
+  # shellcheck disable=SC2154 # nested_prune comes from hook-common.sh
+  find . -mindepth 1 "${nested_prune[@]}" \
     -o \( -path '*/.claude/rules' -o -path '*/.claude/skills' -o -name .ai-kit-setup \) -print -prune | sort)
 
 if [ "$warned" -eq 0 ]; then

@@ -41,7 +41,7 @@ assert "explore writes only in the research topic folder" \
 assert "explore format limits the topic to one lowercase segment and writes nothing otherwise" \
   'grep -q "one path segment of lowercase letters, digits and hyphens" "$AIKIT/workflow/agents/explore.md" && grep -q "With any other topic, write nothing and say so in your Summary" "$AIKIT/workflow/agents/explore.md"'
 assert "explore format resolves the research folder in the main checkout" \
-  'grep -qF "\"\$(cd \"\$(git rev-parse --git-common-dir)/..\" && pwd)/.agents/research/<topic>/\"" "$AIKIT/workflow/agents/explore.md"'
+  'grep -qF -- "--path-format=absolute --git-common-dir" "$AIKIT/workflow/agents/explore.md"'
 assert "explore format says the folder is local and never staged or committed" \
   'grep -q "never stages or commits it" "$AIKIT/workflow/agents/explore.md"'
 assert "reviewer frontmatter name" 'head -5 "$AIKIT/workflow/agents/reviewer.md" | grep -q "^name: reviewer$"'

@@ -74,10 +74,58 @@ OUT=$(fire builder "No sections." false nosuch)
 assert "a session without a claim passes" '[ -z "$OUT" ]'
 OUT=$(fire builder "No sections." false lead1)
 assert "a role=lead session blocks" '[ -n "$OUT" ]'
+STOPS=($'Blocked: the base SHA differs (abc vs def).' $'## Blocked\nThe frame is missing.' $'**Question:** which frame is the target?' $'Not done, tests not run.\n\n## Blocked / unverified\n- base SHA differs'
+  'Blocked on the missing frame.' 'Question: which frame is the target?' $'## Question\nWhich frame?')
+for m in "${STOPS[@]}"; do
+  for t in builder ai:designer; do
+    OUT=$(fire "$t" "$m")
+    assert "$t early stop passes without its section: ${m:0:30}" '[ -z "$OUT" ]'
+  done
+done
+OUT=$(fire builder $'Done, green.\n\n## Changed\n- a\n\nBlocked: none')
+assert "a Blocked line that is neither the first line nor the first heading does not exempt" '[ -n "$OUT" ]'
+OUT=$(fire explore 'Blocked: no topic.')
+assert "an explore report is not exempted by an early-stop marker" '[ -n "$OUT" ]'
+for m in 'Blocked: n/a' 'Blocked: N/A.' 'Blocked: nothing' 'Blocked: No.' 'Blocked: -' 'Question: none' 'Question: nothing.' 'Question: ?' 'Question: -' \
+  'Blocked: none' '**Blocked**: none' 'Blocked by nothing, all done.' 'Question answered: yes, frame A.' $'Done.\n\n## Question for later\n- naming'; do
+  OUT=$(fire builder "$m")
+  assert "not an early stop, sent back: ${m:0:30}" '[[ "$OUT" == *"\"Tests\""* ]]'
+done
+OUT=$(fire builder $'Done.\n\n## Tests-only notes\n- flaky')
+assert "a heading with a hyphen right after the section name is not that section" '[[ "$OUT" == *"\"Tests\""* ]]'
+OUT=$(fire builder 'Blockedness is fine.')
+assert "a word that only starts with the marker does not exempt" '[ -n "$OUT" ]'
+assert "header names the subagent transcript fallback" 'sed -n "2,25p" "$AIKIT/workflow/bin/hooks/report-gate.sh" | grep -q "agent_transcript_path"'
 for t in reviewer judge verifier qa-runner general-purpose ai:reviewer; do
   OUT=$(fire "$t" "No sections.")
   assert "agent type $t passes" '[ -z "$OUT" ]'
 done
+
+echo "=== report-gate: subagent transcript ==="
+# section: report-gate-transcript
+# transcript <file> <last text>: a subagent transcript in the host's JSONL shape, one line per content block.
+transcript() {
+  {
+    jq -nc '{type: "user", message: {role: "user", content: "the brief"}}'
+    jq -nc '{type: "assistant", message: {id: "m1", role: "assistant", content: [{type: "tool_use", id: "t", name: "Bash", input: {}}]}}'
+    jq -nc '{type: "user", message: {role: "user", content: [{type: "tool_result", tool_use_id: "t", content: "ok"}]}}'
+    jq -nc --arg t "$2" '{type: "assistant", message: {id: "m2", role: "assistant", content: [{type: "text", text: $t}]}}'
+  } > "$1"
+}
+# fire_tr <agent_type> <agent_transcript_path> -> block reason, empty on pass
+fire_tr() {
+  jq -nc --arg t "$1" --arg p "$2" \
+    '{session_id: "lead1", hook_event_name: "SubagentStop", agent_type: $t, last_assistant_message: "", agent_transcript_path: $p, stop_hook_active: false}' |
+    bash "$HOOK" | jq -r 'select(.decision == "block") | .reason' 2>/dev/null || true
+}
+transcript "$TMP_H/bare.jsonl" "No sections."
+transcript "$TMP_H/full.jsonl" "$BUILDER"
+OUT=$(fire_tr builder "$TMP_H/bare.jsonl")
+assert "an empty message is judged from the subagent transcript: missing section goes back" '[[ "$OUT" == *"\"Tests\""* ]]'
+OUT=$(fire_tr builder "$TMP_H/full.jsonl")
+assert "an empty message with a transcript report that has the section passes" '[ -z "$OUT" ]'
+OUT=$(fire_tr builder "$TMP_H/nosuch.jsonl")
+assert "an empty message with no readable transcript passes" '[ -z "$OUT" ]'
 
 echo "=== report-gate: fail open ==="
 # section: report-gate-safety

@@ -147,6 +147,16 @@ if command -v jq >/dev/null 2>&1; then
 fi
 rm -rf "$TMP_H"
 
+echo "=== lead-reply-check: header ==="
+# section: lead-reply-check-header
+HEAD_TXT="$(sed -n '2,25p' "$AIKIT/workflow/bin/hooks/lead-reply-check.sh")"
+for c in "empty payload" "no session_id" "no jq or python3" "without jq" "no number"; do
+  assert "header lists the pass case: $c" '[[ "$HEAD_TXT" == *"$c"* ]]'
+done
+
+assert "role and transcript come from the shared lib, no own copy" \
+  '! grep -qF "index(\$0, \"role: \")" "$AIKIT/workflow/bin/hooks/lead-reply-check.sh" && ! grep -q "def prompt" "$AIKIT/workflow/bin/hooks/lead-reply-check.sh" && grep -q "hook-common.sh" "$AIKIT/workflow/bin/hooks/lead-reply-check.sh"'
+
 echo "=== lead-reply-check: plugin delivery ==="
 # section: lead-reply-check-plugin
 HOOKS_JSON="$AIKIT/workflow/hooks/hooks.json"

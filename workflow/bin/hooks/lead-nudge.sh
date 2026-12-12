@@ -27,13 +27,11 @@ session="$(read_field '.session_id')"
 [ -z "$session" ] && exit 0
 # question-gate.sh marks a turn that asked an interactive question; a new prompt starts a new turn.
 command rm -f "${HOME}/.config/ai-kit/questions/${session//[^A-Za-z0-9_-]/_}" 2>/dev/null
-claim="${HOME}/.config/ai-kit/claims/${session//[^A-Za-z0-9_-]/_}.md"
-[ -f "$claim" ] || exit 0
-role="$(awk '
-  NR==1 && /^---$/ { fm=1; next }
-  fm && /^---$/ { exit }
-  fm && index($0, "role: ") == 1 { print substr($0, 7); exit }
-' "$claim" 2>/dev/null)"
+[ -f "${HOME}/.config/ai-kit/claims/${session//[^A-Za-z0-9_-]/_}.md" ] || exit 0
+hook_dir="$(cd "$(dirname "$0")" && pwd)"
+# shellcheck source=../lib/hook-common.sh
+. "$hook_dir/../lib/hook-common.sh" 2>/dev/null || exit 0
+role="$(claim_role "$session")"
 
 prompt="$(read_field '.prompt')"
 [ -z "$prompt" ] && exit 0
@@ -45,7 +43,6 @@ esac
 if [ "$role" != "lead" ]; then
   [ -z "$role" ] || exit 0
   # SessionStart asks for a role once; a session that skipped it never got this nudge.
-  hook_dir="$(cd "$(dirname "$0")" && pwd)"
   claim_sh=""
   for cand in "$hook_dir/../bin/ai-kit-claim.sh" "$hook_dir/../ai-kit-claim.sh"; do
     [ -x "$cand" ] && { claim_sh="$(cd "$(dirname "$cand")" && pwd)/ai-kit-claim.sh"; break; }

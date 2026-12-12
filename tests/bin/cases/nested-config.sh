@@ -85,4 +85,11 @@ assert "hygiene recipe names nested-config" 'grep -q "resolve warning in nested-
 OUT_HYG_SKIP="$("$HYG" "$TMP/nested" "${SKIPS[@]}" --skip-nested-config 2>&1)"
 assert "hygiene --skip-nested-config drops the section" '! grep -q "=== nested-config" <<< "$OUT_HYG_SKIP"'
 
+# Without its lib the script must fail, never report clean.
+mkdir -p "$TMP/nolib"
+cp "$AIKIT/workflow/bin/ai-kit-nested-config.sh" "$TMP/nolib/"
+OUT_NOLIB="$(bash "$TMP/nolib/ai-kit-nested-config.sh" "$TMP/clean" 2>&1)" && RC_NOLIB=0 || RC_NOLIB=$?
+assert "nested-config without its lib exits 2" '[ "$RC_NOLIB" -eq 2 ]'
+assert "nested-config without its lib prints one message and no clean verdict" '[ "$(wc -l <<< "$OUT_NOLIB" | tr -d " ")" -eq 1 ] && ! grep -q "clean" <<< "$OUT_NOLIB"'
+
 print_summary_and_exit

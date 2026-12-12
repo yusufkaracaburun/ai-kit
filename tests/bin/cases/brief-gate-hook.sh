@@ -69,6 +69,17 @@ OUT=$(fire lead1 Agent builder "Build it.")
 assert "denial says what an Earlier research entry is" '[[ "$OUT" == *"files on the topic, dropped candidates with the reason, what the lead looked at itself"* ]]'
 assert "denial says what an Existing to reuse entry is" '[[ "$OUT" == *"the screen or code being replaced, the shared components, the project rule files for the target directory"* ]]'
 assert "denial keeps none as a valid entry" '[[ "$OUT" == *"\"none\" is a valid entry"* ]]'
+for shape in '**Earlier research** none' '1. **Earlier research:** none' '- **Earlier research:** none' '_Earlier research:_ none' '*Earlier research* none'; do
+  OUT=$(fire lead1 Agent explore "## Decisions in force
+$shape")
+  assert "label shape '$shape' ends the empty block above and carries its own content" '[[ "$OUT" == *"\"Decisions in force\""* ]] && [[ "$OUT" != *"\"Earlier research\""* ]]'
+done
+OUT=$(fire lead1 Agent explore $'## Decisions in force\n---\n## Earlier research\n- none')
+assert "a horizontal rule alone is not content" '[[ "$OUT" == *"\"Decisions in force\""* ]]'
+OUT=$(fire lead1 Agent explore "Look.")
+assert "an explore denial asks the lead to request a Dropped section" '[[ "$OUT" == *"\"## Dropped\""* ]]'
+OUT=$(fire lead1 Agent builder "Build it.")
+assert "a builder denial does not mention Dropped" '[[ "$OUT" != *"Dropped"* ]]'
 
 echo "=== brief-gate: pass ==="
 # section: brief-gate-pass
@@ -85,6 +96,14 @@ OUT=$(fire lead1 Agent explore "Look.
 $DEC
 $RES")
 assert "explore does not need Existing to reuse" '[ -z "$OUT" ]'
+OUT=$(fire lead1 Agent explore $'## Decisions in force (from the grill)\n- none\n## Earlier research (round 2)\n- none')
+assert "a heading with text after the block name counts" '[ -z "$OUT" ]'
+OUT=$(fire lead1 Agent explore $'## Decisions in force\r\n- none\r\n## Earlier research\r\n- none\r\n')
+assert "CRLF line endings count" '[ -z "$OUT" ]'
+OUT=$(fire lead1 Agent explore $'## Decisions in force\n#380: settled in the issue\n## Earlier research\n- none')
+assert "a #N line is content, not a heading" '[ -z "$OUT" ]'
+OUT=$(fire lead1 Agent explore $'## Decisions in force-ish\n- none\n## Earlier research\n- none')
+assert "a heading with a hyphen right after the name is not that block" '[[ "$OUT" == *"\"Decisions in force\""* ]]'
 OUT=$(fire lead1 Agent ai:ship "Commit and push.")
 assert "another subagent type passes without blocks" '[ -z "$OUT" ]'
 OUT=$(fire lead1 Agent general-purpose "Run the CLI.")
@@ -121,6 +140,12 @@ $RES
 ## Existing to reuse
 - apps/web/.claude/rules: none apply" "$NESTED")
 assert "a brief stating none apply for the directory passes" '[ -z "$OUT" ]'
+OUT=$(fire lead1 Agent builder "Build it.
+$DEC
+$RES
+## Existing to reuse
+- ./apps/web/.claude/rules/ui.md" "$NESTED")
+assert "a rule path with a ./ prefix counts as named" '[ -z "$OUT" ]'
 OUT=$(fire lead1 Agent builder "Build it.
 $DEC
 $RES
@@ -274,6 +299,114 @@ $DEC
 ## Earlier research
 - .agents/research/topic/gone.md" "$TMP_H/rs-wt")
 assert "a file in neither the worktree nor the main checkout is denied" '[[ "$OUT" == *"gone.md"* ]]'
+OUT=$(fire lead1 Agent builder "Build it.
+$DEC
+## Earlier research
+- .agents/research/topic/candidates.md
+- **Dropped:** .agents/research/topic/gone.md
+$REUSE" "$RS")
+assert "a bold label that is not a block name does not end Earlier research" '[[ "$OUT" == *"gone.md"* ]]'
+mkdir -p "$RS/.agents/research/my topic"
+: > "$RS/.agents/research/my topic/notes.md"
+OUT=$(fire lead1 Agent explore "Look.
+$DEC
+## Earlier research
+- .agents/research/my topic/notes.md: first round
+- \`.agents/research/my topic/notes.md\`, read first" "$RS")
+assert "a research path with a space resolves whole" '[ -z "$OUT" ]'
+OUT=$(fire lead1 Agent explore "Look.
+$DEC
+## Earlier research
+- .agents/research/my topic/gone.md: first round" "$RS")
+assert "a missing research path with a space is named whole" '[[ "$OUT" == *".agents/research/my topic/gone.md"* ]] && [[ "$OUT" != *"first round"* ]]'
+
+OUT=$(fire lead1 Agent explore "Look.
+$DEC
+## Earlier research
+- .agents/research/t/zz.md and also the notes" "$RS")
+assert "a missing path followed by prose is named without the prose" '[[ "$OUT" == *".agents/research/t/zz.md"* ]] && [[ "$OUT" != *"and also"* ]]'
+SP="$TMP_H/with space"
+mkdir -p "$SP/.agents/research/t"
+: > "$SP/.agents/research/t/a.md"
+git init -q "$SP"
+OUT=$(fire lead1 Agent explore "Look.
+$DEC
+## Earlier research
+- $SP/.agents/research/t/a.md: first round" "$SP")
+assert "an absolute research path under a repo path with a space resolves" '[ -z "$OUT" ]'
+WORDS="$(for i in $(seq 1 300); do printf 'word%s ' "$i"; done)"
+LONG="$(for i in $(seq 1 10); do printf -- '- .agents/research/t/miss%s.md %s\n' "$i" "$WORDS"; done)"
+S=$(perl -MTime::HiRes=time -e 'print time')
+OUT=$(fire lead1 Agent explore "Look.
+$DEC
+## Earlier research
+$LONG" "$RS")
+E=$(perl -MTime::HiRes=time -e 'print time')
+assert "ten missing paths each followed by 300 words are all named" '[[ "$OUT" == *"miss1.md"* ]] && [[ "$OUT" == *"miss10.md"* ]] && [[ "$OUT" != *"word1"* ]]'
+assert "ten missing paths with 300 words each finish within 2 seconds" 'perl -e "exit(($E - $S) < 2 ? 0 : 1)"'
+printf '  time: %.2fs\n' "$(perl -e "print $E - $S")"
+WORDS6K="$(for i in $(seq 1 6000); do printf 'word%s ' "$i"; done)"
+S=$(perl -MTime::HiRes=time -e 'print time')
+OUT=$(fire lead1 Agent explore "Look.
+$DEC
+## Earlier research
+- .agents/research/t/gone.md $WORDS6K" "$RS")
+E=$(perl -MTime::HiRes=time -e 'print time')
+assert "one missing path followed by 6,000 words on one line is denied" '[[ "$OUT" == *".agents/research/t/gone.md"* ]] && [[ "$OUT" != *"word1"* ]]'
+assert "one missing path followed by 6,000 words finishes within 2 seconds" 'perl -e "exit(($E - $S) < 2 ? 0 : 1)"'
+printf '  time: %.2fs\n' "$(perl -e "print $E - $S")"
+OUT=$(fire lead1 Agent explore "Look.
+$DEC
+## Earlier research
+- .agents/research/topic/candidates.md $WORDS6K" "$RS")
+assert "an existing path followed by long prose is found" '[ -z "$OUT" ]'
+
+echo "=== brief-gate: research folder root ==="
+# section: brief-gate-research-root
+SNIPPET="$(awk '/^## Research folder/ { r = 1 } r && /^```bash/ { b = 1; next } b && /^```/ { exit } b' "$AIKIT/workflow/agents/explore.md")"
+# research_root <cwd>: the checkout the explore agent's command writes under, physical path; empty when it refuses.
+research_root() {
+  local d
+  d="$(cd "$1" && bash -c "${SNIPPET//<topic>/t}"'
+printf %s "$dir"' 2>/dev/null)"
+  [ -n "$d" ] && (cd "${d%/.agents/research/t/}" 2>/dev/null && pwd -P)
+}
+phys() { (cd "$1" && pwd -P); }
+SRC="$TMP_H/src"
+git init -q "$SRC"
+git -C "$SRC" -c user.email=t@t -c user.name=t commit -q --allow-empty -m init
+BP="$TMP_H/bp"
+mkdir -p "$BP"
+git clone -q --bare "$SRC" "$BP/bare.git"
+git -C "$BP/bare.git" worktree add -q "$BP/bwt" 2>/dev/null
+mkdir -p "$BP/.agents/research/t" "$BP/bwt/.agents/research/t"
+: > "$BP/.agents/research/t/x.md"
+: > "$BP/bwt/.agents/research/t/own.md"
+SUPER="$TMP_H/super"
+git init -q "$SUPER"
+git -C "$SUPER" -c protocol.file.allow=always submodule add -q "$SRC" sub 2>/dev/null
+mkdir -p "$SUPER/.git/modules/.agents/research/t"
+: > "$SUPER/.git/modules/.agents/research/t/x.md"
+assert "explore command: a linked worktree of a normal repo writes in the main checkout" '[ "$(research_root "$TMP_H/rs-wt/sub")" = "$(phys "$RS")" ]'
+assert "explore command: a worktree of a bare repo writes in its own root" '[ "$(research_root "$BP/bwt")" = "$(phys "$BP/bwt")" ]'
+assert "explore command: a submodule writes in its own working directory" '[ "$(research_root "$SUPER/sub")" = "$(phys "$SUPER/sub")" ]'
+assert "explore command: outside a repository it refuses" '[ -z "$(research_root "$NOGIT")" ]'
+assert "explore command: writes go through \${dir:?} so an empty dir cannot write" 'grep -q "\${dir:?}" "$AIKIT/workflow/agents/explore.md"'
+OUT=$(fire lead1 Agent explore "Look.
+$DEC
+## Earlier research
+- .agents/research/t/own.md" "$BP/bwt")
+assert "brief gate: a bare-repo worktree finds its own research" '[ -z "$OUT" ]'
+OUT=$(fire lead1 Agent explore "Look.
+$DEC
+## Earlier research
+- .agents/research/t/x.md" "$BP/bwt")
+assert "brief gate: the parent of a bare repo is not the research folder" '[[ "$OUT" == *"t/x.md"* ]]'
+OUT=$(fire lead1 Agent explore "Look.
+$DEC
+## Earlier research
+- .agents/research/t/x.md" "$SUPER/sub")
+assert "brief gate: a submodule does not read research under .git/modules" '[[ "$OUT" == *"t/x.md"* ]]'
 
 echo "=== brief-gate: skipped dirs and timing ==="
 # section: brief-gate-prune
@@ -306,6 +439,15 @@ mkdir -p "$NOJQ"
 for b in bash cat awk; do ln -sf "$(command -v "$b")" "$NOJQ/$b"; done
 RAW=$(printf '%s' '{"session_id":"lead1","tool_name":"Agent","tool_input":{"subagent_type":"builder","prompt":"x"}}' | PATH="$NOJQ" "$NOJQ/bash" "$HOOK" 2>&1; echo "rc=$?")
 assert "without jq: silent pass" '[ "$RAW" = "rc=0" ]'
+
+echo "=== brief-gate: shared lib ==="
+# section: brief-gate-lib
+for h in brief-gate report-gate; do
+  assert "$h reads the role through the shared lib, no own copy" '! grep -qF "index(\$0, \"role: \")" "$AIKIT/workflow/bin/hooks/$h.sh" && grep -q "hook-common.sh" "$AIKIT/workflow/bin/hooks/$h.sh"'
+done
+for f in hooks/brief-gate.sh ai-kit-nested-config.sh; do
+  assert "$f has no own prune list" '! grep -q "name node_modules" "$AIKIT/workflow/bin/$f"'
+done
 
 echo "=== brief-gate: plugin delivery ==="
 # section: brief-gate-plugin

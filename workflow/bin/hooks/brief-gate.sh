@@ -6,8 +6,11 @@
 # reuse" (ADR-0021). "none" is a valid entry. A build or design brief must also
 # name the rule files in nested .claude/rules/ directories, or say per directory
 # "<dir>: none apply", because a lead at the repo root never loads them.
-# Each .agents/research/ path in the "Earlier research" block must exist in the
-# repo or its main checkout; a ".." segment never counts. Form only: it does not judge whether the entries are true or complete.
+# Each .agents/research/ path in the "Earlier research" block (up to the next
+# heading or block label; a path may hold spaces) must exist in the repo or its
+# main checkout; a ".." segment never counts. Form only: it does not judge
+# whether the entries are true or complete. An explore denial also asks for a
+# "## Dropped" section, which bin/hooks/report-gate.sh requires of the report.
 #
 # One denial names every missing part. Other subagent types, non-lead sessions
 # and spawns from inside a subagent pass. Always exits 0; fails open (silent)
@@ -22,24 +25,21 @@ field() { jq -r "$1 // empty | strings" <<<"$payload" 2>/dev/null; }
 [ -n "$(field .agent_id)" ] && exit 0
 session="$(field .session_id)"
 [ -n "$session" ] || exit 0
-claim="${HOME}/.config/ai-kit/claims/${session//[^A-Za-z0-9_-]/_}.md"
-[ -f "$claim" ] || exit 0
-role="$(awk '
-  NR==1 && /^---$/ { fm=1; next }
-  fm && /^---$/ { exit }
-  fm && index($0, "role: ") == 1 { print substr($0, 7); exit }
-' "$claim" 2>/dev/null)"
-[ "$role" = "lead" ] || exit 0
+lib="$(cd "$(dirname "$0")" && pwd)/../lib"
+# shellcheck source=../lib/hook-common.sh
+. "$lib/hook-common.sh" 2>/dev/null || exit 0
+[ "$(claim_role "$session")" = "lead" ] || exit 0
 
 type="$(field .tool_input.subagent_type)"
 case "$(printf '%s' "${type##*:}" | tr '[:upper:]' '[:lower:]')" in
   builder|designer) blocks=("Decisions in force" "Earlier research" "Existing to reuse"); build=1 ;;
-  explore) blocks=("Decisions in force" "Earlier research"); build=0 ;;
+  explore) blocks=("Decisions in force" "Earlier research"); build=0; explore=1 ;;
   *) exit 0 ;;
 esac
 prompt="$(field .tool_input.prompt)"
+prompt="${prompt//$'\r'/}"
 # shellcheck source=../lib/has-block.sh
-. "$(cd "$(dirname "$0")" && pwd)/../lib/has-block.sh" 2>/dev/null || exit 0
+. "$lib/has-block.sh" 2>/dev/null || exit 0
 
 what() {
   case "$1" in
@@ -57,7 +57,7 @@ done
 re_escape() { printf '%s' "$1" | sed 's/[][\.*^$+?(){}|]/\\&/g'; }
 # names <path>: brief lines naming path whole or under the repo root, not as the tail of a longer path.
 names() {
-  grep -E "(^|[^[:alnum:]_./-]|$roots)$(re_escape "$1")([^[:alnum:]_/-]|\$)" <<<"$prompt"
+  grep -E "(^|[^[:alnum:]_./-]|$roots)(\./)?$(re_escape "$1")([^[:alnum:]_/-]|\$)" <<<"$prompt"
 }
 
 cwd="$(field .cwd)"; cwd="${cwd:-$PWD}"
@@ -65,26 +65,57 @@ root=""
 cdup="$(git -C "$cwd" rev-parse --show-cdup 2>/dev/null)" && root="$(cd "$cwd/$cdup" 2>/dev/null && pwd)" || root=""
 [ -n "$root" ] && roots="$(re_escape "$root/")|$(re_escape "$(cd "$root" && pwd -P)/")"
 
+# The main checkout, which holds the research folder (same resolution as workflow/agents/explore.md):
+# a submodule's own working dir, the parent of a normal .git, else this worktree's root (a bare repo).
+main_checkout() {
+  local common wt
+  common="$(git -C "$cwd" rev-parse --path-format=absolute --git-common-dir 2>/dev/null)" || return 1
+  if wt="$(git --git-dir="$common" config core.worktree 2>/dev/null)"; then (cd "$common" && cd "$wt" && pwd)
+  elif [ "${common##*/}" = .git ]; then dirname "$common"
+  else printf '%s\n' "$root"
+  fi
+}
+
+# found <path>: an existing research path inside the repo or its main checkout, without a ".." segment.
+# Builtins only: it runs once per word of the text after a missing path.
+dotdot='(^|/)\.\.(/|$)'
+found() {
+  [[ $1 =~ $dotdot ]] && return 1
+  case "$1" in
+    /*) [[ $1 =~ $inside ]] && [ -e "$1" ] ;;
+    *) [ -e "$root/$1" ] || [ -e "$main/$1" ] ;;
+  esac
+}
+
 notfound=()
 if [ -n "$root" ]; then
-  # Research lives in the main checkout, shared by its linked worktrees.
-  main="$(cd "$cwd" && cd "$(git rev-parse --git-common-dir)/.." 2>/dev/null && pwd)" || main="$root"
-  inside="$roots|$(re_escape "$main/")|$(re_escape "$(cd "$main" && pwd -P)/")"
-  while IFS= read -r p; do
-    p="${p%[.:]}"
-    if grep -qE '(^|/)\.\.(/|$)' <<<"$p"; then notfound+=("$p"); continue; fi
-    case "$p" in
-      /*) grep -qE "^($inside)" <<<"$p" && [ -e "$p" ] || notfound+=("$p") ;;
-      *) [ -e "$root/$p" ] || [ -e "$main/$p" ] || notfound+=("$p") ;;
-    esac
-  done < <(
-    # The "Earlier research" block: its heading or label line up to the next heading or bold label, bulleted or not.
-    awk '
-      { s = tolower($0); sub(/^[ \t#*>_-]*/, "", s) }
-      inblock && (/^[ \t]*#/ || /^[ \t]*([-*+][ \t]+)?\*\*[A-Za-z][^*]*(:\*\*|\*\*[ \t]*:)/) { exit }
-      inblock { print; next }
-      index(s, "earlier research") == 1 && substr(s, 17) ~ /^[*_ \t]*(:|$)/ { inblock = 1; print }
-    ' <<<"$prompt" | grep -oE "[^][[:space:]\`\"'()<>,;|]*\.agents/research/[^][[:space:]\`\"'()<>,;|]*" | sort -u)
+  main="$(main_checkout)" && [ -n "$main" ] || main="$root"
+  main_p="$(cd "$main" && pwd -P)"
+  inside="^($roots|$(re_escape "$main/")|$(re_escape "$main_p/"))"
+  research="$(block_text "Earlier research" <<<"$prompt")"
+  # Repo prefixes go first, so an absolute path whose repo path holds a space reads as relative.
+  for pre in "$(cd "$root" && pwd -P)/" "$root/" "$main_p/" "$main/"; do research="${research//"$pre"/}"; done
+  while IFS= read -r c; do
+    [ -n "$c" ] || continue
+    # A path may hold spaces: any run of up to 40 leading words that exists passes, stopping at a
+    # word that ends in ":" (the cap keeps long prose linear). A missing one is named up to its
+    # last word with a "/".
+    read -ra words <<<"$c"
+    p=""; name=""; n=0
+    for w in "${words[@]}"; do
+      found "${p:+$p }${w%[.:,]}" && continue 2
+      p="${p:+$p }$w"
+      { [ -z "$name" ] || [[ $w == */* ]]; } && name="$p"
+      [[ $w == *: ]] && break
+      n=$((n + 1)); [ "$n" -ge 40 ] && break
+    done
+    notfound+=("${name%[.:,]}")
+  done < <({
+    grep -oE '`[^`]*\.agents/research/[^`]*`|"[^"]*\.agents/research/[^"]*"' <<<"$research" | sed 's/^.//; s/.$//'
+    sed -E 's/`[^`]*`//g; s/"[^"]*"//g' <<<"$research" |
+      awk -v re="[^ \t'()<>,;|]*\\.agents/research/" '{ gsub(re, "\n&"); print }' |
+      grep -oE "[^][[:space:]\`\"'()<>,;|]*\.agents/research/[^][\`\"'()<>,;|]*"
+  } | sort -u)
 fi
 
 unnamed=()
@@ -101,11 +132,8 @@ if [ "$build" -eq 1 ] && [ -n "$root" ] &&
     [ "$covered" -eq 0 ] && grep -qiw 'none' <<<"$(names "$dir")" && covered=1
     [ "$covered" -eq 0 ] && unnamed+=("${files[@]}")
   done < <(
-    # Same prune list as bin/ai-kit-nested-config.sh.
-    cd "$root" && find . -mindepth 1 \
-      \( -path ./.claude -o -path '*/.agents/worktrees' -o -path '*/.claude/worktrees' \
-         -o -name node_modules -o -name vendor -o -name .git -o -name dist -o -name build -o -name fixtures \) -prune \
-      -o -path '*/.claude/rules' -print -prune 2>/dev/null | sort)
+    # shellcheck disable=SC2154 # nested_prune comes from hook-common.sh
+    cd "$root" && find . -mindepth 1 "${nested_prune[@]}" -o -path '*/.claude/rules' -print -prune 2>/dev/null | sort)
 fi
 
 [ "${#missing[@]}" -eq 0 ] && [ "${#notfound[@]}" -eq 0 ] && [ "${#unnamed[@]}" -eq 0 ] && exit 0
@@ -123,6 +151,7 @@ if [ "${#unnamed[@]}" -gt 0 ]; then
   list="$(printf '%s, ' "${unnamed[@]}")"
   reason+=" Nested rule files not named: ${list%, }. Under \"Existing to reuse\", name the ones that apply, or write \"<dir>/.claude/rules: none apply\" per directory."
 fi
+[ "${explore:-0}" -eq 1 ] && reason+=" Also ask for a \"## Dropped\" section in the report: the report gate sends an explore report without one back once."
 jq -n --arg r "$reason" \
   '{hookSpecificOutput: {hookEventName: "PreToolUse", permissionDecision: "deny", permissionDecisionReason: $r}}'
 exit 0
