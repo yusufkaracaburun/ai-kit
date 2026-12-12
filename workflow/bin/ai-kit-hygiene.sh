@@ -11,6 +11,7 @@
 #   9. ai-kit-tsc-incremental.sh — does a tsc --noEmit typecheck build incrementally
 #  10. ai-kit-upstream-drift.sh  — vendored upstreams that moved past their pin
 #                                  (ai-kit repo only — consumer projects vendor nothing)
+#  11. ai-kit-nested-config.sh   — rules, skills or a setup marker below the repo root
 #
 # Exit code = max of the sections (0 clean, 1 warn, 2 block).
 set -uo pipefail
@@ -22,7 +23,7 @@ AIKIT="$(resolve_ai_kit_root "$SCRIPT_BIN")"
 
 usage() {
   cat <<USAGE
-Usage: $0 [path] [--skip-doctor] [--skip-dedupe] [--skip-symmetry] [--skip-memory] [--skip-repo-skills] [--skip-context-lean] [--skip-test-ci] [--skip-tsc-incremental] [--skip-upstream-drift]
+Usage: $0 [path] [--skip-doctor] [--skip-dedupe] [--skip-symmetry] [--skip-memory] [--skip-repo-skills] [--skip-context-lean] [--skip-secrets-gate] [--skip-test-ci] [--skip-tsc-incremental] [--skip-upstream-drift] [--skip-nested-config]
 
 Runs ai-kit hygiene checks against the given project path (default: cwd).
 Exit code = max of the section exit codes (0 clean, 1 warn, 2 block).
@@ -40,6 +41,7 @@ SKIP_SECRETS_GATE=0
 SKIP_TEST_CI=0
 SKIP_TSC_INCREMENTAL=0
 SKIP_UPSTREAM_DRIFT=0
+SKIP_NESTED_CONFIG=0
 
 for arg in "$@"; do
   case "$arg" in
@@ -54,6 +56,7 @@ for arg in "$@"; do
     --skip-test-ci) SKIP_TEST_CI=1 ;;
     --skip-tsc-incremental) SKIP_TSC_INCREMENTAL=1 ;;
     --skip-upstream-drift) SKIP_UPSTREAM_DRIFT=1 ;;
+    --skip-nested-config) SKIP_NESTED_CONFIG=1 ;;
     -*) echo "unknown flag: $arg" >&2; usage >&2; exit 2 ;;
     *)  PROJECT_PATH="$arg" ;;
   esac
@@ -140,6 +143,12 @@ if [ "$SKIP_UPSTREAM_DRIFT" -eq 0 ] && [ -f "$PROJECT_PATH/standards/external/ve
   section "upstream-drift (vendored copies vs upstream pin)"
   bash "$AIKIT/bin/ai-kit-upstream-drift.sh" "$PROJECT_PATH"
   record "$?" "upstream-drift"
+fi
+
+if [ "$SKIP_NESTED_CONFIG" -eq 0 ]; then
+  section "nested-config (agent config below the repo root)"
+  bash "$AIKIT/bin/ai-kit-nested-config.sh" "$PROJECT_PATH"
+  record "$?" "nested-config"
 fi
 
 section "summary"
