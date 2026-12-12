@@ -1,5 +1,16 @@
 # Changelog
 
+## 2.47.0 — 2026-12-12
+
+The lead can now cut a branch from master, and the hook tests are much lighter.
+
+### Changed
+
+- The review gate lets a push of an unapproved tree through only when it creates a new branch on the remote: `<remote>/<branch>:refs/heads/<new>`, with no `+`, the push alone in the command, one push URL, no `-c`, `--config-env` or `GIT_CONFIG` on the call, and the remote reporting the branch absent. `--config-env <v>` and `-c alias.*` no longer hide a push.
+- The lead guard lets the lead push `src:dst` and append (`>>`) to its own docs, so a lead can cut an epic branch from master.
+- `issue-meta` takes `owner/repo#N` and sets no issue type on a user-owned repo.
+- The hook tests keep one case per rule or bypass class and drop prose-presence checks; the lead-guard cases run 2 at a time. A run of about 1,400 cases had overloaded the laptop.
+
 ## 2.46.0 — 2026-12-12
 
 The lead contract now rests on three checkpoints, each checked by a hook: the brief a lead sends out, the report that comes back, and the reply to the owner. The first terminal session on a set-up project is the lead, and a lead commits, pushes and merges itself. Read the upgrade notes below before you update.
