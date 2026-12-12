@@ -257,8 +257,8 @@ deny "mkdir -p d"
 deny "ln -s a b"
 allow "ls -ln"
 deny "git switch main"
-deny "git tag v1.0"
-deny "git tag -a v1.0 -m x"
+allow "git tag v1.0"
+allow "git tag -a v1.0 -m x"
 deny "git tag -d v1.0"
 allow "git tag"
 allow "git tag -l"
@@ -307,7 +307,9 @@ flush
 echo "=== lead-guard: coordination rights ==="
 # section: lead-guard-coordination
 REPO="$TMP_H/repo" OUTSIDE="$TMP_H/outside" SCRATCH="$TMP_H/tmpdir/s"
-mkdir -p "$REPO/docs/sub" "$REPO/.agents/memory" "$OUTSIDE" "$SCRATCH/d"
+mkdir -p "$REPO/docs/sub" "$REPO/.agents/memory" "$OUTSIDE" "$SCRATCH/d" "$REPO/src/tests" "$REPO/tests/Unit" "$REPO/test"
+touch "$REPO/src/a.ts" "$REPO/src/a.test.ts" "$REPO/src/b.spec.ts" "$REPO/tests/Unit/FooTest.php" "$REPO/test/widget_test.dart" "$SCRATCH/xTest.php" "$SCRATCH/x.test.ts"
+ln -s "$SCRATCH/x.test.ts" "$REPO/src/link.test.ts"
 git -C "$REPO" init -q
 git -C "$REPO" -c user.name=t -c user.email=t@t commit -q --allow-empty -m init
 git -C "$REPO" worktree add -q "$TMP_H/wt" 2>/dev/null
@@ -565,6 +567,88 @@ done
 # reads that only quote a deploy or suite name
 for a in 'grep -n "x; deploy" a.md' 'rg "|deploy" .' 'echo "a|deploy"' "grep -rn 'run-all.sh' tests" 'gh workflow list'; do ok "$a"; done
 
+# the project's own checks: one test file, lint or type check, release
+for a in 'vitest run src/a.test.ts' 'npx vitest run src/a.test.ts --reporter=dot' 'pnpm vitest run src/a.test.ts' \
+  'pnpm exec vitest run src/b.spec.ts' "npx vitest run 'src/a.test.ts'" 'yarn jest src/a.test.ts --ci' 'bunx jest src/a.test.ts' \
+  'bun x jest --runInBand src/a.test.ts' 'node_modules/.bin/jest src/a.test.ts' "npx jest $REPO/src/a.test.ts" \
+  'vendor/bin/pest tests/Unit/FooTest.php' './vendor/bin/phpunit tests/Unit/FooTest.php' 'pest tests/Unit/FooTest.php --compact' \
+  'php artisan test tests/Unit/FooTest.php' 'flutter test --no-pub test/widget_test.dart' 'dart test test/widget_test.dart' 'cd src && npx vitest run a.test.ts'; do ok "$a"; done
+for a in 'npx vitest run' 'npx vitest src/a.test.ts' 'vitest src/a.test.ts' 'npx vitest run src/a.test.ts --watch' 'vitest run -w src/a.test.ts' \
+  'npx vitest --ui' 'npx vitest run src' 'npx vitest run src/tests' 'npx vitest run src/a.test.ts src/b.spec.ts' "npx vitest run 'src/*.test.ts'" \
+  'npx vitest run src/*.test.ts' 'npx vitest run src/a.ts' 'npx vitest run src/gone.test.ts' 'npx vitest run $F' \
+  'npx vitest run "$(ls src/*.test.ts | head -1)"' 'npx jest' 'npx jest --watch src/a.test.ts' 'npx jest --coverage src/a.test.ts' \
+  'vendor/bin/pest' 'vendor/bin/pest tests/Unit' 'vendor/bin/pest --parallel tests/Unit/FooTest.php' 'php artisan test' \
+  'php artisan test --filter=Foo tests/Unit/FooTest.php' 'php artisan test --filter=Foo --filter=Bar' 'php artisan test --filter=$X' \
+  'php artisan test --parallel --filter=Foo' 'php artisan test --filter=FooTest' 'php artisan test --filter FooTest' \
+  'php artisan test --filter=.' 'php artisan test --filter=Test' 'php artisan test --filter=e' 'php artisan test --filter Test' \
+  'flutter test test/widget_test.dart' 'npx vitest run src/../src/a.test.ts' "vendor/bin/phpunit $SCRATCH/xTest.php" \
+  "cd $SCRATCH && npx vitest run x.test.ts" "npx vitest run $SCRATCH/x.test.ts" 'php artisan migrate' 'flutter test' 'flutter test test' 'dart test' \
+  'npx -y vitest run src/a.test.ts' 'npx --yes jest src/a.test.ts' 'npx vitest@latest run src/a.test.ts' 'npx pest tests/Unit/FooTest.php' \
+  'vendor/bin/vitest run src/a.test.ts' 'npx vendor/bin/pest tests/Unit/FooTest.php' 'npm exec vitest run src/a.test.ts' \
+  'XDEBUG_MODE=off vendor/bin/pest tests/Unit/FooTest.php' 'npx vitest run src/a.test.ts && npm test' \
+  'npx vitest run src/a.test.ts; vendor/bin/pest' 'npx vitest run src/a.test.ts > src/out.txt' 'npx vitest run src/a.test.ts | tee src/out.txt' \
+  'nice -n 10 npx vitest run src/a.test.ts'; do
+  no "$a"
+done
+for a in 'npx eslint src/a.ts src/b.spec.ts' 'eslint .' 'pnpm eslint --max-warnings=0 src' 'npx tsc --noEmit' \
+  'tsc --noEmit -p tsconfig.app.json' 'npx prettier --check src' 'vendor/bin/pint --test' 'vendor/bin/phpstan analyse' \
+  'vendor/bin/phpstan analyse --memory-limit=1G src' 'dart analyze' 'flutter analyze' 'pnpm lint' 'pnpm run typecheck' \
+  'npm run lint' 'yarn lint' 'yarn run typecheck' 'bun run lint'; do ok "$a"; done
+for a in 'npx eslint --fix src' 'eslint --fix-dry-run src' 'eslint -o out.txt src' 'eslint --output-file out.txt src' \
+  'npx eslint "src/*.ts"' 'npx eslint $DIR' 'npx tsc' 'tsc -p tsconfig.json' 'npx prettier --write src' 'prettier --check -w src' \
+  'prettier src' 'vendor/bin/pint' 'pint src' 'vendor/bin/phpstan analyse --generate-baseline' 'vendor/bin/phpstan' \
+  'flutter analyze --watch' 'pnpm lint --fix' 'npm run lint -- --fix' 'pnpm run lint:fix' 'npm lint' \
+  'npx eslint src && npx eslint --fix src' 'pnpm lint; pnpm lint --fix' 'nice eslint --fix src' 'env prettier --write src'; do
+  no "$a"
+done
+for a in 'gh release create v1.2.0' 'gh release create v1.2.0 --title "v1.2.0" --notes-file notes.md dist/app.zip' 'git tag v1.2.0' \
+  'git tag -a v1.2.0 -m "Release v1.2.0"' 'git tag v1.2.0 && git push origin v1.2.0' 'git push origin --tags' \
+  'npx release-it' 'npx release-it minor --ci' 'pnpm release-it patch'; do ok "$a"; done
+for a in 'gh release create $TAG' 'gh release create v1 --notes "$(git log)"' 'gh release delete v1' 'git tag -d v1.2.0' \
+  'git tag --delete v1.2.0' 'git tag -f v1.2.0' 'git tag --force v1.2.0' 'git tag -a -f v1.2.0 -m x' 'git tag v1.2.0 HEAD~1' 'git tag $T' \
+  'git tag v1 ; git tag -d v2' 'git push -f origin v1.2.0' 'git push origin +v1.2.0' 'git push origin :v1.2.0' \
+  'npx release-it --no-git.requireCleanWorkingDir' 'npx release-it 2.0.0' 'npx -y release-it'; do
+  no "$a"
+done
+# end-to-end runs, builds and installs, bare and behind a wrapper
+for a in 'npx playwright test' 'playwright test' 'patrol test' 'maestro test f.yaml' 'vite build' 'npx next build' 'astro build' \
+  'flutter build ios' 'npm run build' 'pnpm install' 'yarn add x' 'bun install' 'npm ci' \
+  'nice -n 10 npx playwright test' 'env CI=1 npx playwright test' 'time pnpm exec playwright test' 'timeout 600 npx playwright test' \
+  'bash -c "npx playwright test"' "sh -c 'pnpm build'" 'nice patrol test' 'env maestro test f.yaml' 'nohup pnpm install' \
+  'nice -n 10 npm run build' 'time vite build' 'env next build' 'timeout 60 astro build' 'nice flutter build ios' \
+  'bash -c "flutter build apk"' 'time composer install' 'nice -n 10 vendor/bin/pest' 'env npx vitest'; do
+  no "$a"
+done
+for a in 'npx wrangler whoami' 'pnpm why' 'composer show' 'grep -n "vite build" a.md' 'cat vitest.config.ts'; do ok "$a"; done
+# bun scripts, more installs and builds, shell -c bodies, wrapper flags, release reach
+for a in 'bun run lint --fix' 'bun lint --fix' 'bun lint' 'bun run lint -- --fix' 'bun run lint:fix' 'bun run format' 'bun update' 'bun remove x' \
+  'bun upgrade' 'composer up' 'composer upgrade' 'turbo run build' 'nx run app:build' 'sh -c "cd app && pnpm install"' \
+  'bash -c "echo hi; pnpm build"' 'bash -c "echo hi && npx playwright test"' "bash -c 'X=1 pnpm install'" "sh -c 'nice pnpm install'" \
+  "bash -c '  pnpm install'" 'bash -c "ai-kit-heavy-run.sh pnpm lint"' 'bash -c "npx vitest run src/a.test.ts"' \
+  'env -i pnpm install' 'env -u X pnpm build' "env 'X=1' pnpm install" 'time -p pnpm build' 'nice --adjustment=10 pnpm install' \
+  'gh release create v1 -R o/r' 'gh release create v1 --repo o/r' 'gh release create v1 --repo=o/r' 'gh release create v1 --target abc123' \
+  'gh release create v1 --target=abc123' 'gh release create v1 -F /etc/notes.md' 'gh release create v1 --notes-file ../n.md' \
+  'gh release create v1 --notes-file=/tmp/n.md' 'gh release create v1 /etc/passwd' 'gh release create v1 dist/../../x.zip'; do
+  no "$a"
+done
+for a in 'bash -c "git status"' "sh -c 'echo hi'" 'gh release create v1 -F notes.md dist/app.zip'; do ok "$a"; done
+# a package manager flag with a value behind a wrapper; a test file linked out of the repo
+for a in 'nice -n 10 pnpm --filter web build' 'nice -n 10 pnpm --filter web install' 'nice -n 10 pnpm --filter web test' \
+  'nice -n 10 pnpm --filter web exec vitest run' 'nice -n 10 pnpm -C web install' 'nice -n 10 pnpm --dir web build' \
+  'nice -n 10 npm --prefix web run build' 'nice -n 10 yarn workspace web build' 'env CI=1 pnpm --filter web build' \
+  'time pnpm --filter web build' 'npx vitest run src/link.test.ts'; do
+  no "$a"
+done
+for a in 'pnpm list' 'npm ls' 'pnpm why' 'nice -n 10 pnpm list' 'env CI=1 npm ls' 'time pnpm audit'; do ok "$a"; done
+# an assignment in front of or between wrappers
+for a in 'CI=1 nice pnpm --filter web install' 'CI=1 nice -n 10 pnpm --filter web exec vitest run' \
+  'CI=1 timeout 600 npm --prefix web run build' 'X=1 time pnpm --filter web build' 'CI=1 nice -n 10 pnpm --filter web build' \
+  'nice CI=1 pnpm --filter web build' 'env CI=1 nice pnpm -C web install' 'CI=1 nice npx playwright test' \
+  'CI=1 nice composer install' 'X=1 time vendor/bin/pest'; do
+  no "$a"
+done
+for a in 'CI=1 pnpm list' 'CI=1 nice -n 10 pnpm list'; do ok "$a"; done
+
 # issue cards
 ok 'gh issue create --title "x; y" --body-file /tmp/b.md'
 ok "gh issue edit 3 --add-label 'a (b)'"
@@ -596,7 +680,7 @@ for a in 'GH_HOST=evil.example gh issue comment 3 --body-file /tmp/b.md' \
   'GH_HOST=github.com gh issue comment 3 --body-file /tmp/b.md && git push -f'; do no "$a"; done
 no 'gh pr comment 3 --body x'
 ok 'gh pr merge 3'
-no 'gh release create v1'
+ok 'gh release create v1'
 no 'gh repo edit'
 no "gh issue create --body \"\$(cat <<'EOF'
 x
@@ -713,6 +797,8 @@ OUT=$(raw "$C")
 assert "deny: ${C:0:100}" '[ -n "$OUT" ]'
 assert "deny names the coordination rights" 'grep -q "git add" <<<"$OUT" && grep -q "gh issue" <<<"$OUT"'
 assert "deny names the ship rights" '(for s in "never makes work" "git commit" "git push without force" "gh pr create" "gh pr merge" "close" "docs/adr" "CHANGELOG.md" "one test case file" "shellcheck" "release script" "full suite" "deploy"; do grep -qF "$s" <<<"$OUT" || exit 1; done)'
+assert "deny names the project checks" '(for s in "one test file" "php artisan test" "flutter test --no-pub" "eslint" "tsc --noEmit" "prettier --check" "pint --test" "lint or typecheck script" "gh release create" "git tag" "release-it" "end-to-end runs, builds, installs"; do grep -qF "$s" <<<"$OUT" || exit 1; done)'
+assert "deny drops the artisan filter form" '! grep -qF -- "--filter" <<<"$OUT"'
 
 echo "=== lead-guard: design + browser ==="
 # section: lead-guard-mcp

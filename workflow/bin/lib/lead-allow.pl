@@ -8,7 +8,8 @@
 #       with literal files, `git commit` without -a, --amend or paths, `git push`
 #       without force or delete, `git worktree remove`, `git branch -d`,
 #       `gh issue create|edit|comment|close`, `gh pr create`, `gh pr merge`
-#       without --delete-branch or --admin;
+#       without --delete-branch or --admin, `git tag`, `gh release create`, and a
+#       project's one test file, lint, type check or release-it (check_allowed);
 #     - redirects into those dirs, `-X GET` of `gh api`, and heredoc bodies that
 #       are data.
 #     The hook judges what is left, so a segment this cannot prove stays denied.
@@ -228,6 +229,7 @@ sub git_allowed {
     my $verb = shift @w // '';
     return commit_allowed(\@w) if $verb eq 'commit';
     return push_allowed(\@w)   if $verb eq 'push';
+    return tag_allowed(@w)     if $verb eq 'tag';
     if ($verb eq 'add') {
         shift @w if @w && $w[0] eq '--';
         return if !@w;
@@ -269,10 +271,118 @@ sub push_allowed {
     return 1;
 }
 
+# One new tag, plain or annotated with a message: no delete, force or sign.
+sub tag_allowed {
+    my ($name, $annotate, $msg) = ('', 0, 0);
+    while (defined(my $w = shift)) {
+        if    ($w eq '-a')                          { $annotate++ }
+        elsif ($w eq '-m')                          { $msg++; message(shift) or return }
+        elsif ($name eq '' && defined literal($w)) { $name = $w }
+        else                                        { return }
+    }
+    return $name ne '' && $annotate < 2 && $msg < 2;
+}
+
+# --- one test file, lint or type check, release of the project ----------------
+my %node = map { $_ => 1 } qw(vitest jest eslint tsc prettier release-it);
+my %php  = map { $_ => 1 } qw(pest phpunit pint phpstan);
+
+# The positional words when every flag is in $ok and every word is literal.
+sub args {
+    my ($ok, @w) = @_;
+    my @pos;
+    for (@w) {
+        if (/^-/) { return if !/^(?:$ok)$/ }
+        else      { return if !defined literal($_); push @pos, $_ }
+    }
+    return \@pos;
+}
+
+# The top of the repository the call runs in, behind its symlinks.
+my $top;
+sub repo_top {
+    $top //= do {
+        open(my $git, '-|', 'git', '-C', $cwd, 'rev-parse', '--show-toplevel') or return;
+        chomp(my $t = <$git> // '');
+        close $git && $t ne '' ? Cwd::realpath($t) // '' : '';
+    };
+    return $top ne '' ? $top : ();
+}
+
+# An existing file inside that repository, no directory, with `test` or `spec` in its name.
+sub test_file {
+    my ($t) = literal(shift // '');
+    return if !defined $t || $t !~ m{(?:^|/)[^/]*(?:test|spec)[^/]*$}i || $t =~ m{(?:^|/)\.\.(?:/|$)};
+    $t = defined $base ? "$base/$t" : return if $t !~ m{^/};
+    my ($real, $repo) = (Cwd::realpath($t), repo_top());
+    return defined $real && defined $repo && -f $real && index($real, "$repo/") == 0;
+}
+
+sub one_file { my $p = args(@_) or return; @$p == 1 && test_file($p->[0]) }
+sub needs    { my ($flag, @w) = @_; grep { $_ eq $flag } @w }
+
+my %checks = (
+    vitest => sub { (shift // '') eq 'run' && one_file('--reporter=[\w-]+|--silent', @_) },
+    jest   => sub { one_file('--runInBand|-i|--ci|--silent|--verbose', @_) },
+    pest    => sub { one_file('--compact|--stop-on-failure|--no-coverage|--colors=\w+', @_) },
+    phpunit => sub { one_file('--stop-on-failure|--no-coverage|--colors=\w+|--testdox', @_) },
+    'artisan test' => sub { one_file('--compact|--stop-on-failure|--no-coverage', @_) },
+    'flutter test' => sub { needs('--no-pub', @_) && one_file('--reporter=[\w-]+|--no-pub', @_) },
+    'dart test'    => sub { one_file('--reporter=[\w-]+', @_) },
+    eslint   => sub { args('--quiet|--max-warnings=\d+|--format=[\w-]+|--no-warn-ignored', @_) },
+    tsc      => sub {
+        my @w;
+        while (defined(my $w = shift)) {
+            if ($w =~ /^(?:-p|--project)$/) { defined literal(shift // '') or return }
+            else                            { push @w, $w }
+        }
+        my $p = args('--noEmit|--pretty', @w);
+        return $p && !@$p && needs('--noEmit', @w);
+    },
+    prettier => sub { needs('--check', @_) && args('--check', @_) },
+    pint     => sub { needs('--test', @_) && args('--test', @_) },
+    phpstan  => sub {
+        (shift // '') =~ /^analy[sz]e$/ && args('--no-progress|--memory-limit=\w+|--error-format=\w+|--level=\d', @_);
+    },
+    'dart analyze'    => sub { args('--fatal-infos|--fatal-warnings|--no-fatal-warnings', @_) },
+    'flutter analyze' => sub { args('--fatal-infos|--fatal-warnings|--no-fatal-warnings', @_) },
+    'release-it'      => sub { my $p = args('--ci', @_); $p && @$p <= 1 && !grep { !/^(?:patch|minor|major)$/ } @$p },
+);
+
+# Node tools through npx, pnpm (exec), yarn, bunx, bun x or node_modules/.bin;
+# PHP tools through vendor/bin; either bare. `npx -y` or `npx x@1` may install.
+sub check_allowed {
+    my ($cmd, @w) = @_;
+    return 1 if join(' ', $cmd, @w) =~ /^(?:pnpm(?: run)?|npm run|yarn(?: run)?|bun run) (?:lint|typecheck)$/;
+    my $via = '';
+    if ($cmd =~ /^(?:flutter|dart)$/ || $cmd eq 'php' && ($w[0] // '') eq 'artisan' && shift @w) {
+        $cmd = ($cmd eq 'php' ? 'artisan' : $cmd) . ' ' . (shift @w // '');
+    }
+    elsif ($cmd =~ /^(?:npx|bunx|yarn|pnpm|bun)$/) {
+        shift @w if $cmd eq 'pnpm' && ($w[0] // '') eq 'exec';
+        (shift @w // '') eq 'x' or return if $cmd eq 'bun';
+        ($cmd, $via) = (shift @w // return, 'node');
+    }
+    elsif ($cmd =~ s{^(?:\./)?node_modules/\.bin/}{}) { $via = 'node' }
+    elsif ($cmd =~ s{^(?:\./)?vendor/bin/}{})         { $via = 'php' }
+    my $check = $checks{$cmd} or return;
+    return if $via eq 'node' && !$node{$cmd} || $via eq 'php' && !$php{$cmd};
+    return $check->(@w);
+}
+
 sub gh_allowed {
     my ($noun, $verb, @rest) = @_;
     my @flat = map { tr/"'\\//dr } @rest;
     return if !defined $verb;
+    # a literal tag first; no other repository or target, no file outside the repository
+    if ($noun eq 'release' && $verb eq 'create') {
+        return if !@rest || !defined literal($rest[0]);
+        for (@rest) {
+            if (/^-/) { return if !/^--?[A-Za-z][\w-]*$/ || /^(?:-[A-Za-z]*R|--repo|--target)/ }
+            else      { my ($t) = literal($_); return if !defined $t || $t =~ m{^/|(?:^|/)\.\.(?:/|$)} }
+        }
+        return 1;
+    }
     return !grep { /^--delete/ } @flat if $noun eq 'issue' && $verb =~ /^(?:create|edit|comment)$/;
     return 1 if $noun eq 'issue' && $verb eq 'close' || $noun eq 'pr' && $verb eq 'create';
     return $noun eq 'pr' && $verb eq 'merge' && !grep { /^(?:--(?:delete|admin)|-[A-Za-z]*d)/ } @flat;
@@ -328,7 +438,7 @@ for (my $i = 0; $i < @t; $i += 2) {
         my $proven =
               $cmd eq 'git' ? git_allowed(@w)
             : $cmd eq 'gh'  ? gh_allowed(@w)
-            :                 writes_inside($cmd, @w);
+            :                 writes_inside($cmd, @w) || check_allowed($cmd, @w);
         $kept = '' if $proven;
     }
     if ($kept =~ /^\s*gh\s+api\s/) {

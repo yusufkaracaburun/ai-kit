@@ -10,6 +10,12 @@
 # the session's repo, Chrome screenshots, and the Bash forms that lib/lead-allow.pl
 # proves and takes out before the patterns run. A Bash form it cannot read falls
 # back to the patterns. Without perl nothing is taken out.
+# Project checks it proves: one test file in the repo (vitest run, jest, pest, phpunit,
+# php artisan test, flutter test --no-pub, dart test), eslint without --fix, tsc
+# --noEmit, prettier --check, pint --test, phpstan analyse, dart/flutter analyze, a
+# bare lint or typecheck script, gh release create, git tag [-a -m], release-it;
+# these tools, e2e runs, builds and installs stay work behind nice/env/time/timeout,
+# and anywhere in a shell -c body.
 # Known limits: `gh api -f/-F` without -X writes and passes; a script written to
 # a temp dir can be run from it; the patterns miss `{ git push; }`, if/then and
 # do bodies, `!`, time/env/eval prefixes, a quoted "git", xargs and find -delete.
@@ -70,6 +76,9 @@ tool="$(read_field '.tool_name')"
 # (`npx wrangler d1 list`) and no script runner is named; a help/version flag
 # passes only as the sole argument. HTTP clients pass unless they send a body
 # or method; httpie body items (`a=1`, `n:=1`, `f@x`) imply POST.
+# nice, a shell with flags, env, time, nohup or timeout in front of a command
+WRAPPER="nice([[:space:]]+-n[[:space:]]*-?[0-9]+|[[:space:]]+-[0-9]+|[[:space:]]+--adjustment=-?[0-9]+)?|(ba|z)?sh([[:space:]]+-[A-Za-z]+)*|env([[:space:]]+(-u[[:space:]]+[^-[:space:];&|][^[:space:];&|]*|-[A-Za-z-]+|''|\"\"|[A-Za-z_][A-Za-z0-9_]*=[^[:space:]]*))*|time([[:space:]]+-[A-Za-z]+)*|nohup|timeout([[:space:]]+--?[A-Za-z-]+(=[^[:space:];&|]*|[[:space:]]+[^-[:space:];&|][^[:space:];&|]*)?)*[[:space:]]+[0-9.]+[smhd]?"
+
 segment_is_work() {
   local seg args i w url
   local lead='^[[:space:]$(`]*([A-Za-z_][A-Za-z0-9_]*=[^[:space:]]*[[:space:]]+)*([^[:space:]]*/)?'
@@ -77,11 +86,13 @@ segment_is_work() {
   local runners=' run run-script exec x dlx create '
   local http_write='[[:space:]](-X[[:space:]]*|--request[[:space:]=]+)(POST|PUT|PATCH|DELETE)|[[:space:]]-[A-Za-z]*[dFT]([[:space:]]|$)|[[:space:]]-d[^[:space:]]|--data|--form|--json|--upload-file|--post-|[[:space:]](POST|PUT|PATCH|DELETE)([[:space:]]|$)'
   local httpie_item='^[A-Za-z0-9_.-]+(=[^=]|=$|:=|@)'
+  local wrapped="^[[:space:]\$(\`]*([A-Za-z_][A-Za-z0-9_]*=[^[:space:]]*[[:space:]]+)*(${WRAPPER})[[:space:]]+(.*)$"
   while IFS= read -r seg; do
     seg="${seg%%[)\`]*}"
-    if [[ $seg =~ ${lead}(npx|npm|pnpm|yarn|wrangler)([[:space:]]+(.*))?$ ]]; then
+    while [[ $seg =~ $wrapped ]]; do seg="${BASH_REMATCH[${#BASH_REMATCH[@]} - 1]}"; done
+    if [[ $seg =~ ${lead}(npx|bunx|npm|pnpm|yarn|bun|wrangler)([[:space:]]+(.*))?$ ]]; then
       read -r -a args <<<"${BASH_REMATCH[5]}"
-      [[ ${BASH_REMATCH[3]} == npx && ${#args[@]} -gt 0 && ${args[0]} != -* ]] && args=("${args[@]:1}")
+      [[ ${BASH_REMATCH[3]} == *npx && ${#args[@]} -gt 0 && ${args[0]} != -* ]] && args=("${args[@]:1}")
       [[ ${#args[@]} -eq 1 && " --help --version -h -v " == *" ${args[0]} "* ]] && continue
       w=""
       for ((i = ${#args[@]} - 1; i >= 0; i--)); do
@@ -103,7 +114,7 @@ segment_is_work() {
         fi
       done
     fi
-  done < <(tr ';&|' '\n\n\n' <<<"$1" | grep -E 'npx|npm|yarn|wrangler|curl|wget|http')
+  done < <(tr ';&|' '\n\n\n' <<<"$1" | grep -E 'npx|npm|yarn|bun|wrangler|curl|wget|http')
   return 1
 }
 
@@ -131,10 +142,19 @@ is_work_command() {
   re="${head}(${re#|})${end}"
   # the full suite, the heavy-run queue and deploys, also behind a shell, nice, env,
   # time, nohup or timeout; a quoted script path is judged on the raw text
-  local exe="${head}((nice([[:space:]]+-n[[:space:]]*-?[0-9]+|[[:space:]]+-[0-9]+)?|(ba|z)?sh([[:space:]]+-[A-Za-z]+)*|env([[:space:]]+[A-Za-z_][A-Za-z0-9_]*=[^[:space:]]*)*|time|nohup|timeout([[:space:]]+--?[A-Za-z-]+(=[^[:space:];&|]*|[[:space:]]+[^-[:space:];&|][^[:space:];&|]*)?)*[[:space:]]+[0-9.]+[smhd]?)[[:space:]]+([^[:space:];&|]*/)?)*"
+  local exe="${head}((${WRAPPER})[[:space:]]+([^[:space:];&|]*/)?)*"
   local script="(run-all\.sh|ai-kit-heavy-run\.sh|[^[:space:];&|/\"']*deploy[^[:space:];&|/\"']*)"
   local heavy="${exe}${script}${end}" heavy_quoted="${exe}[\"']([^\"']*/)?${script}[\"']${end}"
   local deploy="${exe}(dep|kamal|fly|flyctl|envoy|firebase|netlify|vercel|serverless|sls|cap)[[:space:]]([^;&|]*[[:space:]])?deploy${end}"
+  # test runners, linters, e2e, builds and installs behind the same wrappers;
+  # the one-file, lint and release forms lead-allow.pl proved are gone by now
+  local pm='((npx|bunx|pnpm|yarn|bun|npm)([[:space:]]+(exec|x|dlx|-[^[:space:];&|]+))*[[:space:]]+([^[:space:];&|]*/)?)?'
+  local tool="${pm}(playwright|patrol|maestro|vitest|jest|pest|paratest|phpunit|eslint|prettier|pint|tsc|phpstan|release-it|dart|php[[:space:]]+artisan|(vite|next|astro|nuxt|ng|tsup|webpack)[[:space:]]+build|turbo[[:space:]]+(run[[:space:]]+)?build|nx[[:space:]]+(run|run-many|affected|build|test)|flutter[[:space:]]+(test|build|run|pub|analyze))@E@"
+  tool+="|(npm|pnpm|yarn|bun)([[:space:]]+(run|run-script|-[^[:space:];&|]+))*[[:space:]]+(build|install|i|ci|add|test|update|upgrade|up|remove|rm|uninstall)@E@|composer[[:space:]]+(install|update|require|up|upgrade|u|remove)@E@"
+  local checks="${exe}(${tool//@E@/$end})"
+  # a shell -c body counts as work when a runner, build or install word appears anywhere in it
+  local names='npx|bunx|npm|pnpm|yarn|bun|vitest|jest|playwright|patrol|maestro|pest|paratest|phpunit|eslint|prettier|pint|tsc|phpstan|release-it|artisan|flutter|dart|composer|vite|next|astro|nuxt|turbo|nx|gradlew?|xcodebuild|run-all\.sh|ai-kit-heavy-run\.sh'
+  local shell_body="${exe}[\"']([^\"']*[^A-Za-z0-9_.\"'-])?($names)([^A-Za-z0-9_.-]|\$)"
 
   # App Store Connect and Google Play CLIs: reads pass, everything else writes
   local asc="${head}(asc|gplay) " asc_read="${head}(asc|gplay) .* (get|list|read)"
@@ -172,6 +192,7 @@ is_work_command() {
     [[ ${BASH_REMATCH[4]} =~ $write_call ]] && return 0
   shopt -s nocasematch
   [[ $unquoted =~ $re || $unquoted =~ $heavy || $cmd =~ $heavy_quoted || $unquoted =~ $deploy ]] && return 0
+  [[ $unquoted =~ $checks || $cmd =~ $shell_body ]] && return 0
   [[ $cmd =~ $asc ]] && ! [[ $cmd =~ $asc_read ]] && return 0
   [[ $unquoted =~ $apply ]] && ! [[ $unquoted =~ $apply_read ]] && return 0
   [[ $stripped =~ $redirect ]] && return 0
@@ -249,7 +270,7 @@ case "$tool" in
   *) exit 0 ;;
 esac
 
-msg="lead-guard: this session is lead (claim role=lead). The lead dispatches, coordinates and ships, it never makes work. $tool is work: hand it to a subagent (ai:builder for code, ai:designer for Paper designs and UI, general-purpose for CLI, browser and store consoles; the subagent default model applies; pass model only when another one fits the task). The lead keeps file reads, status commands, MCP reads, screenshots, peer messages, claims, memos, .claude/settings*.json edits, CONTEXT.md, docs/decisions.md, docs/roadmap.md, docs/adr/*.md and tracked CHANGELOG.md edits, git add of literal files, git commit of the staged tree (no -a, --amend or paths), git push without force or delete, git worktree remove and git branch -d without force, gh issue create/edit/comment/close, gh pr create and gh pr merge (no --delete-branch or --admin), board moves through ai-kit-issue-meta.sh, one test case file (bash tests/bin/cases/<name>.sh), shellcheck and the release script. Code, tests, rules, skills, the full suite, heavy runs and deploy commands stay work; browser actions and package runners count as work. Not the lead for this repo? \`ai-kit-claim.sh set role=build\`."
+msg="lead-guard: this session is lead (claim role=lead). The lead dispatches, coordinates and ships, it never makes work. $tool is work: hand it to a subagent (ai:builder for code, ai:designer for Paper designs and UI, general-purpose for CLI, browser and store consoles; the subagent default model applies; pass model only when another one fits the task). The lead keeps file reads, status commands, MCP reads, screenshots, peer messages, claims, memos, .claude/settings*.json edits, CONTEXT.md, docs/decisions.md, docs/roadmap.md, docs/adr/*.md and tracked CHANGELOG.md edits, git add of literal files, git commit of the staged tree (no -a, --amend or paths), git push without force or delete, git worktree remove and git branch -d without force, gh issue create/edit/comment/close, gh pr create and gh pr merge (no --delete-branch or --admin), board moves through ai-kit-issue-meta.sh, one test case file (bash tests/bin/cases/<name>.sh), shellcheck and the release script, and in any project one test file (vitest run, jest, pest, phpunit, php artisan test, flutter test --no-pub, dart test), a lint or type check (eslint without --fix, tsc --noEmit, prettier --check, pint --test, phpstan analyse, dart or flutter analyze, a lint or typecheck script) and a release (gh release create, git tag, release-it). Code, tests, rules, skills, the full suite, end-to-end runs, builds, installs, heavy runs and deploy commands stay work; browser actions and package runners count as work. Not the lead for this repo? \`ai-kit-claim.sh set role=build\`."
 [ "$tool" = Bash ] && msg+=" Writing a memo or temp file (.agents/memory, .planning, ~/.claude, /tmp)? Redirects, mkdir, touch, sed -i, cp and rm pass there with literal paths (\$HOME, \$TMPDIR and ~ resolve, recursive rm in temp dirs only); or use the Write tool. Issue text: --body-file. Every segment of a compound command must pass."
 # bash 3.2 splits a long command in seconds, and a hook that times out allows
 if [ "$tool" = Bash ] && [ "${#cmd}" -le 2000 ]; then
