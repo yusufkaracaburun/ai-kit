@@ -136,6 +136,8 @@ The rule existed and was skipped. More prose would be skipped the same way.
   runs it, a migration's dry run first under the same GO: `--pretend` for
   Laravel, `--dry-run` where the command has one) or NOGO (the owner
   gets the `!` command); a denial stays final (deployment-on-demand rule).
+  The NOGO `!` command stays under 80 characters with relative paths, so a
+  terminal does not wrap it into two commands.
 - The Bash patterns have known gaps and one false deny (#199).
 
 **Consensus with the live leads.** On 2026-10-10 the three live lead sessions
