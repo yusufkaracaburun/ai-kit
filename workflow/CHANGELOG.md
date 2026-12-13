@@ -1,5 +1,16 @@
 # Changelog
 
+## 2.48.0 — 2026-12-13
+
+Owner-approved actions such as migrations are now asked as GO or NOGO, and the lead guard and nudge got three fixes.
+
+### Changed
+
+- Every owner-approved action is asked as GO (an agent runs it, a migration dry run first under the same GO) or NOGO (the owner gets the `!` line). Denials stay final.
+- The lead guard lets `COMMIT_INTENT=<literal>` precede an allowed git command, because a project pre-commit hook asks for it on multi-scope commits. It is an allowlist: a denylist let `SHELLOPTS=noexec` skip every hook.
+- The lead guard allows `git add` of a tracked file that was deleted on disk.
+- `lead-nudge` re-points `plugin-current` at the next prompt when its own version is strictly newer, so scripts called through it stop running the old version after `/reload-plugins`.
+
 ## 2.47.0 — 2026-12-12
 
 The lead can now cut a branch from master, and the hook tests are much lighter.
