@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.48.1 — 2026-12-13
+
+- deployment-on-demand: the owner's NOGO `!` command stays under 80 characters with relative paths from the repo root, so a terminal does not wrap it into two commands.
+
 ## 2.48.0 — 2026-12-13
 
 Owner-approved actions such as migrations are now asked as GO or NOGO, and the lead guard and nudge got three fixes.
