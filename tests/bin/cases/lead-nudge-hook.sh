@@ -73,6 +73,23 @@ assert "no role + live peer asks to register" '[[ "$OUT" == "No role in your ai-
 OUT=$(fire build1 "wat is de status")
 assert "role=build stays silent with live peer" '[ -z "$OUT" ]'
 
+echo "=== lead-nudge: re-points plugin-current after /reload-plugins ==="
+# section: lead-nudge-plugin-current
+CACHE="$TMP_H/.claude/plugins/cache/m/ai"
+mkdir -p "$CACHE/1.0.0" "$CACHE/2.0.0/bin" "$CACHE/3.0.0"
+cp -R "$AIKIT/bin/hooks" "$AIKIT/bin/lib" "$CACHE/2.0.0/bin/"
+CACHE="$(cd "$CACHE" && pwd -P)"
+PC="$TMP_H/.config/ai-kit/plugin-current"
+mkdir -p "${PC%/*}" && ln -sfn "$CACHE/1.0.0" "$PC"
+HOOK="$CACHE/2.0.0/bin/hooks/lead-nudge.sh" fire build1 "x" >/dev/null
+assert "a newer plugin's hook re-points a stale plugin-current" '[ "$(readlink "$PC")" = "$CACHE/2.0.0" ]'
+ln -sfn "$CACHE/3.0.0" "$PC"
+HOOK="$CACHE/2.0.0/bin/hooks/lead-nudge.sh" fire build1 "x" >/dev/null
+assert "an older plugin's hook leaves a newer plugin-current alone" '[ "$(readlink "$PC")" = "$CACHE/3.0.0" ]'
+mkdir -p "$TMP_H/other/2.0.0" && ln -sfn "$TMP_H/other/2.0.0" "$PC"
+HOOK="$CACHE/2.0.0/bin/hooks/lead-nudge.sh" fire build1 "x" >/dev/null
+assert "the same version on another path does not flip plugin-current" '[ "$(readlink "$PC")" = "$TMP_H/other/2.0.0" ]'
+
 echo "=== lead-nudge: failure safety ==="
 # section: lead-nudge-safety
 set +e

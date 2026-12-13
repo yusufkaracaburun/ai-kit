@@ -105,7 +105,7 @@ After all tests pass, look for refactor candidates (the tdd skill's `refactoring
 
 ## Migrations
 
-If your change adds or edits a database migration: **stop after writing it.** Report that the user must run the migration themselves before you continue. Do not run it. Do not assume the schema is live.
+If your change adds or edits a database migration: **stop after writing it.** Report that the migration needs the owner's GO or NOGO before you continue. Do not run it. Do not assume the schema is live.
 
 ## Output
 
@@ -139,5 +139,5 @@ No preamble beyond the outcome line. If nothing was blocked, omit that section.
 - Don't commit, push, or open PRs — the caller owns git.
 - Don't fix what you noticed next to the task; list it under "Noticed, not done".
 - Don't grill or re-plan — the caller did that. Too thin to start? Say so and stop.
-- Don't run a migration you wrote. Stop and hand it to the user.
+- Don't run a migration you wrote. Stop and report that it needs the owner's GO or NOGO.
 - Don't infer success. Red is red; an unrun check is unverified.

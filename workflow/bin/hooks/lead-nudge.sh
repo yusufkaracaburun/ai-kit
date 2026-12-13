@@ -6,6 +6,19 @@
 set -uo pipefail
 
 payload="$(cat 2>/dev/null || true)"
+
+# /reload-plugins runs this hook from the new version but leaves plugin-current on the old one.
+{
+  own="$(cd "${0%/*}/../.." && pwd -P)"
+  cur="$(readlink "${HOME}/.config/ai-kit/plugin-current")"
+  new="${own##*/}" old="${cur##*/}" semver='^[0-9]+\.[0-9]+\.[0-9]+$'
+  if [[ $new =~ $semver && $old =~ $semver && $new != "$old" ]] &&
+    [ "$(printf '%s\n' "$old" "$new" | sort -t. -k1,1n -k2,2n -k3,3n | tail -1)" = "$new" ]; then
+    # shellcheck source=../lib/ai-kit-root.sh
+    . "${0%/*}/../lib/ai-kit-root.sh" && sync_plugin_current_link "$own"
+  fi
+} 2>/dev/null
+
 [ -z "$payload" ] && exit 0
 
 read_field() {

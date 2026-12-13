@@ -416,7 +416,15 @@ no 'echo x >> docs/roadmap.md'
 flush
 
 # git add with literal files
+mkdir -p "$REPO/olddir"
+touch "$REPO/old.md" "$REPO/olddir/x.md" "$TMP_H/wt/w.md"
+git -C "$REPO" add old.md olddir/x.md
+git -C "$REPO" -c user.name=t -c user.email=t@t commit -q -m old old.md olddir/x.md
+rm -r "$REPO/old.md" "$REPO/olddir"
 ok 'git add a.md docs/b.md'
+ok 'git add old.md'
+no 'git add olddir'
+ok "git -C $TMP_H/wt add w.md"
 ok "git -C $REPO add -- a.md"
 ok "cd $REPO && git add \"a.md\" 'docs/b.md'"
 no 'git add gone.md'
@@ -460,6 +468,11 @@ ok "git commit -F - <<'EOF'
 feat(x): y; git push -f
 EOF"
 ok 'git commit -F /tmp/msg.txt'
+ok 'COMMIT_INTENT=multi-scope git commit -F /tmp/msg.txt'
+for a in 'SHELLOPTS=noexec git commit -m x' 'HUSKY=0 git commit -F /tmp/m' 'GIT_INDEX_FILE=x git commit -m x' \
+  'COMMIT_INTENT=x git push --force' 'COMMIT_INTENT=x git commit -a -m x' 'X=$(touch src/a) git commit -m x'; do
+  no "$a"
+done
 ok "git -C $REPO commit -m x"
 ok 'git add a.md && git commit -m x && git push'
 for a in 'git push' 'git push -u origin HEAD' 'git push origin main v1.2.3' 'git push --follow-tags' 'git push origin "main"' "git push my-fork_2.x 'main'" \

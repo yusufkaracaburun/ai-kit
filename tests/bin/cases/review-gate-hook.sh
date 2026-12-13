@@ -171,7 +171,7 @@ for c in "(git commit -m x)" "{ git commit -m x; }" "env git commit -m x" "comma
   "time git commit -m x" "! git commit -m x" "if true; then git commit -m x; fi" "eval git commit -m x" \
   'echo $(git commit -m x)' "git -P commit -m x" "git  commit -m x" \
   "/usr/bin/git commit -m x" "sudo git commit -m x" "git commit -m x &" \
-  "xargs git commit -m x"; do
+  "xargs git commit -m x" "COMMIT_INTENT=multi-scope git commit -F /tmp/m"; do
   OUT=$(fire "$H" "$c")
   assert "unapproved, wrapped form denied: $c" '[ -n "$OUT" ]'
 done

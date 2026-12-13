@@ -132,6 +132,10 @@ The rule existed and was skipped. More prose would be skipped the same way.
   open ([ADR-0021](0021-lead-contract-three-checkpoints.md), decision 5).
   Do not copy a script to a temp path to run it: the lead guard lets a script
   in a temp dir run, which is a known gap, not an allowed form.
+  2026-12-13: an action that needs the owner's yes is asked as GO (an agent
+  runs it, a migration's dry run first under the same GO: `--pretend` for
+  Laravel, `--dry-run` where the command has one) or NOGO (the owner
+  gets the `!` command); a denial stays final (deployment-on-demand rule).
 - The Bash patterns have known gaps and one false deny (#199).
 
 **Consensus with the live leads.** On 2026-10-10 the three live lead sessions

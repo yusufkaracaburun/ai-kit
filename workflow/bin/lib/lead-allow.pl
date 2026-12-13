@@ -24,7 +24,7 @@
 #
 # Paths are judged as text and through symlinks that exist now; a link made
 # earlier in the same call (`cp -R`) is not seen. Only $HOME, $TMPDIR and ~
-# resolve. `git add` takes existing files only, so a deleted one is denied.
+# resolve. `git add` takes existing files, or a deleted one git tracks at that path.
 use strict;
 use warnings;
 use Cwd ();
@@ -344,13 +344,22 @@ sub git_allowed {
             my ($f) = literal($_);
             return if !defined $f || $f =~ m{(?:^|/)\.{0,2}$};
             $f = defined $dir ? "$dir/$f" : return if $f !~ m{^/};
-            return if !-f $f;
+            return if !-f $f && (-e _ || !tracked_file($dir // return, $f));
         }
         return 1;
     }
     my $sub = shift @w // '';
     return if !@w || grep { !defined literal($_) } @w;
     return $verb eq 'worktree' && $sub eq 'remove' && @w == 1 || $verb eq 'branch' && $sub eq '-d';
+}
+
+# A file git tracks at that exact path; a deleted directory lists more or other paths.
+sub tracked_file {
+    my ($dir, $f) = @_;
+    open(my $git, '-|', 'git', '-C', $dir, 'ls-files', '-z', '--', $f) or return;
+    my @files = split /\0/, do { local $/; <$git> } // '';
+    close $git or return;
+    return @files == 1 && absolute("$dir/$files[0]") eq absolute($f);
 }
 
 # A message as quoted words, literal text or `-` (stdin); substitutions are judged per segment.
@@ -517,6 +526,9 @@ sub gh_allowed {
     return $noun eq 'pr' && $verb eq 'merge' && !grep { /^(?:--(?:delete|admin)|-[A-Za-z]*d)/ } @flat;
 }
 
+# The one assignment allowed before git; extend by name only when a project proves the need.
+my $env_ok = qr{^COMMIT_INTENT=[\w.,:/\@%+-]*$};
+
 my @t = split /(&&|\|\|?|;|(?<![<>])&(?!>)|[()\n])/, $m =~ s/>\|/>/gr;
 my ($cond, $chained, @stack) = (0, 0);
 my ($out, $carry) = ('', '');
@@ -549,6 +561,11 @@ for (my $i = 0; $i < @t; $i += 2) {
     $bad ||= $bare =~ /[<>`]|(?:^|\s)#/;
     my ($cmd, @w) = split ' ', $plain;
     ($cmd, @w) = @w if ($cmd // '') eq 'GH_HOST=github.com' && @w && $w[0] eq 'gh';
+    if (($cmd // '') =~ $env_ok) {
+        my @env = ($cmd, @w);
+        shift @env while @env && $env[0] =~ $env_ok;
+        ($cmd, @w) = @env if ($env[0] // '') eq 'git';
+    }
     ($cmd //= '') =~ s{^(?:/usr)?/bin/}{};
     # their single-quoted text is data, so a `>` in it is no redirect for the hook
     $kept =~ s/($q)/substr($1, 0, 1) eq "'" ? "''" : $1/ge if $cmd =~ /^(?:printf|echo)$/;
