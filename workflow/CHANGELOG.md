@@ -1,5 +1,12 @@
 # Changelog
 
+## 2.48.2 — 2026-12-14
+
+### Fixed
+
+- **lead-guard:** the lead now runs coordination the guard denied as work: opening an http(s) URL or a local `.html` file in a browser (`open [-a <browser>] <url>`), memo and temp writes through a variable set in the same call, memory under the second account's linked projects dir, a `sed -i` (without `w`/`e`) or `perl -pi` script on one memo file, writes to `.agents/research/<topic>/*.md`, adding a sub-issue, `gh issue reopen`, `env -u <VAR>` before an allowed gh command, `php artisan route:list|migrate:status|about`, and a single SELECT through `wrangler d1 execute`. Found by an audit of 312 denied lead commands.
+- **brief-gate:** a research file the brief names as output (write or append to it, "output to", or a topic's `candidates.md`) no longer has to exist.
+
 ## 2.48.1 — 2026-12-13
 
 - deployment-on-demand: the owner's NOGO `!` command stays under 80 characters with relative paths from the repo root, so a terminal does not wrap it into two commands.
