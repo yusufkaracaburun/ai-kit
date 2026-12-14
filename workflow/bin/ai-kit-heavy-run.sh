@@ -16,6 +16,7 @@
 # args match AI_KIT_HEAVY_PS_RE, default HEAVY_PS_RE from
 # lib/heavy-run-match.sh; outside this wrapper's own process tree) counts as
 # held too. Exits with the command's exit code. heavy-run-gate.sh points here.
+# On both paths the command starts under nice -n 10.
 #
 # With loadmaster on PATH (https://github.com/ktanaka101/loadmaster) the lock
 # is not used: the run joins loadmaster's machine-wide queue as the task
@@ -42,7 +43,7 @@ if [ -n "$loadmaster" ]; then
   export LOADMASTER_MAX_WAIT="${AI_KIT_HEAVY_WAIT:-540}"
   from="$PWD"
   cd "$(dirname "$0")/lib/heavy-run" || exit 125
-  exec "$loadmaster" run "$(heavy_task "$*")" -- "$from" "$@"
+  exec "$loadmaster" run "$(heavy_task "$*")" -- "$from" nice -n 10 "$@"
 fi
 
 heavy_re="${AI_KIT_HEAVY_PS_RE:-$HEAVY_PS_RE}"
@@ -100,5 +101,5 @@ trap 'command rm -rf "$lock"' EXIT
 trap 'exit 130' INT
 trap 'exit 143' TERM
 
-"$@"
+nice -n 10 "$@"
 exit $?

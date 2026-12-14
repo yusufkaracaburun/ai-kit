@@ -6,12 +6,12 @@ min_version = "0.17.0"
 
 [tasks.install]
 description = "Dependency install"
-weight = 2
+weight = 4
 cmd = ["sh", "-c", "cd \"$1\" && shift && exec \"$@\"", "heavy-run"]
 
 [tasks.js]
 description = "vitest or jest suite; Vitest 4 is held to 3 workers, older Vitest and jest by their own config"
-weight = 3
+weight = 4
 cmd = ["sh", "-c", "cd \"$1\" && shift && export VITEST_MAX_WORKERS=\"${VITEST_MAX_WORKERS:-3}\" && exec \"$@\"", "heavy-run"]
 
 [tasks.e2e]

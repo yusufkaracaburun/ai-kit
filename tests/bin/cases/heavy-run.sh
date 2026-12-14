@@ -31,6 +31,10 @@ RC=$?
 set -e
 assert "failing command: wrapper returns its exit code" '[ "$RC" -eq 3 ]'
 assert "failing command: lock dir gone afterwards" '[ ! -e "$LOCK" ]'
+# The kernel caps niceness (macOS 20, Linux 19), so compare against nice itself.
+EXPECT_NICE=$(nice -n 10 sh -c 'ps -o nice= -p $$' | tr -d ' ')
+RUN_NICE=$(bash "$WRAP" sh -c 'ps -o nice= -p $$' | tr -d ' ')
+assert "lock path: the command runs at nice 10" '[ "$RUN_NICE" -eq "$EXPECT_NICE" ]'
 
 mkdir -p "$LOCK"
 printf '%s\n%s\n%s\n' "$$" otherrepo "pnpm test" >"$LOCK/holder"
@@ -189,8 +193,8 @@ set -e
 assert "loadmaster on PATH: the wrapper returns loadmaster's exit code" '[ "$RC" -eq 7 ]'
 assert "loadmaster: started from the kit's task directory, no lock taken" \
   '[ "$(sed -n 1p "$STUB_OUT")" = "$(cd "$AIKIT/bin/lib/heavy-run" && pwd -P)" ] && [ ! -e "$LOCK" ]'
-assert "loadmaster: runs the task for the command, with the caller's directory and command after --" \
-  '[ "$(sed -n "3,\$p" "$STUB_OUT" | tr "\n" " ")" = "run js -- $(cd "$TMP/caller" && pwd) pnpm vitest run --maxWorkers=3 " ]'
+assert "loadmaster: runs the task for the command, with the caller's directory and the command under nice 10 after --" \
+  '[ "$(sed -n "3,\$p" "$STUB_OUT" | tr "\n" " ")" = "run js -- $(cd "$TMP/caller" && pwd) nice -n 10 pnpm vitest run --maxWorkers=3 " ]'
 assert "loadmaster: waits 540 s in line by default" '[ "$(sed -n 2p "$STUB_OUT")" = 540 ]'
 (cd "$TMP/caller" && AI_KIT_HEAVY_WAIT=30 AI_KIT_HEAVY_LOADMASTER="$STUB" bash "$WRAP" true) || true
 assert "loadmaster: AI_KIT_HEAVY_WAIT sets the wait in line" '[ "$(sed -n 2p "$STUB_OUT")" = 30 ]'
@@ -211,6 +215,10 @@ cmd = tomllib.load(open(sys.argv[1], "rb"))["tasks"][sys.argv[2]]["cmd"]
 sys.exit(subprocess.call(cmd + sys.argv[3:]))' "$AIKIT/bin/lib/heavy-run/.loadmaster.toml" "$task" "$TMP/call er" sh -c 'pwd -P; echo "$1"' _ "a b")
   assert "task $task runs the command in the caller's directory with its arguments intact" \
     '[ "$HOP" = "$(cd "$TMP/call er" && pwd -P)"$'"'"'\n'"'"'"a b" ]'
+done
+for task in install js; do
+  assert "task $task weighs 4 cores" \
+    '[ "$(python3 -c "import sys, tomllib; print(tomllib.load(open(sys.argv[1], \"rb\"))[\"tasks\"][sys.argv[2]][\"weight\"])" "$AIKIT/bin/lib/heavy-run/.loadmaster.toml" "$task")" = 4 ]'
 done
 if command -v loadmaster >/dev/null 2>&1; then
   assert "the installed loadmaster accepts the task file" \
