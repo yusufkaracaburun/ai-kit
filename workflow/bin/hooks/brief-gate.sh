@@ -8,7 +8,8 @@
 # "<dir>: none apply", because a lead at the repo root never loads them.
 # Each .agents/research/ path in the "Earlier research" block (up to the next
 # heading or block label; a path may hold spaces) must exist in the repo or its
-# main checkout; a ".." segment never counts. Form only: it does not judge
+# main checkout; a ".." segment never counts. A topic's candidates.md, or a path after
+# "write", "append" or "output to" ("write it to <path>"), is output and may not exist yet. Form only: it does not judge
 # whether the entries are true or complete. An explore denial also asks for a
 # "## Dropped" section, which bin/hooks/report-gate.sh requires of the report.
 #
@@ -87,6 +88,20 @@ found() {
   esac
 }
 
+# is_output <path>: a file the subagent is to create, a topic's candidates.md or a path
+# right after the verb "write" or "append", or "output to" ("write the report to <path>").
+is_output() {
+  local l re="(^|[^a-z])((write|append)( (it|the|a|your) [a-z ]{0,30})? (to|into|in|at)?|output to) *[\`\"']?$"
+  [[ $1 =~ (^|/)\.agents/research/[^/]+/candidates\.md$ ]] && return 0
+  while IFS= read -r l; do
+    [[ $l == *"$1"* ]] || continue
+    shopt -s nocasematch
+    [[ ${l%%"$1"*} =~ $re ]] && { shopt -u nocasematch; return 0; }
+    shopt -u nocasematch
+  done <<<"$research"
+  return 1
+}
+
 notfound=()
 if [ -n "$root" ]; then
   main="$(main_checkout)" && [ -n "$main" ] || main="$root"
@@ -109,7 +124,8 @@ if [ -n "$root" ]; then
       [[ $w == *: ]] && break
       n=$((n + 1)); [ "$n" -ge 40 ] && break
     done
-    notfound+=("${name%[.:,]}")
+    name="${name%[.:,]}"
+    is_output "$name" || notfound+=("$name")
   done < <({
     grep -oE '`[^`]*\.agents/research/[^`]*`|"[^"]*\.agents/research/[^"]*"' <<<"$research" | sed 's/^.//; s/.$//'
     sed -E 's/`[^`]*`//g; s/"[^"]*"//g' <<<"$research" |

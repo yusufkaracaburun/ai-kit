@@ -282,6 +282,27 @@ $DEC
 - none
 - **Existing to reuse:** .agents/research/topic/gone.md" "$RS")
 assert "a bullet label ends the Earlier research block" '[ -z "$OUT" ]'
+OUT=$(fire lead1 Agent explore "Look.
+$DEC
+## Earlier research
+- Write the report to .agents/research/new/report.md
+- .agents/research/new/candidates.md" "$RS")
+assert "a research path marked as output, or a candidates.md, need not exist" '[ -z "$OUT" ]'
+OUT=$(fire lead1 Agent explore "Look.
+$DEC
+## Earlier research
+- .agents/research/new/report.md has the output" "$RS")
+assert "an output word after the path does not excuse a missing file" '[[ "$OUT" == *"new/report.md"* ]]'
+OUT=$(fire lead1 Agent explore "Look.
+$DEC
+## Earlier research
+- Earlier write-up: .agents/research/old/notes.md" "$RS")
+assert "an output word not right before the path does not excuse a missing file" '[[ "$OUT" == *"old/notes.md"* ]]'
+OUT=$(fire lead1 Agent explore "Look.
+$DEC
+## Earlier research
+- Earlier output in .agents/research/old/notes.md" "$RS")
+assert "output as a noun does not excuse a missing file" '[[ "$OUT" == *"old/notes.md"* ]]'
 git -C "$RS" -c user.email=t@t -c user.name=t commit -q --allow-empty -m init
 git -C "$RS" worktree add -q "$TMP_H/rs-wt" 2>/dev/null
 mkdir -p "$TMP_H/rs-wt/sub"

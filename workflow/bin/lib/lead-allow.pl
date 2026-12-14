@@ -7,9 +7,12 @@
 #     - segments it has proven: writes inside the memo and temp dirs, `git add`
 #       with literal files, `git commit` without -a, --amend or paths, `git push`
 #       without force or delete, `git worktree remove`, `git branch -d`,
-#       `gh issue create|edit|comment|close`, `gh pr create`, `gh pr merge`
+#       `gh issue create|edit|comment|close|reopen`, `gh pr create`, `gh pr merge`
 #       without --delete-branch or --admin, `git tag`, `gh release create`, and a
 #       project's one test file, lint, type check or release-it (check_allowed);
+#     - coordination forms: a `gh api` sub-issue add, `env -u`
+#       before gh, `open -a <browser> <url>`, read-only artisan verbs and a
+#       `wrangler d1 execute` SELECT;
 #     - redirects into those dirs, `>>` appends to the lead's docs (lead_doc),
 #       `-X GET` of `gh api`, and heredoc bodies that
 #       are data.
@@ -198,9 +201,11 @@ $m =~ s/\x0e(\d+)\x0e/$data[$1] && !$piped_group ? '' : $&/ge;
 # A form that may move the directory or the variables in a way not followed here.
 my $complex = $all =~ /`|\(\)|(?:^|[\n;&|(])\s*(?:if|then|else|elif|for|while|until|do|case|select|function|trap|\.|\{|\[\[)(?=\s)/
     || $all =~ /(?:^|[\s;&|()])(?:chdir|pushd|popd|alias|eval|source|command|builtin)(?=[\s;&|()])/
-    || $m =~ /(?<![\$\{\w])(?:HOME|TMPDIR|CDPATH)\b/;
+    || $m =~ /(?<![\$\{\w])(?:HOME|TMPDIR|CDPATH|IFS)\b/;
 my $base  = $complex ? undef : $cwd;
 my %value = $complex ? () : (HOME => $HOME, TMPDIR => $TMP);
+# Plain assignments earlier in this call; only redirects and the write forms but rm and cp read them.
+our (%vars, $use_vars);
 
 # The text of a word when that is certain, else nothing.
 sub expand {
@@ -214,7 +219,7 @@ sub expand {
             $p =~ s{^~(?=/|$)}{$value{HOME} // "\0"}e if $unquoted && $t eq '';
             my $sure = 1;
             $p =~ s{\$(?:\{(\w+)\}|(\w+))}{
-                my $v = $value{ $1 // $2 } // '';
+                my $v = $value{ $1 // $2 } // ($use_vars ? $vars{ $1 // $2 } : undef) // '';
                 $sure = 0 if $v eq '' || $unquoted && $v =~ /\s/;
                 $v;
             }ge;
@@ -246,9 +251,14 @@ my @roots = map { my ($r, $level) = @$_; $r =~ s{/+$}{}; ([ $r, $level ], [ real
     grep { $_->[0] =~ m{^/[^/]} } [ '/tmp', 3 ], [ '/private/tmp', 3 ], [ $TMP, 3 ], [ "$HOME/.claude", 2 ];
 
 # Below a temp dir 3, below a memo dir 2, such a dir itself (or one between them) 1, outside 0.
+# A research note (.agents/research/<topic>/<name>.md) counts as memo in the session's repo.
 sub level {
     my ($p) = @_;
     my $level = $p =~ m{/(?:\.agents/memory|\.planning)(/.+)?$} ? defined $1 ? 2 : 1 : 0;
+    if (!$level && $p =~ m{/\.agents/research(?:/[^/]+(/[^/]+\.md)?)?$}) {
+        my $note = defined $1;
+        $level = in_repo($p) ? $note ? 2 : 1 : 0;
+    }
     for (@roots) {
         my ($root, $here) = @$_;
         return 1 if $p eq $root || index($root, "$p/") == 0 && grep { index($p, "$_->[0]/") == 0 } @roots;
@@ -260,7 +270,12 @@ sub level {
 sub inside {
     my ($t) = @_;
     return 0 if !defined $t || $t =~ m{(?:^|/)\.\.(?:/|$)} || length $t > 4096 || $t !~ m{^/} && !defined $base;
-    my $p     = absolute($t);
+    my $p = absolute($t);
+    # a second account's memo dir, only through its link into ~/.claude/projects
+    if ($HOME =~ m{^/[^/]} && $p =~ m{^\Q$HOME\E/\.claude-hazarfan/projects/[^/]+/memory/.}) {
+        my ($real, $projects) = (real($p), real("$HOME/.claude/projects"));
+        return defined $real && defined $projects && index($real, "$projects/") == 0 ? 2 : 0;
+    }
     my $level = level($p) or return 0;
     my $there = level(real($p) // return 0);
     return $there < $level ? $there : $level;
@@ -276,10 +291,35 @@ my $addr     = qr{(?:\d+|\$|/(?:[^/\\\n]|\\.)*+/)};
 my $sed_one  = qr{(?:$addr(?:,$addr)?)?(?:s$delim_re(?:(?!\g{-1})[^\\\n]|\\.)*+\g{-1}(?:(?!\g{-1})[^\\\n]|\\.)*+\g{-1}[gpIi0-9]*|[dp])};
 my $sed_script = qr{^\s*$sed_one(?:\s*;\s*$sed_one)*\s*;?\s*$|^$addr[aic]\\\n[^\n]*(?<!\\)\n?$}s;
 
+# A sed script without a command or flag that writes another file or runs one (w, W, e,
+# s///w, s///e); a form this does not read counts as unsafe.
+sub sed_safe {
+    my ($s) = @_;
+    # a bracket expression is one atom, so a delimiter inside it does not end the regex
+    my $br = qr{\[\^?\]?(?:\[:\w+:\]|[^]\n])*\]};
+    my $re = qr{/(?:$br|[^/\\\n]|\\.)*/I?}s;
+    my $addr = qr{(?:\d+|\$|$re)(?:\s*,\s*(?:\d+|\$|[+~]\d+|$re))?\s*!?\s*};
+    while (1) {
+        $s =~ /\G[\s;}]*/gc;
+        return 1 if (pos($s) // 0) >= length $s;
+        $s =~ /\G$addr/gc;
+        next if $s =~ m{\G(?:\{|s([^\\\n])(?:$br|(?!\1)[^\\]|\\.)*\1(?:(?!\1)[^\\]|\\.)*\1[gpIi0-9]*|y([^\\\n])(?:(?!\2)[^\\]|\\.)*\2(?:(?!\2)[^\\]|\\.)*\2)}gcs;
+        next if $s =~ /\G(?:[aic](?:[^\\\n]|\\.)*|[btT:][^;\n]*|[rR][^\n]*|[dDpPnNgGhHxlqQ=zF])/gcs;
+        return 0;
+    }
+}
+
+# One memo file (not a temp one), so any sed or perl script may edit it.
+sub memo_file {
+    my ($t) = expand(shift);
+    return defined $t && $t !~ /[*?]/ && inside($t) == 2;
+}
+
 sub writes_inside {
     my ($cmd, @w) = @_;
+    local $use_vars = $cmd !~ /^(?:rm|cp)$/;
     if ($cmd eq 'sed') {
-        my ($edits, $script, @files);
+        my ($edits, $script, $plain, @files) = (0, undef, 1);
         while (defined(my $w = shift @w)) {
             if ($w =~ /^-i(?:\.\w+)?$/) { $edits = 1; shift @w if @w && $w[0] =~ /^(?:''|"")$/; next }
             next if $w =~ /^-[nEr]+$/;
@@ -287,13 +327,33 @@ sub writes_inside {
                 $w = shift @w // return if $w eq '-e';
                 return if $w !~ /^(?:'([^']*)'|"([^"\\\$`]*)"|([^'"\\\$`]+))$/;
                 $script = unmask($1 // $2 // $3);
-                return if $script !~ $sed_script;
+                $plain = 0 if $script !~ $sed_script;
+                return if !sed_safe($script);
                 next;
             }
             return if $w =~ /^-/;
             push @files, $w;
         }
-        return $edits && defined $script && @files && !grep { (inside(expand($_)) // 0) < 2 || /[*?]/ } @files;
+        return if !$edits || !defined $script || !@files || grep {/[*?]/} @files;
+        return $plain ? !grep { (inside(expand($_)) // 0) < 2 } @files : @files == 1 && memo_file($files[0]);
+    }
+    if ($cmd eq 'perl') {
+        my ($edits, $loop, $script, @files) = (0, 0);
+        while (defined(my $w = shift @w)) {
+            if (my ($opts, $e) = $w =~ /^-(?:0[0-7]*)?([lnpi]*)(e?)$/) {
+                # perl reads what follows -i in a cluster as a backup suffix (-pie: suffix e)
+                return if $w eq '-' || $opts =~ /i/ && $w !~ /i$/;
+                $edits ||= $opts =~ /i/;
+                $loop  ||= $opts =~ /[np]/;
+                next if !$e;
+                $script = shift @w // return;
+                return if $script !~ /^(?:'[^']*'|"[^"\\\$`]*")$/;
+                next;
+            }
+            return if $w =~ /^-/;
+            push @files, $w;
+        }
+        return $edits && $loop && defined $script && @files == 1 && memo_file($files[0]);
     }
     my $flags = $options{$cmd} or return;
     my ($needed, @args) = ($cmd eq 'rm' ? 2 : 1);
@@ -485,6 +545,7 @@ my %checks = (
     'dart analyze'    => sub { args('--fatal-infos|--fatal-warnings|--no-fatal-warnings', @_) },
     'flutter analyze' => sub { args('--fatal-infos|--fatal-warnings|--no-fatal-warnings', @_) },
     'release-it'      => sub { my $p = args('--ci', @_); $p && @$p <= 1 && !grep { !/^(?:patch|minor|major)$/ } @$p },
+    map { ("artisan $_" => sub { my $p = args('--[\w-]+(?:=[\w.,:/*@-]*)?|-v{1,3}', @_); $p && !@$p }) } qw(route:list migrate:status about),
 );
 
 # Node tools through npx, pnpm (exec), yarn, bunx, bun x or node_modules/.bin;
@@ -522,8 +583,53 @@ sub gh_allowed {
         return 1;
     }
     return !grep { /^--delete/ } @flat if $noun eq 'issue' && $verb =~ /^(?:create|edit|comment)$/;
-    return 1 if $noun eq 'issue' && $verb eq 'close' || $noun eq 'pr' && $verb eq 'create';
+    return 1 if $noun eq 'issue' && $verb =~ /^(?:close|reopen)$/ || $noun eq 'pr' && $verb eq 'create';
+    return sub_issue_add(map { tr/"'\\//dr } $verb, @rest) if $noun eq 'api';
     return $noun eq 'pr' && $verb eq 'merge' && !grep { /^(?:--(?:delete|admin)|-[A-Za-z]*d)/ } @flat;
+}
+
+# gh api -X POST repos/<o>/<r>/issues/<n>/sub_issues -F sub_issue_id=<id>, nothing more
+sub sub_issue_add {
+    my ($method, $path, $id);
+    while (defined(my $w = shift)) {
+        if    ($w =~ /^(?:-X|--method)$/)         { return if defined $method; $method = shift // return }
+        elsif ($w =~ /^(?:-X|--method=)(.+)$/)    { return if defined $method; $method = $1 }
+        elsif ($w =~ /^(?:-[fF]|--(?:raw-)?field)$/) {
+            return if defined $id || (shift // '') !~ /^sub_issue_id=(\d+)$/;
+            $id = $1;
+        }
+        elsif ($w =~ /^-/ || defined $path) { return }
+        else                                { $path = $w }
+    }
+    return ($method // '') eq 'POST' && defined $id && ($path // '') =~ m{^/?repos/[\w.-]+/[\w.-]+/issues/\d+/sub_issues$};
+}
+
+# open -a <browser> <web address or local .html file>
+my $browser = qr/^(?:Brave Browser|Google Chrome|Safari|Firefox|Arc|Microsoft Edge|Chromium)$/;
+sub open_allowed {
+    my @w = @_;
+    return if @w != 3 || $w[0] ne '-a' || (expand($w[1]) // '') !~ $browser;
+    return if $w[2] !~ /^(?:'([^']*)'|"([^"\\\$`]*)"|([^'"\\\$`]+))$/;
+    return unmask($1 // $2 // $3) =~ m{^(?:https?://\S+|file://\S*\.html|[^\s-]\S*\.html)$};
+}
+
+# wrangler d1 execute <db> --remote|--local [--json] --command "SELECT ..." with one statement
+sub d1_select {
+    my ($cmd, @w) = @_;
+    (shift @w // '') eq 'exec' or return if $cmd eq 'pnpm';
+    $cmd = shift @w // return if $cmd =~ /^(?:npx|bunx|pnpm)$/;
+    return if $cmd ne 'wrangler' || join(' ', splice(@w, 0, 2)) ne 'd1 execute' || !defined literal(shift @w // '');
+    my ($where, $json, $sql) = (0, 0);
+    while (defined(my $w = shift @w)) {
+        if    ($w =~ /^--(?:remote|local)$/) { $where++ }
+        elsif ($w eq '--json')               { $json++ }
+        elsif ($w eq '--command' && !defined $sql) {
+            return if (shift @w // '') !~ /^(?:'([^']*)'|"([^"\\\$`]*)")$/;
+            $sql = unmask($1 // $2);
+        }
+        else { return }
+    }
+    return $where == 1 && $json <= 1 && defined $sql && $sql =~ /^\s*select\b/i && $sql !~ /;\s*\S/;
 }
 
 # The one assignment allowed before git; extend by name only when a project proves the need.
@@ -549,7 +655,18 @@ for (my $i = 0; $i < @t; $i += 2) {
         $subst = 1 if $s =~ /\$\x04|`|\$\{(?!\w+\})/;
     }
     my ($kept, $bad) = ($seg, $subst || $seg =~ /\x0e/);
+    if (!$subst && !$bad && !$complex && !$cond && !@stack && $next !~ /^(?:\||&|\()$/ && $seg =~ /^\s*([A-Za-z_]\w*)=(\S*)\s*$/) {
+        my ($name, $word) = ($1, $2);
+        local $use_vars = 1;
+        # bash sets or fixes these itself, whatever the call assigned
+        my $dynamic = $name =~ /^(?:RANDOM|SRANDOM|SECONDS|LINENO|EPOCHSECONDS|EPOCHREALTIME|BASHPID|PPID|PWD|OLDPWD|UID|EUID|SHELLOPTS|BASHOPTS|GROUPS|HISTCMD|BASH_\w+)$/;
+        # set once, read only as $NAME or ${NAME}: no read, for, export or ${NAME:=...}
+        my $once = (() = $m =~ /(?<![\$\{\w])\Q$name\E(?!\w)/g) == 1 && $m !~ /\$\{\Q$name\E(?!\})/;
+        my ($v) = expand($word);
+        !$dynamic && $once && defined $v ? ($vars{$name} = $v) : delete $vars{$name};
+    }
     if (!$subst) {
+        local $use_vars = 1;
         $kept =~ s{($q)|(?:(?<!\S)\d+|&)?(?<!<)(>>?)[ \t]*((?:$q|[^\s"'\\<>&])+)}{
             my ($whole, $op) = ($&, $2 // '');
             my ($f) = defined $1 ? () : expand($3);
@@ -561,6 +678,11 @@ for (my $i = 0; $i < @t; $i += 2) {
     $bad ||= $bare =~ /[<>`]|(?:^|\s)#/;
     my ($cmd, @w) = split ' ', $plain;
     ($cmd, @w) = @w if ($cmd // '') eq 'GH_HOST=github.com' && @w && $w[0] eq 'gh';
+    if (($cmd // '') eq 'env') {
+        my @env = @w;
+        splice @env, 0, 2 while @env > 2 && $env[0] eq '-u' && $env[1] =~ /^[A-Za-z_]\w*$/;
+        ($cmd, @w) = @env if @env < @w && $env[0] eq 'gh';
+    }
     if (($cmd // '') =~ $env_ok) {
         my @env = ($cmd, @w);
         shift @env while @env && $env[0] =~ $env_ok;
@@ -583,8 +705,9 @@ for (my $i = 0; $i < @t; $i += 2) {
     elsif (!$subst && !$bad) {
         my $proven =
               $cmd eq 'git' ? git_allowed(@w)
-            : $cmd eq 'gh'  ? gh_allowed(@w)
-            :                 writes_inside($cmd, @w) || check_allowed($cmd, @w);
+            : $cmd eq 'gh'   ? gh_allowed(@w)
+            : $cmd eq 'open' ? open_allowed(@w)
+            :                  writes_inside($cmd, @w) || check_allowed($cmd, @w) || d1_select($cmd, @w);
         $kept = '' if $proven;
     }
     if ($kept =~ /^\s*gh\s+api\s/) {

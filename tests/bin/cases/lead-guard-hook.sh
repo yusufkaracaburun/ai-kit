@@ -267,7 +267,7 @@ for a in -r -R -fr -rf --recursive '-f -R'; do
 done
 no 'rm -r ~/.claude/d'
 no 'rm -r /tmp/a .planning/d'
-for a in 'echo x | tee /tmp/a' 'mv /tmp/a /tmp/b' 'chmod +x /tmp/a' 'ln -s /tmp/a /tmp/b' 'command rm -f /tmp/a' 'S=/tmp/x; rm $S/y' 'S=/tmp/x; echo x > $S/y'; do no "$a"; done
+for a in 'echo x | tee /tmp/a' 'mv /tmp/a /tmp/b' 'chmod +x /tmp/a' 'ln -s /tmp/a /tmp/b' 'command rm -f /tmp/a' 'S=/tmp/x; rm $S/y'; do no "$a"; done
 ok "cd $SCRATCH; rm -f old.md; echo x > new.md"
 ok "(cd $SCRATCH && rm -f old.md)"
 ok 'cat > .agents/memory/n.md'
@@ -589,7 +589,7 @@ ok "gh issue create -t x --body \"\$(cat <<'EOF'
 one; git push -f
 EOF
 )\""
-for a in 'delete 3' 'reopen 3' 'transfer 3 o/r' 'lock 3' 'unlock 3'; do no "gh issue $a"; done
+for a in 'delete 3' 'transfer 3 o/r' 'lock 3' 'unlock 3'; do no "gh issue $a"; done
 no 'gh issue comment 3 --body "$(git push -f)"'
 no 'gh issue comment 3 --body "`git push -f`"'
 no 'gh issue comment 3 --body $(git push -f)'
@@ -711,9 +711,70 @@ for a in "echo 'x' && git push -f" "printf '%s' 'x' > src/app.js" "printf '%s' '
   "printf '%s' \"a && git push -f\" && git push -f" 'echo `git push -f`' "echo 'unterminated && git push -f" \
   "printf 'a'\\''b' && git push -f" "echo \"a > b\" >> $MEMO" "cat 'a > b' >> $MEMO" "echo 'a > b' > src/app.js"; do no "$a"; done
 ok "gh issue comment 1 --body 'x && git push -f'"
-
-
 flush
+
+# coordination forms the audit of denied lead calls asked for
+for a in 'open -a "Brave Browser" "https://x.test/a?b=1&c=2"' 'open -a Safari file:///tmp/r.html' "open -a 'Google Chrome' docs/report.html" \
+  'open https://x.test'; do ok "$a"; done
+for a in 'open -a Simulator' 'open -a Herd https://x.test' 'open -a "Brave Browser" file:///x.sh' 'open -a Brave' \
+  'open -a Safari https://x.test src/a'; do no "$a"; done
+# a variable assigned to a temp or memo path in the same call
+ok "S=$SCRATCH/v; mkdir -p \$S; cat > \$S/f <<EOF
+x
+EOF"
+ok 'S=/private/tmp/x; echo x > ${S}/y; touch $S/z; sed -i "" "s/a/b/" $S/y'
+for a in 'echo x > $S/y' 'S=/repo/src; echo x > $S/y' 'S=/tmp/x; read S; echo x > $S/y' 'S=/tmp/x; S=src; echo x > $S/y' \
+  '(S=/tmp/x); echo x > $S/y' 'false && S=/tmp/x; echo x > $S/y' 'S=/tmp/x; cd $S; rm y' \
+  'RANDOM=/tmp/x; echo x > $RANDOM/y' 'IFS=/; S=/tmp/x; echo x > $S/y' 'UID=/tmp/x; echo x > $UID/y'; do no "$a"; done
+# any sed or perl script on one memo file
+ok "sed -i '' '/^## x/,/^## y/{/z/d;}' ~/.claude/projects/p/memory/MEMORY.md"
+ok "perl -0pi -e 's/a\\n/b/g; s{x}{y}' .agents/memory/n.md"
+ok "perl -pi -e 's/x/y/' ~/.claude/n.md"
+for a in "perl -pi -e 's/x/y/' ~/.claude/n.md src/a" "perl -pi -e 's/x/y/' src/a" "sed -i '' '/x/{d;}' ~/.claude/n.md src/a" \
+  "sed -i '' '1e git push -f' /tmp/a" "perl -pi -e 's/x/y/' /tmp/a" "sed -i '' 's/x/y/w src/app.js' .agents/memory/n.md" \
+  "sed -i '' '/x/{e git push -f
+}' ~/.claude/n.md" "perl -pie 'tools/x.pl' .agents/memory/n.md" \
+  "sed -i '' 's/a/b/i;w src/x' .agents/memory/n.md" "sed -i '' 's/.*/date/ie' .agents/memory/n.md" "sed -i '' 's/[/]/x/;w src/x' .agents/memory/n.md"; do no "$a"; done
+ok "sed -i '' 's/[/]/x/i' .agents/memory/n.md"
+# research notes in the session's repo
+mkdir -p "$REPO/.agents/research/t"
+ok 'mkdir -p .agents/research/t2 && echo x > .agents/research/t2/n.md'
+for a in 'echo x > .agents/research/t/n.sh' 'echo x > .agents/research/t/sub/n.md' "echo x > $OUTSIDE/.agents/research/t/n.md"; do no "$a"; done
+# gh writes a lead makes while coordinating
+for a in 'gh api -X POST repos/o/r/issues/12/sub_issues -F sub_issue_id=345' 'gh api --method POST /repos/o/r/issues/12/sub_issues -f sub_issue_id=345' \
+  'gh issue reopen 3' 'env -u GH_TOKEN gh issue comment 3 --body x'; do ok "$a"; done
+for a in 'gh api -X POST repos/o/r/issues/12/comments -f body=x' 'gh api -X DELETE repos/o/r/issues/12/sub_issues -F sub_issue_id=345' \
+  'gh api -X POST repos/o/r/issues/12/sub_issues -F sub_issue_id=345 -F replace_parent=true' 'env -u GH_TOKEN git push -f'; do no "$a"; done
+# read-only artisan and D1 queries
+for a in 'php artisan route:list --path=api --json' 'php artisan migrate:status' 'php artisan about --only=environment' \
+  'npx wrangler d1 execute app --remote --command "SELECT id FROM users; "' "pnpm exec wrangler d1 execute app --local --json --command ' select 1'" \
+  'bunx wrangler d1 execute app --remote --command "select count(*) from t"'; do ok "$a"; done
+for a in 'php artisan migrate' 'php artisan route:cache' 'php artisan tinker' \
+  'npx wrangler d1 execute app --remote --command "DELETE FROM users"' 'npx wrangler d1 execute app --remote --command "SELECT 1; DROP TABLE t"' \
+  'npx wrangler d1 execute app --remote --file q.sql' 'npx wrangler d1 execute app --command "SELECT 1"'; do no "$a"; done
+flush
+# a second account's memo dir counts only through its link into ~/.claude/projects
+mkdir -p "$HOME/.claude/projects/p/memory" "$HOME/.claude-hazarfan"
+ln -s "$HOME/.claude/projects" "$HOME/.claude-hazarfan/projects"
+HZ="$HOME/.claude-hazarfan/projects/p/memory/MEMORY.md"
+OUT=$(doc Write "$HZ")
+assert "Write to a linked second-account memo is silent" '[ -z "$OUT" ]'
+ok "echo x >> $HZ"
+OUT=$(doc Write "$HOME/.claude-hazarfan/settings.json")
+assert "Write to a second-account file outside the memo dirs is denied" '[ -n "$OUT" ]'
+OUT=$(doc Write "$REPO/.agents/research/t/notes.md")
+assert "Write to a research note in the session repo is silent" '[ -z "$OUT" ]'
+for f in "$REPO/.agents/research/t/sub/x.md" "$REPO/.agents/research/t/x.sh" "$OUTSIDE/.agents/research/t/x.md"; do
+  OUT=$(doc Write "$f")
+  assert "Write to $f is denied" '[ -n "$OUT" ]'
+done
+flush
+rm "$HOME/.claude-hazarfan/projects" && mkdir -p "$HOME/.claude-hazarfan/projects/p/memory"
+OUT=$(doc Write "$HZ")
+assert "Write to an unlinked second-account memo is denied" '[ -n "$OUT" ]'
+no "echo x >> $HZ"
+flush
+rm -rf "$HOME/.claude-hazarfan"
 
 # size: 300 KB, judged before the hook could time out
 big() { perl -e 'print $ARGV[0] x $ARGV[1]' -- "$1" "$2"; }

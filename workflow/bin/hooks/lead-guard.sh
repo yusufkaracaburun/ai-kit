@@ -7,9 +7,14 @@
 # (.claude/settings.json, .claude/settings.local.json) writes pass, and so do
 # coordination and ship actions (ADR-0017, 2026-11-25 and 2026-12-12): CONTEXT.md,
 # docs/decisions.md, docs/roadmap.md, docs/adr/*.md and a CHANGELOG.md in HEAD of
-# the session's repo, Chrome screenshots, and the Bash forms that lib/lead-allow.pl
+# the session's repo, .agents/research/<topic>/*.md there, a second account's memo dir
+# linked into ~/.claude/projects, Chrome screenshots, and the Bash forms that lib/lead-allow.pl
 # proves and takes out before the patterns run. A Bash form it cannot read falls
 # back to the patterns. Without perl nothing is taken out.
+# Coordination forms it proves: open -a <browser> <http(s) or .html>, gh issue reopen, a gh api
+# sub-issue add, env -u before gh, php artisan route:list|migrate:status|about, wrangler d1
+# execute with one SELECT, any sed -i or perl -pi script on one memo file, and $VAR set in
+# the same call to a memo or temp path.
 # Project checks it proves: one test file in the repo (vitest run, jest, pest, phpunit,
 # php artisan test, flutter test --no-pub, dart test), eslint without --fix, tsc
 # --noEmit, prettier --check, pint --test, phpstan analyse, dart/flutter analyze, a
@@ -369,6 +374,9 @@ is_coordination_doc() {
   local top common nested=""
   [[ $1 == *..* ]] && return 1
   case "$1" in
+    /*/.agents/research/*/*.md)
+      top="${1%/.agents/research/*}"
+      [[ ${1#"$top"/.agents/research/*/} != */* && ! -L $top/.agents && ! -L $top/.agents/research ]] || return 1 ;;
     /*/CONTEXT.md) top="${1%/CONTEXT.md}" ;;
     /*/docs/decisions.md|/*/docs/roadmap.md) top="${1%/docs/*}" ;;
     /*/docs/adr/*.md)
@@ -388,6 +396,15 @@ is_coordination_doc() {
   [ "$common" = "$(cd "$cwd" 2>/dev/null && cd "$(git rev-parse --git-common-dir 2>/dev/null || echo /dev/null)" 2>/dev/null && pwd -P)" ]
 }
 
+# A second account's memo file, when its dir resolves into ~/.claude/projects.
+linked_memo() {
+  local dir="${1%/*}" projects
+  [[ $1 == "$HOME"/.claude-hazarfan/projects/*/memory/?* && $1 != *..* && ! -L $1 ]] || return 1
+  projects="$(cd "$HOME/.claude/projects" 2>/dev/null && pwd -P)" && [ -n "$projects" ] || return 1
+  while [ ! -d "$dir" ]; do dir="${dir%/*}"; done
+  [[ "$(cd "$dir" && pwd -P)/" == "$projects"/* ]]
+}
+
 case "$tool" in
   Edit|Write|MultiEdit|NotebookEdit)
     path="$(read_field '.tool_input.file_path')"
@@ -398,6 +415,7 @@ case "$tool" in
       .claude/settings.json|.claude/settings.local.json|*/.claude/settings.json|*/.claude/settings.local.json) exit 0 ;;
     esac
     [ "$tool" != NotebookEdit ] && is_coordination_doc "$path" && exit 0
+    linked_memo "$path" && exit 0
     # the lead sets heavy-run weights and capacity there
     [ "$tool" != NotebookEdit ] && [ "$path" = "$HOME/.config/loadmaster/config.toml" ] && [ ! -L "$path" ] &&
       [ "$(cd "${path%/*}" 2>/dev/null && pwd -P)" = "$(cd "$HOME" && pwd -P)/.config/loadmaster" ] && exit 0
@@ -422,8 +440,8 @@ case "$tool" in
   *) exit 0 ;;
 esac
 
-msg="lead-guard: this session is lead (claim role=lead). The lead dispatches, coordinates and ships, it never makes work. $tool is work: hand it to a subagent (ai:builder for code, ai:designer for Paper designs and UI, general-purpose for CLI, browser and store consoles; the subagent default model applies; pass model only when another one fits the task). The lead keeps file reads, status commands, MCP reads, screenshots, peer messages, claims, memos, .claude/settings*.json edits, CONTEXT.md, docs/decisions.md, docs/roadmap.md, docs/adr/*.md and tracked CHANGELOG.md edits, git add of literal files, git commit of the staged tree (no -a, --amend or paths), git push without force or delete, git worktree remove and git branch -d without force, gh issue create/edit/comment/close, gh pr create and gh pr merge (no --delete-branch or --admin), board moves through ai-kit-issue-meta.sh, one test case file (bash tests/bin/cases/<name>.sh), shellcheck and the release script, and in any project one test file (vitest run, jest, pest, phpunit, php artisan test, flutter test --no-pub, dart test), a lint or type check (eslint without --fix, tsc --noEmit, prettier --check, pint --test, phpstan analyse, dart or flutter analyze, a lint or typecheck script) and a release (gh release create, git tag, release-it). Code, tests, rules, skills, the full suite, end-to-end runs, builds, installs, heavy runs and deploy commands stay work; browser actions and package runners count as work. Not the lead for this repo? \`ai-kit-claim.sh set role=build\`."
-[ "$tool" = Bash ] && msg+=" Writing a memo or temp file (.agents/memory, .planning, ~/.claude, /tmp)? Redirects, mkdir, touch, sed -i, cp and rm pass there with literal paths (\$HOME, \$TMPDIR and ~ resolve, recursive rm in temp dirs only); or use the Write tool. Issue text: --body-file. Every segment of a compound command must pass."
+msg="lead-guard: this session is lead (claim role=lead). The lead dispatches, coordinates and ships, it never makes work. $tool is work: hand it to a subagent (ai:builder for code, ai:designer for Paper designs and UI, general-purpose for CLI, browser and store consoles; the subagent default model applies; pass model only when another one fits the task). The lead keeps file reads, status commands, MCP reads, screenshots, peer messages, claims, memos, .claude/settings*.json edits, CONTEXT.md, docs/decisions.md, docs/roadmap.md, docs/adr/*.md and tracked CHANGELOG.md edits, git add of literal files, git commit of the staged tree (no -a, --amend or paths), git push without force or delete, git worktree remove and git branch -d without force, gh issue create/edit/comment/close/reopen (also behind env -u), gh api sub-issue adds, open -a <browser> <url or .html>, php artisan route:list/migrate:status/about, wrangler d1 execute with one SELECT, .agents/research/<topic>/*.md notes, gh pr create and gh pr merge (no --delete-branch or --admin), board moves through ai-kit-issue-meta.sh, one test case file (bash tests/bin/cases/<name>.sh), shellcheck and the release script, and in any project one test file (vitest run, jest, pest, phpunit, php artisan test, flutter test --no-pub, dart test), a lint or type check (eslint without --fix, tsc --noEmit, prettier --check, pint --test, phpstan analyse, dart or flutter analyze, a lint or typecheck script) and a release (gh release create, git tag, release-it). Code, tests, rules, skills, the full suite, end-to-end runs, builds, installs, heavy runs and deploy commands stay work; browser actions and package runners count as work. Not the lead for this repo? \`ai-kit-claim.sh set role=build\`."
+[ "$tool" = Bash ] && msg+=" Writing a memo or temp file (.agents/memory, .planning, ~/.claude, ~/.claude-hazarfan/projects/*/memory, /tmp)? Redirects, mkdir, touch, sed -i, cp and rm pass there with literal paths (\$HOME, \$TMPDIR and ~ resolve, recursive rm in temp dirs only; a VAR=path set earlier in the call resolves for all but cp and rm; any sed -i or perl -pi script on one memo file); or use the Write tool. Issue text: --body-file. Every segment of a compound command must pass."
 # bash 3.2 splits a long command in seconds, and a hook that times out allows
 if [ "${why:-}" = unreadable ]; then
   msg+=" A command substitution in the call could not be read (unclosed, a case, or more than 8), so the call counts as work."

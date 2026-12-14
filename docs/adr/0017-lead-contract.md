@@ -343,6 +343,24 @@ Added by the review leftovers (#391), 2026-12-12:
 The hook cannot see the owner's yes for a merge, a release or a deploy; the
 rule text carries that (#386).
 
+## Amendment 2026-12-14 (coordination the guard denied)
+
+An audit of 312 denied lead commands in 134 sessions found coordination the
+guard treated as work. The lead now also runs these itself (full list in
+`docs/decisions.md`, 2026-12-14): opening an http(s) URL or a local `.html`
+file in a browser; memo and temp writes through a variable set in the same
+call; memory under the second account's linked `projects` dir; any `sed -i`
+script on one memo file without sed's `w` and `e` (spelled as a lead types
+it; rare POSIX bracket classes are not parsed), or any `perl -pi` script on
+one memo file; writes to
+`.agents/research/<topic>/*.md`; adding a sub-issue; `gh issue reopen`;
+`env -u` before an allowed gh command; `php artisan route:list`,
+`migrate:status` and `about`; and a single SELECT through
+`wrangler d1 execute`. The brief gate no longer asks that a research file a
+brief names as output already exists. Reading production data still needs
+the owner's yes for that read; the guard only drops the agent hand-off. Other
+`open` forms that start an app are #393.
+
 ## Reversibility
 
 Cheap. Delete the `PreToolUse` entry from `workflow/hooks/hooks.json` and
