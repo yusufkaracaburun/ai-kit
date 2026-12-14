@@ -1,5 +1,12 @@
 # Changelog
 
+## 2.48.3 — 2026-12-14
+
+### Fixed
+
+- Heavy runs: `ai-kit-heavy-run.sh` starts every run under `nice -n 10`, on the loadmaster path and the lock path, so the editor and the rest of the machine get CPU first. Callers no longer put their own `nice` in front; the `score` skill drops it.
+- loadmaster weights: `js` 3 to 4 and `install` 2 to 4. `loadmaster report` from 2026-12-11 to 12-14 showed js runs keeping 3.6-3.9 cores busy and installs 3.3-3.6, so the queue let in more work than its capacity said.
+
 ## 2.48.2 — 2026-12-14
 
 ### Fixed
