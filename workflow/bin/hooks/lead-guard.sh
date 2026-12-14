@@ -414,6 +414,10 @@ case "$tool" in
       # a settings change the user asked for (/update-config) is not execution work
       .claude/settings.json|.claude/settings.local.json|*/.claude/settings.json|*/.claude/settings.local.json) exit 0 ;;
     esac
+    if [[ $path == */_temp/* ]]; then
+      top="$(git -C "$cwd" rev-parse --show-toplevel 2>/dev/null)"
+      [ -n "$top" ] && [[ $path == "$top"/_temp/* ]] && [ ! -L "$top/_temp" ] && exit 0
+    fi
     [ "$tool" != NotebookEdit ] && is_coordination_doc "$path" && exit 0
     linked_memo "$path" && exit 0
     # the lead sets heavy-run weights and capacity there
@@ -441,7 +445,7 @@ case "$tool" in
 esac
 
 msg="lead-guard: this session is lead (claim role=lead). The lead dispatches, coordinates and ships, it never makes work. $tool is work: hand it to a subagent (ai:builder for code, ai:designer for Paper designs and UI, general-purpose for CLI, browser and store consoles; the subagent default model applies; pass model only when another one fits the task). The lead keeps file reads, status commands, MCP reads, screenshots, peer messages, claims, memos, .claude/settings*.json edits, CONTEXT.md, docs/decisions.md, docs/roadmap.md, docs/adr/*.md and tracked CHANGELOG.md edits, git add of literal files, git commit of the staged tree (no -a, --amend or paths), git push without force or delete, git worktree remove and git branch -d without force, gh issue create/edit/comment/close/reopen (also behind env -u), gh api sub-issue adds, open -a <browser> <url or .html>, php artisan route:list/migrate:status/about, wrangler d1 execute with one SELECT, .agents/research/<topic>/*.md notes, gh pr create and gh pr merge (no --delete-branch or --admin), board moves through ai-kit-issue-meta.sh, one test case file (bash tests/bin/cases/<name>.sh), shellcheck and the release script, and in any project one test file (vitest run, jest, pest, phpunit, php artisan test, flutter test --no-pub, dart test), a lint or type check (eslint without --fix, tsc --noEmit, prettier --check, pint --test, phpstan analyse, dart or flutter analyze, a lint or typecheck script) and a release (gh release create, git tag, release-it). Code, tests, rules, skills, the full suite, end-to-end runs, builds, installs, heavy runs and deploy commands stay work; browser actions and package runners count as work. Not the lead for this repo? \`ai-kit-claim.sh set role=build\`."
-[ "$tool" = Bash ] && msg+=" Writing a memo or temp file (.agents/memory, .planning, ~/.claude, ~/.claude-hazarfan/projects/*/memory, /tmp)? Redirects, mkdir, touch, sed -i, cp and rm pass there with literal paths (\$HOME, \$TMPDIR and ~ resolve, recursive rm in temp dirs only; a VAR=path set earlier in the call resolves for all but cp and rm; any sed -i or perl -pi script on one memo file); or use the Write tool. Issue text: --body-file. Every segment of a compound command must pass."
+[ "$tool" = Bash ] && msg+=" Writing a memo or temp file (.agents/memory, .planning, ~/.claude, ~/.claude-hazarfan/projects/*/memory, /tmp, <repo>/_temp)? Redirects, mkdir, touch, sed -i, cp and rm pass there with literal paths (\$HOME, \$TMPDIR and ~ resolve, recursive rm in temp dirs only; a VAR=path set earlier in the call resolves for all but cp and rm; any sed -i or perl -pi script on one memo file); or use the Write tool. Issue text: --body-file. Every segment of a compound command must pass."
 # bash 3.2 splits a long command in seconds, and a hook that times out allows
 if [ "${why:-}" = unreadable ]; then
   msg+=" A command substitution in the call could not be read (unclosed, a case, or more than 8), so the call counts as work."
@@ -457,9 +461,12 @@ elif [ "$tool" = Bash ] && [ "${#cmd}" -le 2000 ]; then
     seg="${seg#"${seg%%[![:space:]]*}"}"; seg="${seg%"${seg##*[![:space:]]}"}"
     [ -n "$seg" ] || continue
     judge "$seg" || continue
+    kill_re='^([A-Za-z_][A-Za-z0-9_]*=[^[:space:]]*[[:space:]]+)*([^[:space:]]*/)?(kill|pkill|killall)([[:space:]]|$)'
+    hint=""
+    [[ $seg =~ $kill_re ]] && hint=" Stopping your own background task? Use TaskStop with its task id."
     seg="${seg//[[:cntrl:]\`]/ }"
     [ "${#seg}" -gt 80 ] && seg="${seg:0:77}..."
-    msg+=" Rejected segment: \`$seg\` is work."
+    msg+=" Rejected segment: \`$seg\` is work.$hint"
     break
   done <<<"$segs"
 fi

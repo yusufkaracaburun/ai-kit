@@ -23,6 +23,14 @@ OUT=$(fire lead1 Write '{"file_path":"/private/tmp/x"}')
 assert "Write to /private/tmp is silent" '[ -z "$OUT" ]'
 OUT=$(fire lead1 Write "{\"file_path\":\"${TMPDIR}memo.md\"}")
 assert "Write under \$TMPDIR is silent" '[ -z "$OUT" ]'
+OUT=$(fire lead1 Write "{\"file_path\":\"$AIKIT/_temp/review.md\"}")
+assert "Write under <repo>/_temp is silent" '[ -z "$OUT" ]'
+OUT=$(fire lead1 Write "{\"file_path\":\"$AIKIT/src/_temp/x.php\"}")
+assert "Write under a nested _temp is denied" '[ -n "$OUT" ]'
+OUT=$(fire lead1 Write '{"file_path":"/elsewhere/_temp/x"}')
+assert "Write under a _temp outside the repo is denied" '[ -n "$OUT" ]'
+OUT=$(fire lead1 Edit '{"file_path":"/repo/my_temp/x.md"}')
+assert "Edit under a dir only ending in _temp is denied" '[ -n "$OUT" ]'
 OUT=$(fire lead1 Write '{"file_path":"/repo/.agents/memory/project/note.md"}')
 assert "Write under .agents/memory is silent" '[ -z "$OUT" ]'
 OUT=$(fire lead1 Write '{"file_path":"/repo/.planning/plan.md"}')
@@ -58,6 +66,12 @@ assert "git status is silent" '[ -z "$OUT" ]'
 OUT=$(bash_cmd "git commit -am x")
 assert "git commit -am is denied" '[ -n "$OUT" ] && grep -q "Bash" <<<"$OUT"'
 assert "Bash deny points memo writes at the Write tool" 'grep -q "Write tool" <<<"$OUT" && grep -q ".agents/memory" <<<"$OUT"'
+assert "Bash deny names <repo>/_temp as a temp dir" 'grep -qF "<repo>/_temp" <<<"$OUT"'
+assert "non-kill deny carries no TaskStop hint" '! grep -q "TaskStop" <<<"$OUT"'
+for k in "kill 123" "pkill -f vitest" "git status && killall node"; do
+  OUT=$(bash_cmd "$k")
+  assert "deny of '$k' points at TaskStop" 'grep -qF "Stopping your own background task? Use TaskStop with its task id." <<<"$OUT"'
+done
 OUT=$(bash_cmd "git status && git push -f origin main && git log")
 assert "compound deny quotes the rejected segment" 'grep -qF "Rejected segment: \`git push -f origin main\`" <<<"$OUT" && ! grep -qF "\`git status" <<<"$OUT"'
 OUT=$(bash_cmd 'git status && git push -f origin `git branch --show-current`')
@@ -303,6 +317,23 @@ no 'rm /tmp/`pwd`'
 no 'rm -rf /tmp/$X/y'
 no 'S=/tmp/x; read S; rm -rf $S/y'
 no 'false && S=/tmp/x; rm -rf $S/y'
+# <repo>/_temp holds review and jury input, so it counts as a temp dir
+mkdir -p "$REPO/_temp"
+ln -s "$OUTSIDE" "$REPO/src/_temp"
+ok 'echo x > _temp/r.md'
+ok "echo x >> $REPO/_temp/r.md"
+ok "sed -i '' 's/a/b/' _temp/r.md"
+ok 'mkdir -p _temp/jury && touch _temp/jury/a.md'
+ok 'cp src/a.ts _temp/a.ts'
+ok 'rm -rf _temp/jury'
+no 'rm -rf _temp'
+no 'echo x > _temp/../src/a.ts'
+no 'echo x > my_temp/a'
+# a _temp symlinked out of the repo is no temp dir
+no 'echo x > src/_temp/a'
+mkdir -p "$REPO/lib/_temp" "$OUTSIDE/_temp"
+no 'echo x > lib/_temp/x.php'
+no "echo x > $OUTSIDE/_temp/x"
 for a in "chdir $REPO" "pushd $REPO" "alias x=y" "eval x" "source /tmp/x" ". /tmp/x" "command cd $REPO" "builtin cd $REPO" "HOME=$REPO" "export TMPDIR=$REPO" "read HOME"; do
   no "cd $SCRATCH; $a; rm a"
 done

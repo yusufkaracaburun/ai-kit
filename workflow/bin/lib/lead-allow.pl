@@ -250,7 +250,7 @@ sub real {
 my @roots = map { my ($r, $level) = @$_; $r =~ s{/+$}{}; ([ $r, $level ], [ real($r) // $r, $level ]) }
     grep { $_->[0] =~ m{^/[^/]} } [ '/tmp', 3 ], [ '/private/tmp', 3 ], [ $TMP, 3 ], [ "$HOME/.claude", 2 ];
 
-# Below a temp dir 3, below a memo dir 2, such a dir itself (or one between them) 1, outside 0.
+# Below a temp dir (also _temp at the repo root) 3, below a memo dir 2, such a dir itself (or one between them) 1, outside 0.
 # A research note (.agents/research/<topic>/<name>.md) counts as memo in the session's repo.
 sub level {
     my ($p) = @_;
@@ -258,6 +258,10 @@ sub level {
     if (!$level && $p =~ m{/\.agents/research(?:/[^/]+(/[^/]+\.md)?)?$}) {
         my $note = defined $1;
         $level = in_repo($p) ? $note ? 2 : 1 : 0;
+    }
+    if (!$level && $p =~ m{/_temp(?:/|$)}) {
+        my ($real) = in_repo($p);
+        $level = defined $1 ? 3 : 1 if defined $real && $real =~ m{^\Q${\ repo_top()}\E/_temp(/.+)?$};
     }
     for (@roots) {
         my ($root, $here) = @$_;
