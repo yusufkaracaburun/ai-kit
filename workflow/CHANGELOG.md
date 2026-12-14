@@ -1,5 +1,11 @@
 # Changelog
 
+## 2.48.4 — 2026-12-14
+
+### Fixed
+- lead-guard: `<repo>/_temp/**` at the git root counts as a temp dir like /tmp, so the lead can fix review and jury inputs there. A nested, outside or symlinked `_temp` stays denied. (#396)
+- lead-guard: a denied `kill`/`pkill`/`killall` now points to TaskStop for the lead's own background task. (#396)
+
 ## 2.48.3 — 2026-12-14
 
 ### Fixed
