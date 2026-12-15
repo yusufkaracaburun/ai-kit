@@ -1,5 +1,13 @@
 # Changelog
 
+## 2.48.5 — 2026-12-15
+
+### Fixed
+- heavy-run: the e2e task in the loadmaster task file weighs 3 cores instead of 2. At capacity 6, e2e runs used a p90 of 2.8 cores and went over their weight in 12 of 67 checks.
+
+### Changed
+- Catalog: the context-mode exclusion is re-checked. It stays Ignore because its ctx_execute tool runs shell commands that no kit gate sees (confirmed with a live git commit in a scratch repo). The record now gives the measured savings ceiling (about 6.4% of token-weighted spend) and corrects the licence claim: ELv2 is allowed with a non-OSS tag.
+
 ## 2.48.4 — 2026-12-14
 
 ### Fixed
