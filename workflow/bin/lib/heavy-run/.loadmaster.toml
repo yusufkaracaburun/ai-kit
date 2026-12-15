@@ -16,7 +16,7 @@ cmd = ["sh", "-c", "cd \"$1\" && shift && export VITEST_MAX_WORKERS=\"${VITEST_M
 
 [tasks.e2e]
 description = "Playwright run"
-weight = 2
+weight = 3
 stop_signal = "SIGINT"  # Playwright shuts its webServer down only on SIGINT
 cmd = ["sh", "-c", "cd \"$1\" && shift && exec \"$@\"", "heavy-run"]
 

@@ -220,6 +220,8 @@ for task in install js; do
   assert "task $task weighs 4 cores" \
     '[ "$(python3 -c "import sys, tomllib; print(tomllib.load(open(sys.argv[1], \"rb\"))[\"tasks\"][sys.argv[2]][\"weight\"])" "$AIKIT/bin/lib/heavy-run/.loadmaster.toml" "$task")" = 4 ]'
 done
+assert "task e2e weighs 3 cores" \
+  '[ "$(python3 -c "import sys, tomllib; print(tomllib.load(open(sys.argv[1], \"rb\"))[\"tasks\"][\"e2e\"][\"weight\"])" "$AIKIT/bin/lib/heavy-run/.loadmaster.toml")" = 3 ]'
 if command -v loadmaster >/dev/null 2>&1; then
   assert "the installed loadmaster accepts the task file" \
     '(cd "$AIKIT/bin/lib/heavy-run" && LOADMASTER_STATE_DIR="$TMP/lm-state" loadmaster check >/dev/null 2>&1)'
