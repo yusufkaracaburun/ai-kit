@@ -37,8 +37,6 @@ for f in "$SK"/*/SKILL.md "$AIKIT"/workflow/agents/*.md "$AIKIT"/workflow/comman
   DESC="$(sed -n '2,/^---$/s/^description: //p' "$f")"
   assert "${f#"$AIKIT"/workflow/}: description is valid YAML" '[ -n "$DESC" ] && { [[ "$DESC" == [\"\>\|\'"'"']* ]] || ! grep -q ": " <<<"$DESC"; }'
 done
-GF="$AIKIT/standards/rules/grill-first.mini.md"
-assert "grill-first names the real deployment-on-demand path" 'p=standards/rules/feedback/deployment-on-demand.mini.md; grep -qF "$p" "$GF" && [ -f "$AIKIT/$p" ]'
 
 
 echo "=== plugin-manifest ==="

@@ -87,8 +87,16 @@ paper: once a story's commits are already in a branch, GitHub refuses to open th
 PR at all (`422 There are no new commits between base branch and head branch`),
 and a PR that was never opened has no base to edit later. It also decides whether
 the dependency chain below means "merged to main" or "merged to the epic branch"
-— the blockers read differently under each model. See the epic section of the
-[git-hygiene rule](../../../standards/rules/git-hygiene.mini.md).
+— the blockers read differently under each model.
+
+Epic model: use it for stories that only make sense reviewed together. Cut
+`epic/<name>` from main once; story branches keep their normal prefix and target
+it (`gh pr create --base epic/<name>`); the epic lands on main as one PR at the
+end. Never merge a story into the epic branch locally: push it, open the PR
+against `epic/<name>` and merge there, or the story lands with no PR and no
+merge record. Review the epic in a worktree
+(`git worktree add .agents/worktrees/<name> epic/<name>`) with a real dependency
+install, per the [git-hygiene rule](../../../standards/rules/git-hygiene.mini.md).
 
 Iterate until the user approves the breakdown.
 

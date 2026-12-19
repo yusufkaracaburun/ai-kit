@@ -295,10 +295,9 @@ before the first edit, check `/ai:next` for an existing issue, and skip the
 whole gate for a typo, lint fix or version bump.
 
 **Why this one does not ask.** It closes the same gap as Branch 2d, one layer
-earlier: [`grill-first`](../../../standards/rules/grill-first.mini.md) step 4
-already carries the phase table, but a rule loaded at session start is
-buried by the time the feature request arrives, and a plugin-served repo may
-have emitted no rules at all. The rule is the content, this hook is what puts
+earlier: [`grill-with-docs`](../grill-with-docs/SKILL.md) step 4
+carries the phase table, but only a grill reads it, and a feature request
+often arrives without one. The skill holds the table, this hook is what puts
 it in front of the agent on every prompt. Fixed string, so it needs no
 ranking or budget machinery. Advisory
 `additionalContext` only (it can never block), blast radius stops at the

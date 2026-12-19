@@ -24,6 +24,19 @@ Skills that hand off to it: `to-prd` (Idea mode), `autonomous`, `harvest`, `diag
 - **Post-merge boxes** (proof exists only after the push or merge, such as sub-issues closed or the commit on main) stay open until then. After the push or merge that lands it on the base, prove each by its command, tick it with the same script, add the merge SHA and its evidence to the same comment (`gh api -X PATCH repos/{owner}/{repo}/issues/comments/<id> -F body=@<file>`), and only when no box is open any more: `gh issue close N`. When this brief lands nothing on the base, the PR body lists those boxes with their commands.
 - After a merge for `Fixes #N`, check the issue closed: `gh issue view N --json state`. A merge into an `epic/*` branch does not auto-close, so close it with `gh issue close N --comment "Shipped in <PR url>"`. Once it is closed, on a repo with a board, always move its card to `Done` (idempotent, also on a board of another owner) with `bash "${CLAUDE_PLUGIN_ROOT:-$HOME/.config/ai-kit/plugin-current}/bin/ai-kit-issue-meta.sh" N --status Done`. A `refs #N` story stays open.
 
+## PR body
+
+- Base: the project's main branch, or `epic/<name>` for a story of an epic.
+- The project template if present; otherwise **Summary** (what and why), **Test plan** with before/after evidence (the test that failed and now passes, output, or a screenshot for a visual change), **Merge danger** (one-way or two-way door, and the blast radius), **Out of scope**. Door and blast radius from mattpocock/skills abeeaf9.
+- Show the change with the smallest view that makes it clear, also under a project template: changed text or copy gets a table (where, old, new); UI uses the before/after screenshot from the test plan; a changed flow, state machine or data shape gets a mermaid block; a refactor or backend change with no visible behaviour gets one line saying so, no picture.
+- Diff ≤ 400 lines where possible; split larger work into stories (`/ai:to-issues`). Title in the Conventional Commits form the squash commit will carry.
+
+## Merge and deploy
+
+- **Merge first.** `/ai:review` APPROVE, suite green on the PR head, merge only on the user's quoted yes, suite again on the merge SHA, delete the merged branch and its worktree, board Status Done. A migration stops the flow until the owner answers GO or NOGO.
+- **GO or NOGO.** Every action that needs the owner's yes is asked through `AskUserQuestion` with two options: "GO (agent voert uit)" first and recommended, "NOGO (ik doe het zelf)". GO: an agent runs it through this brief. NOGO: the owner gets the one-line `!` command, under 80 characters so a terminal does not wrap it, run from the repo root with relative paths, never absolute user paths. A symlink target is relative to the link itself: `! ln -s ../../../.env .agents/worktrees/<name>/.env`. A classifier or permission denial stays final: only the owner runs it then, never routed around.
+- **Deploy after the go.** The lead hands the deploy to its own background agent with this brief and checks the report; a session without a lead runs it the same way or itself. The brief names the exact SHA and the PRs it holds. Each gate is a hard stop: the remote head equals the SHA (`git ls-remote`); `git diff --stat <live>..<sha>` lists exactly the expected files (an extra file stops it); the stack's syntax check passes per changed file; the suite is already green on that SHA, so it is not rerun; no other heavy run on the machine. Then the project's deploy command, then one combined read-only check on the server: smoke request 200, today's error count, disk use and, where the project has them, the live release pointer, workers and per-tenant proof that a migration's schema change landed. The agent never rolls back on its own; it reports the rollback command. The session that started the deploy tells each dependent peer in one line that it started.
+
 ## Template
 
 ```markdown
@@ -34,7 +47,7 @@ Skills that hand off to it: `to-prd` (Idea mode), `autonomous`, `harvest`, `diag
 **Paths to stage:** every path, one per line
 **Branch:** `<name>` from `<base>` (batch: every branch, one per line); `git switch -c` when HEAD is not on it (uncommitted work carries over), or `none` to commit on the current branch
 **Commit message:** Conventional Commits subject, body says why
-**PR:** title and body (Summary, Test plan, Out of scope) against `<base>`, or `none`
+**PR:** title and body (see PR body above) against `<base>`, or `none`
 **Merge:** `squash` / `rebase` / `none`
 **Deploy:** the project's deploy command, or `none`
 **After:** the branch to leave HEAD on, or `stay`
@@ -54,3 +67,5 @@ Skills that hand off to it: `to-prd` (Idea mode), `autonomous`, `harvest`, `diag
 ## Stopped at
 <step, exact command, the failing output's decisive line>   (omit when nothing stopped)
 ```
+
+After a deploy, the session reports to the user: status block, release stamp, a table of the PRs that went live, 2-3 bullets (migrations, smoke, errors with an honest caveat when the evidence is thin, disk and workers), then the open-cards table for what comes next. Each dependent peer gets the stamp and the smoke result in one message.
