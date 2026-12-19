@@ -1,5 +1,14 @@
 # Changelog
 
+## 2.49.0 — 2026-12-19
+
+### Changed
+- Shrink the always-loaded rules to what Claude cannot see in the code (#401). Words per rule, before to after: context-discipline 528 to 248, deployment-on-demand 640 to 286, error-handling 409 to 259, git-hygiene 701 to 305, grill-first 592 to 329, mark-recommended-option 349 to 145, minimal-comments 232 to 149, phase-scope-discipline 279 to 104, pre-write-discipline 420 to 238, project-lifecycle 346 to 240, secrets-hygiene 426 to 182, writing-style 567 to 274. Total 5,489 to 2,759.
+- Step-by-step procedures moved into SHIP-BRIEF.md, to-issues and grill-with-docs. The /compact advice is removed from context-discipline (auto-compact handles it).
+- Review fixes restored in the shrunk rules: GO/NOGO labels, the `!` command format and "a denial stays final", the "asked to explain" PR row, and "no absolute user paths".
+- Source: Anthropic blog "Rethinking Claude Code best practices" (2026-12-16).
+- Catalog notes added for the moved grill-first phase table, the removed /compact routing and the secrets-hygiene gitleaks line.
+
 ## 2.48.5 — 2026-12-15
 
 ### Fixed
