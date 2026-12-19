@@ -71,7 +71,7 @@
         "productivity/grilling": {"ai_kit": "workflow/skills/grill-with-docs/SKILL.md"},
         "productivity/handoff": {"ai_kit": "workflow/skills/checkpoint/transfer-briefing.md"},
         "productivity/writing-for-agents": {"ai_kit": "CONTRIBUTING.md"},
-        "engineering/ask-matt": {"skip": "covered by the grill-first phase table and context-discipline"},
+        "engineering/ask-matt": {"skip": "covered by the grill-first phase table and context-discipline (2026-12-19 note: the phase table now lives in grill-with-docs step 4; grill-first points to it)"},
         "engineering/setup-matt-pocock-skills": {"skip": "ai-kit setup supersedes it; GitHub-only"},
         "productivity/teach": {"skip": "course authoring"},
         "misc/scaffold-exercises": {"skip": "course authoring"},
