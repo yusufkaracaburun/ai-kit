@@ -41,11 +41,9 @@ Name these in the report instead of "fixing" them:
 - Platform copy the frame cannot carry (a frame drawn for one OS, shipped on
   two). Check the other platform's copy explicitly; it is where slips hide.
 
-## Cadence
+## Reporting
 
-- One screen → self-review → **user OK** → next. The OK is the load-bearing
-  half: it is what stops building ahead of the phase.
-- Never report a screen at 100 with an open finding. Fix, then report.
+- Never report a screen at a full judge score with an open finding. Fix, then report.
 - Report in the chat, as a table, not only in a doc.
 
 ## Done-marker on the canvas
@@ -79,7 +77,7 @@ Name these in the report instead of "fixing" them:
 ## Hard rules
 
 - Design is the source; code follows. Drift is fixed frame-first.
-- No 100 with an open finding; no "matches the design" without a render
+- No full judge score with an open finding; no "matches the design" without a render
   looked at.
 - Independent screens build in parallel; the judge scores each screen, and
   the user gives one OK when the module closes, not one per screen.
@@ -90,4 +88,4 @@ Name these in the report instead of "fixing" them:
 
 - [`design-tokens.mini.md`](./design-tokens.mini.md) — the token contract.
 - [`ui-states.mini.md`](./ui-states.mini.md) — the states a frame must show.
-- `workflow/skills/design-to-code/SKILL.md` — the gate this rule assumes.
+- `/ai:design-to-code` — the gate this rule assumes.

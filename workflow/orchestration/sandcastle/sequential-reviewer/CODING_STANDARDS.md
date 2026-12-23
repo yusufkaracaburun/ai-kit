@@ -15,7 +15,8 @@
 ## Testing
 
 <!-- Example:
-- Every public function must have at least one test
+- Test each changed behaviour once, at the lowest layer that can catch the bug; an existing test that would fail counts
+- A higher-layer test fills a gap you can name; no test that no plausible bug can fail
 - Use descriptive test names that explain the expected behavior
 -->
 

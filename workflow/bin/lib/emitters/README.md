@@ -10,7 +10,7 @@ Every emitter is a bash script sourced (not exec'd) by `bin/emit-rules.sh`. It m
 emit_<agent>() {
   local target="$1"        # project root
   local rule_path="$2"     # absolute path to standards/rules/<name>.mini.md
-  local rule_name="$3"     # basename without .mini.md (e.g. "legacy-code")
+  local rule_name="$3"     # basename without .mini.md (e.g. "git-hygiene")
   local mode="$4"          # "always-on" | "on-demand" — from rule frontmatter or CLI
   local aikit_version="$5" # kit version; do not stamp it into the file (churns every bump)
   # Returns 0 on success; writes its file(s) idempotently.

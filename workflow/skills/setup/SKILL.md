@@ -143,7 +143,7 @@ Calibrate every future ai-kit skill to this project's lifecycle phase. The
 canonical rule `project-lifecycle` reads `branches.lifecycle` from
 `.ai-kit-setup` and flips defaults around schema migrations, backwards-compat,
 defensive code, destructive ops, and feature flags. See
-[`standards/rules/project-lifecycle.mini.md`](../../../standards/rules/project-lifecycle.mini.md).
+[`standards/rules/project-lifecycle.mini.md`](../../standards/rules/project-lifecycle.mini.md).
 
 > What is this project's current lifecycle phase?
 > [1] development — no real users, data is resetable, edit landed migrations freely → `development`
@@ -160,7 +160,7 @@ keep/change/skip pattern — show the current value, ask only if the user picks
 
 Some MCP servers are valuable on every project regardless of stack — they are
 marked `universal: true` in
-[`standards/external/mcp-servers.json`](../../../standards/external/mcp-servers.json).
+[`standards/external/mcp-servers.json`](../../standards/external/mcp-servers.json).
 Today that means `context7` (live library docs lookup); future-proof for more.
 
 Tier-A behaviour, one prompt per universal MCP not yet handled by this project:
@@ -218,7 +218,7 @@ One- and two-file changes, repeat edits to the same file, and every edit
 after the nudge stay silent.
 
 **Why these do not ask.** Raw search output is the single biggest source
-of context bloat, and [`context-discipline`](../../../standards/rules/context-discipline.mini.md)
+of context bloat, and [`context-discipline`](../../standards/rules/context-discipline.mini.md)
 already mandates delegation — but a rule is prose an agent skips under
 pressure. Both hooks are ai-kit's own primitives, emit advisory
 `additionalContext` only (they can never block a tool call), and their blast
@@ -234,7 +234,7 @@ still carries that inline entry, remove it so the nudge does not fire twice.
 
 Some companions are worth having on every project regardless of stack — they
 are marked `universal: true` in
-[`standards/external/companions.json`](../../../standards/external/companions.json).
+[`standards/external/companions.json`](../../standards/external/companions.json).
 Today that means `caveman` and `ponytail`; future-proof for more.
 
 Same six steps as Branch 2c, with `branches.universal_companions_prompted` as
@@ -513,7 +513,7 @@ silent no-op otherwise.
 
 The hook ships in the plugin's `hooks/hooks.json` and fires only where the
 marker records it `wired`. Record the
-choice in the marker (`--context-drift-hook=wired|skipped`). See [ADR-0005](../../../docs/adr/0005-monorepo-boost-context-drift.md).
+choice in the marker (`--context-drift-hook=wired|skipped`). See [ADR-0005](https://github.com/yusufkaracaburun/ai-kit/blob/master/docs/adr/0005-monorepo-boost-context-drift.md).
 
 ### Branch 11b — Rename detector (machine-wide, ask once)
 
@@ -550,7 +550,7 @@ Bootstrap (Branch 1) emits the stack rules, plus every `universal: true`
 canonical rule when the global rules link does not serve them (see Branch 1), including
 the cross-project workflow / style / tool-gotcha rules under
 `standards/rules/feedback/` (the canonical feedback-rules layer — see
-[`docs/adr/0007-canonical-feedback-rules.md`](../../../docs/adr/0007-canonical-feedback-rules.md)).
+[`docs/adr/0007-canonical-feedback-rules.md`](https://github.com/yusufkaracaburun/ai-kit/blob/master/docs/adr/0007-canonical-feedback-rules.md)).
 For a brownfield repo on a specific stack,
 [`/ai:recommend-rules`](../recommend-rules/SKILL.md) tailors the set — it
 scores canonical rules against the detected frameworks and can surface

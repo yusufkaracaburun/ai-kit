@@ -6,8 +6,8 @@ namespace App\Models;
 use Illuminate\Database\Eloquent\Model;
 
 // L2: God-Model > 300 LOC (🟠).
-// L22: Eloquent model with empty $fillable + no $guarded (🔴).
+// L22: Mass assignment opened up (🔴): every column is writable from request input.
 class Order extends Model
 {
-    // intentionally empty: no $fillable, no $guarded
+    protected $guarded = [];
 }

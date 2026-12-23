@@ -2,7 +2,7 @@
 
 ## Good Tests
 
-**Integration-style**: Test through real interfaces, not mocks of internal parts.
+**Through real interfaces**, not mocks of internal parts, at the lowest layer that can catch the bug.
 
 ```typescript
 // GOOD: Tests observable behavior
@@ -20,7 +20,7 @@ Characteristics:
 - Uses public API only
 - Survives internal refactors
 - Describes WHAT, not HOW
-- One logical assertion per test
+- One behaviour per test
 
 ## Bad Tests
 

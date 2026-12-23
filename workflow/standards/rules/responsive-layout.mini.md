@@ -18,6 +18,8 @@ A mobile layout is a different layout, not the desktop one scaled down. The
 failures below are invisible in a desktop preview and obvious the moment a
 phone opens the page — which is why they ship.
 
+Web only; skip for React Native.
+
 ## Breakpoints
 
 - **Mobile-first, always.** Base styles are the narrow case; breakpoints add
@@ -33,16 +35,16 @@ phone opens the page — which is why they ship.
   360px screen leaves a sliver of content between two walls of whitespace.
 - **No fixed px type in fluid containers.** Relative units, so user text
   settings and container width both apply.
-- **`100vh` is a trap on mobile** — it excludes the browser chrome that
-  appears and disappears on scroll, so the section jumps. Use `100dvh`
-  (or `svh`/`lvh` deliberately) and say which you meant.
+- **`100vh` is a trap on mobile**: it is the height with the browser chrome
+  hidden, so the bottom is cut off while the chrome shows. Use `100svh`. Use
+  `100dvh` only when the box must follow the chrome; it resizes during scroll.
 
 ## Grids and stacking
 
 - **Multi-column grids collapse.** Every grid states what it does at the
   narrow end; columns that stay side by side collide or overflow.
-- **No fixed-width grid tracks.** `minmax()`, `fr`, `auto-fit` — a track
-  sized in px cannot shrink with its parent.
+- **No px tracks that together exceed the narrowest width that grid applies at.**
+  They cannot shrink with their parent; use `minmax()`, `fr` or `auto-fit`.
 - **Grid children need `min-width: 0`** (flex children too). Without it a
   long string or a table forces the track wider than the container, and the
   overflow surfaces at the page level.
@@ -86,5 +88,5 @@ Layout failure modes adapted from `anti-slop`'s `antislop-layoutmobile` skill
 (miqdadbadjuber/anti-slop, MIT). The pack itself was evaluated and not
 adopted — see [`external/plugins-excluded.json`](../external/plugins-excluded.json);
 this and [`content-honesty.mini.md`](content-honesty.mini.md) were the parts
-with no ai-kit equivalent. The `dvh` and `min-width: 0` mechanisms are
+with no ai-kit equivalent. The `svh`/`dvh` and `min-width: 0` mechanisms are
 ai-kit's own additions.

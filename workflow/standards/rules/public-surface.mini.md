@@ -2,7 +2,7 @@
 name: public-surface
 description: Public, crawlable HTML — server-side meta and schema, a sitemap that tracks real routes, and assertions on rendered output rather than framework props
 applies_to:
-  frameworks: []
+  frameworks: ["nextjs", "nuxt", "remix", "astro", "inertia", "laravel", "rails", "django"]
   languages: []
   architectures: ["frontend", "backend"]
 universal: false
@@ -46,11 +46,13 @@ internal tools.
 - Legal and policy pages carry a real `dateModified`. A stale date on a
   document you actually changed is worse than no date.
 
-## robots.txt is environment-aware
+## Indexing is environment-aware
 
-- Non-production serves `Disallow: /` and **no** sitemap reference. A staging
-  host that leaks into an index competes with production for its own terms.
-- Block admin and API prefixes explicitly.
+- Non-production is behind auth or sends `noindex` (`X-Robots-Tag`, or the
+  robots meta tag where the host cannot set headers), and has no sitemap
+  reference. `Disallow` blocks crawling, not indexing, and a crawler
+  it blocks never sees the `noindex`.
+- In production, `robots.txt` blocks admin and API prefixes explicitly.
 - If you take a position on AI training, state it in a directive rather than
   a blog post. Whatever you choose, assert it — this is the block most likely
   to be silently reverted by a copy-paste from a tutorial.
@@ -84,9 +86,11 @@ input.
 
 - A new public route ships with its sitemap entry and one rendered-HTML
   assertion, in the same change.
-- No public surface goes live without a non-production `Disallow: /` guard.
+- No public surface goes live while its non-production hosts lack auth or
+  `noindex`.
 - A green test suite is not evidence that crawlers see the page. Only a
-  raw-body assertion is.
+  raw-body assertion is. On a static site, a post-build check on the built HTML
+  counts as the route test.
 
 ## See also
 

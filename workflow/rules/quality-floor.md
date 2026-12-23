@@ -11,7 +11,7 @@ The minimum for a diff to be done: yes/no tests a builder runs before
 reporting and a reviewer runs on the diff. Cite as `quality-floor: <section>`.
 The four gates in `pre-write-discipline` apply; a failed gate is a finding.
 
-**Severity.** A failed check is a Blocker unless the diff or the report states a reason for it; with a stated reason it is a Suggestion.
+**Severity.** A failed check is a Blocker unless the diff or the report states a reason that the reviewer confirms in the code or the brief; then it is a Suggestion.
 
 ## SOLID, DRY, KISS, YAGNI
 
@@ -48,4 +48,4 @@ The four gates in `pre-write-discipline` apply; a failed gate is a finding.
   finding; its severity follows the Severity line above.
 
 ## See also
-[`pre-write-discipline`](./pre-write-discipline.md) (the four gates), `aposd.mini.md` (deep modules in full), `code-audit.mini.md` (stack audits).
+[`pre-write-discipline`](./pre-write-discipline.md) (the four gates), `code-audit.mini.md` (stack audits).

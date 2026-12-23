@@ -246,7 +246,7 @@
       "install": "/plugin install context7@claude-plugins-official",
       "category": "docs",
       "best_for": "Projects where library docs change faster than your training data",
-      "value": "Live library docs lookup (MCP server) — pairs with the canonical context7 rule in standards/rules/.",
+      "value": "Live library docs lookup (MCP server).",
       "universal": true
     },
     {

@@ -1,8 +1,8 @@
 ---
 name: design-tokens
-description: Design tokens generated from one source, with a build-time check that no stylesheet references a token nothing defines — CSS drops the declaration silently
+description: Design tokens with one source of truth, and a static check that no stylesheet references a token nothing defines — CSS drops the declaration silently
 applies_to:
-  frameworks: []
+  frameworks: ["react", "vue", "angular", "nextjs", "nuxt", "svelte", "remix", "astro", "laravel", "flutter"]
   languages: []
   architectures: ["frontend"]
 universal: false
@@ -22,26 +22,26 @@ the element falls back to an inherited or initial value, and the page renders
 looks subtly off and nobody can say since when.
 
 Type checkers do not see inside `var()`. Linters flag malformed values, not
-missing ones. This needs its own check.
+missing ones. This needs its own check. Tokens in typed code (Flutter, React
+Native) skip the CSS check; the compiler does that job.
 
-## One generated source
+## One source of truth
 
-- Tokens come from one source of truth — a design file, a JSON manifest, a
-  theme block — and the code-side token file is **generated** from it. Mark
-  generated files as generated, in a header, so nobody hand-edits them.
-- Regenerate on the build path (a `prebuild` step or equivalent), not on a
-  command someone has to remember. A generator you must invoke by hand drifts
-  the first busy week.
-- Hand-maintaining tokens in two places is the same bug with extra steps: the
-  two copies disagree and neither side errors.
+- One source of truth per project, named in the repo. Never hand-maintain the
+  same token in two code files: the copies disagree and neither side errors.
+- Generate only from a source the build can read. Then regenerate on the build
+  path (a `prebuild` step or equivalent) and mark the output as generated in a
+  header.
 
 ## The check that earns its place
 
 Fail the build when a stylesheet uses a token nothing defines:
 
-- Collect defined names from the generated file **and** the locally declared
+- Collect defined names from the token file **and** the locally declared
   ones — a stylesheet legitimately declares its own scoped variables, and a
   check that misses those cries wolf until someone disables it.
+- Count framework and library variables as defined (their CSS, or an explicit
+  allowlist).
 - Collect used names from every `var(--…)` reference, including the ones inside
   component files: inline SVG fills and `style` attributes reference tokens too,
   and they are the references most often missed.
@@ -71,9 +71,9 @@ check on the first.
 ## Hard rules
 
 - A generated token file is never hand-edited; fix the source and regenerate.
-- No public build without the used-but-undefined check on the build path.
-- A missing token is a broken build, not a warning — the whole point is that the
-  browser already treats it as a non-event.
+- Where the check exists it runs on the build path, and a missing token fails
+  the build. Proposing to add it is a follow-up issue, not part of an unrelated
+  change.
 - Do not add a fallback to silence the check. That converts a caught bug into a
   permanent wrong value.
 

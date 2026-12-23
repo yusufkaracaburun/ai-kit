@@ -73,7 +73,7 @@ Filter results by:
 - GitHub stars as a weak signal (>50 stars worth surfacing; not a hard cut-off)
 - Source reputation (framework's own team > community > random gist)
 
-**Apply the promotion quorum.** Per [`standards/promotion-quorum.md`](../../../standards/promotion-quorum.md),
+**Apply the promotion quorum.** Per [`standards/promotion-quorum.md`](../../standards/promotion-quorum.md),
 a community rule reaches default-on tier only when ≥2 independent sources
 document the same usage. Annotate every surfaced candidate inline:
 

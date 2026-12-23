@@ -41,7 +41,7 @@ For "what is a skill vs a subagent vs a slash command?" see [glossary.md](glossa
 | Smoke-test a running web app | `qa` |
 | Hunt a hard bug or perf regression | `diagnose` |
 | Score or compare layouts, screens or copy 0-100 on a frozen checklist | `score` |
-| Remove dead code, unused packages or slow Docker layers, measured before and after | `optimize` |
+| Cut dead code, unused packages, slow Docker layers, a slow or bloated test suite or an overloaded laptop, measured before and after | `optimize` |
 | Close a sprint or cycle | `retro` |
 | Audit the kit workflow and compare with the previous run | `workflow-audit` |
 | Transfer briefing to another machine / agent / teammate | `checkpoint --to tmp` |

@@ -2,7 +2,7 @@
 name: ui-states
 description: Every interactive or async UI element ships its full state set — hover, active, loading, empty, error — not just the happy path
 applies_to:
-  frameworks: []
+  frameworks: ["react", "vue", "angular", "nextjs", "nuxt", "svelte", "remix", "astro", "laravel", "rails", "django", "flutter"]
   languages: []
   architectures: ["frontend"]
 universal: false
@@ -17,6 +17,8 @@ repo_age_min_years: 0
 A component built to only its happy path looks done in the demo and breaks
 the moment real data, a slow network, or an empty result shows up. The gap is
 invisible in review because the missing state simply isn't there to see.
+
+Touch-only apps (Flutter, React Native) skip hover; the rest applies.
 
 ## Hard rules
 

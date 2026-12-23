@@ -9,8 +9,8 @@ use Illuminate\Database\Eloquent\Model;
 // responsibilities (queries + business + casts + scopes + events + validation).
 // Test asserts marker presence; the LOC heuristic is LLM-driven at audit time.
 
-// L22: Eloquent model with empty $fillable + no $guarded (🔴) — mass-assignment open.
+// L22: Mass assignment opened up (🔴): every column is writable from request input.
 class Order extends Model
 {
-    // intentionally empty: no $fillable, no $guarded
+    protected $guarded = [];
 }

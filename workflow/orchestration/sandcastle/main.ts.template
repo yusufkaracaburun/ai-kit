@@ -114,4 +114,4 @@ for (let iteration = 1; iteration <= MAX_ITERATIONS; iteration++) {
   }
 }
 
-console.log("\nAll done.");
+console.log("\nAll done. Run the full suite once on each branch before you merge it.");

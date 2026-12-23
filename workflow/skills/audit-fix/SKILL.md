@@ -78,7 +78,10 @@ Invocation examples:
    paths verbatim from the report.
 3. **Wait for approval.** In `interactive` mode: prompt
    `apply / skip / abort`. Default: `apply`. In `--batch` mode with a
-   matching severity: skip the prompt; log `auto-applying` inline.
+   matching severity: skip the prompt; log `auto-applying` inline. Never
+   apply a row in `--batch` mode that says not to batch-fix it, in any
+   wording ("do not batch-fix", "never batch-fix"); list it for the owner
+   as skipped, with that reason.
 4. **Apply the minimum diff.**
    - **Never touch a path outside the finding's affected-paths list.**
      If the fix can't be expressed without widening scope, abort the
@@ -89,8 +92,8 @@ Invocation examples:
 5. **Run relevant verification** before the commit:
    - Project test suite scoped to the affected paths if the test runner
      supports path filters (e.g. `pytest <paths>`, `vitest run <paths>`,
-     `phpunit --filter <Class>`). Fall back to the full suite when
-     scoping is infeasible.
+     `phpunit --filter <Class>`). No such filter: skip the tests here and
+     log `tests-deferred: <ID>`; step 10 covers them.
    - Linter / formatter on the affected paths if configured
      (`ruff`, `eslint`, `phpstan`, `pint`).
    - Typecheck on the affected paths if configured (`mypy`, `tsc --noEmit`,
@@ -122,6 +125,10 @@ Invocation examples:
    <commit-sha>` annotation in the row.
 9. **Loop** to the next finding (or exit if none left / batch filter
    exhausted).
+10. **Full suite, once.** After the last finding and `/ai:review` APPROVE,
+    run the full suite on the final tree, before any merge or push to the
+    base. Red: do not merge or push. Name the finding commit that broke it;
+    the fix goes back through `/ai:review` and gets its own full run.
 
 ## Refusal cases
 
@@ -143,12 +150,14 @@ Invocation examples:
 End the session by reporting:
 
 - **Applied:** list of finding IDs, severities, commit SHAs.
-- **Skipped (by user):** IDs + reason if the user typed `skip` in
-  interactive mode.
+- **Skipped:** IDs + reason: the user typed `skip` in interactive mode,
+  or `do not batch-fix` in batch mode.
 - **Aborted:** IDs + abort reason (`scope-creep`, `verification-failed`,
   `behaviour-change`, `bundling`).
 - **Regressions:** any same-dimension findings introduced by a fix
   (from step 7).
+- **Full suite:** command and count line, or `not run: <why>`; plus every
+  `tests-deferred` ID.
 - **Report path:** the audit report file with `✅ fixed` rows.
 
 Never claim a fix landed if there is no commit on the branch. Never claim

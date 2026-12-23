@@ -21,7 +21,7 @@ Phase semantics live in `standards/rules/project-lifecycle.mini.md`. Summary:
 
 - `development` — no real users, data resetable, edit landed migrations, no
   backwards-compat shims, no defensive code for impossible cases.
-- `production` — additive migrations, keep old API, dual-write during rollout,
-  destructive ops gated.
+- `production` — additive migrations, keep the old form for clients outside the
+  repo, destructive ops gated.
 
 For a full re-setup walkthrough use `/ai:setup` instead.

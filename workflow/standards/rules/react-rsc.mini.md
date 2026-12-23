@@ -2,7 +2,7 @@
 name: react-rsc
 description: React Server Components conventions — server-by-default, "use client" boundaries minimal, no client/server confusion
 applies_to:
-  frameworks: ["nextjs", "remix"]
+  frameworks: ["nextjs"]
   languages: []
   architectures: ["frontend"]
 universal: false
@@ -20,12 +20,10 @@ a client tree, or vice versa.
 
 ## The mental model
 
-- A component is a **Server Component** unless it (transitively) contains
-  `"use client"`. Server Components run on the server, ship zero JS to
-  the client, and can be `async` / fetch data directly.
-- A component becomes a **Client Component** by adding `"use client"` at
-  the top. Everything imported by it (children, hooks, helpers) runs on
-  the client too — the directive marks the *boundary*, not the file.
+- A component is a **Server Component** by default. It runs on the server,
+  ships no JS to the client, and can be `async` / fetch data directly.
+- A module marked `"use client"`, and every module it imports, is client
+  code. Server elements passed to it as props or `children` stay server.
 - **Push `"use client"` as far down the tree as possible.** A `"use client"`
   on a page bundles the whole page; on a `<LikeButton />`, it bundles only
   the button.
@@ -36,8 +34,10 @@ a client tree, or vice versa.
   loading patterns for initial data.
 - **Co-locate fetching with the component that uses it.** Prop-drilling
   data from a parent is a code smell unless multiple children share it.
-- Cache requests with `fetch()`'s built-in deduplication + Next.js
-  `revalidate` semantics. Don't reach for `react-query` on the server.
+- `fetch` is not cached by default (Next.js 15+). Cache explicitly:
+  `use cache` with Cache Components, else `cache: 'force-cache'` or
+  `next: { revalidate }`. Wrap an ORM read that repeats within one render in
+  React `cache()`. Don't reach for `react-query` on the server.
 - **`react-query` / `swr` is for client-side mutations + interactive
   refetch flows**, not initial render. RSC handles initial render better.
 
@@ -45,8 +45,9 @@ a client tree, or vice versa.
 
 - Use **Server Actions** for form submissions and state mutations from
   client components. Tag with `"use server"`.
-- Server Actions are not exempt from validation — treat their args as
-  untrusted input and validate (`zod`, etc.) before touching the DB.
+- A Server Action is a public endpoint. Inside every action, authenticate
+  the caller, authorize access to that record, and validate the arguments
+  (`zod`, etc.) before touching the DB.
 - Don't put Server Actions in the same file as a `"use client"` directive —
   Server Actions inside a client component file must be in a *separate*
   `"use server"` file.
@@ -60,9 +61,11 @@ a client tree, or vice versa.
   one accidentally turns a Server Component into an error.
 - **No `window` / `document` access in Server Components.** Guard
   effects-style code behind `"use client"` or `useEffect`.
-- **Don't `JSON.stringify` non-serializable values across the
-  client/server boundary.** Dates work; class instances, Maps, functions
-  don't.
+- **Props from server to client must be serializable.** Dates, Maps, Sets
+  and Server Functions cross; class instances and other functions do not.
+- **Never import a server-only module (DB client, secrets) into client
+  code**: it can leak secrets into the bundle.
+- `getServerSideProps` and `getStaticProps` do not exist in the App Router.
 
 ## Streaming + Suspense
 
@@ -71,17 +74,6 @@ a client tree, or vice versa.
   slow query runs.
 - One `<Suspense>` per *independent* slow region — don't wrap everything
   in one Suspense, or one slow query blocks everything else.
-
-## Anti-patterns
-
-- `"use client"` at the root of every page (defeats RSC entirely).
-- Importing a server-only library (e.g. DB client) into a file that has
-  `"use client"` somewhere up the tree — runtime error at best, secret
-  leak at worst.
-- Building "isomorphic" components that try to work in both worlds.
-  Split them. Server logic in server file; client logic in client file.
-- Mixing `getServerSideProps` / Pages Router patterns into App Router
-  code. Pick one router per app.
 
 ## See also
 

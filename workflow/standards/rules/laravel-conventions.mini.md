@@ -21,8 +21,10 @@ becomes brittle the moment you touch Eloquent, queues, or middleware.
 
 - Prefer **query scopes** over chained `where()` repeated across the app.
   Name them as the business operation (`->active()`, `->forTenant($id)`).
-- Eager-load with `with(['relation:id,name'])` — narrow column list.
-  N+1 queries are debt, not optimisation.
+- Eager-load relations with `with()`; N+1 queries are debt. Narrow the
+  columns (`with(['relation:id,user_id,name'])`) only when payload matters,
+  and always include `id` and the foreign keys, or the relation comes back
+  empty.
 - Use **route-model binding** (`Route::get('/users/{user}', ...)`) instead
   of `User::findOrFail($id)` in every controller.
 - Cast types on the model (`protected $casts = ['settings' => 'array']`),
@@ -40,8 +42,9 @@ becomes brittle the moment you touch Eloquent, queues, or middleware.
 
 ## Queues + jobs
 
-- Long-running work goes in a Job dispatched with `dispatch()` /
-  `dispatch_sync()` for tests. Never block an HTTP request on > 1 s of work.
+- Long-running work goes in a Job dispatched with `dispatch()`. Never block
+  an HTTP request on > 1 s of work. In tests use `Queue::fake()` or the
+  `sync` connection; do not change the dispatch call for a test.
 - Jobs are **idempotent** — assume they'll be retried after timeout.
 - Use `WithoutOverlapping` middleware on jobs that touch shared state.
 - Failure handling lives in `failed()` on the Job, not in the consumer.
@@ -49,25 +52,39 @@ becomes brittle the moment you touch Eloquent, queues, or middleware.
 ## Artisan + console
 
 - Custom commands live in `app/Console/Commands/`. Schedule them in
-  `app/Console/Kernel.php` `schedule()` — never via crontab outside the app.
+  `routes/console.php` or `withSchedule()` in `bootstrap/app.php` (before
+  Laravel 11: `app/Console/Kernel.php`). One cron entry runs `schedule:run`.
 - Long output goes through `$this->info()`/`$this->warn()`, not `echo`.
 
 ## Multi-tenancy
 
+First establish the tenancy model.
+
+**One database per tenant:** the connection is the scope.
+
+- Do not add a `tenant_id` column, a tenant global scope or
+  `BelongsToTenant` to a tenant table. Unique indexes need no tenant key.
+- Never read tenant data over the central connection. Queued jobs must keep
+  the tenant context.
+
+**Single database with a tenant column:**
+
 - Scope **at the Eloquent layer** with a Global Scope or `BelongsToTenant`
   trait. Never re-implement `where('tenant_id', ...)` in every query.
-- Tenant resolution belongs in middleware that runs before any controller.
-- Tests use a per-test tenant; never share tenant state across tests.
 - **Uniqueness on a tenant-supplied value is compound with the tenant key**,
-  never global. A globally unique column on a tenant-owned table lets the
-  first tenant to use a value lock every other tenant out, and it surfaces as
-  a constraint violation on a value the second tenant has never seen.
-- **Isolation needs two tenants in the fixture.** A test with one tenant
-  passes whether or not scoping works — there is nothing to leak. The
-  assertion that proves it is "tenant A's query does not return tenant B's
-  row", and that requires B to exist. Same for the uniqueness rule above:
-  assert both that two tenants may hold the same value and that one tenant
-  may not hold it twice.
+  never global. Otherwise the first tenant to use a value locks every other
+  tenant out.
+- **A scoping test needs rows of two tenants.** With one tenant it passes
+  whether or not scoping works. Assert that tenant A's query does not return
+  tenant B's row, that both may hold the same value, and that one tenant may
+  not hold it twice.
+
+**Both:**
+
+- Tenant resolution belongs in middleware that runs before any controller.
+- No test reads or depends on rows another test wrote. Do not add tenant
+  database creation, migrations or seeders to a setup that runs for every
+  test. If isolation seems to need that, stop and ask.
 
 ## Stack-specific don'ts
 

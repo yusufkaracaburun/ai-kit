@@ -73,7 +73,7 @@ Identifier-level and comment-level **intent vs text** mismatches.
 - Abbreviation mismatch: `usr` in one file, `user` in the next.
 - Misleading names: `getOrder()` that mutates, `isReady` that does I/O.
 - Lying comments: `// returns null on error` next to code that throws.
-- Outdated TODOs older than NNN days with no issue link.
+- TODOs with no issue link.
 - Public API undocumented where consumers exist outside the module.
 - Cross-reference `CONTEXT.md` glossary when present.
 - Skip "well-named code with no comment" — target state, not a finding.
@@ -85,7 +85,7 @@ Module-to-module relationships at the file/class scale.
 - Feature envy: method on A that reads/writes B's fields more than its own.
 - Shotgun surgery: one logical change forces edits across N>3 files in unrelated layers.
 - Divergent change: one module edited for unrelated reasons by different stories.
-- God modules: file or class >NNN LOC (project's own 95th-percentile threshold) doing >3 unrelated jobs.
+- God modules: file or class far larger than the repo's other files, doing >3 unrelated jobs.
 - Hidden temporal coupling: caller must invoke `init()` then `prepare()` then `run()` in that order with no compile-time check.
 - Hidden global state: implicit singletons, ambient context, module-level mutables that callers must remember.
 
@@ -130,8 +130,6 @@ Every finding gets one tag:
 - **🟡 Medium** — would catch a future change off-guard; fix opportunistically.
 - **🟢 Low** — style / consistency; bundle into ambient cleanup.
 
-If <10% of findings are 🔴/🟠, the audit is probably pedantry. If >40% are 🔴, the audit is probably catastrophising. Re-triage.
-
 ## Output contract
 
 When invoked by `/ai:audit-architecture` or used directly:
@@ -154,7 +152,6 @@ When invoked by `/ai:audit-architecture` or used directly:
 
 - All 9 dimensions visited (or explicitly marked "out of scope" with reason)?
 - Findings de-duplicated by root-cause, not by symptom?
-- Severity distribution sane (not all 🔴, not all 🟢)?
 - Report path follows `docs/reviews/<date>-<scope>-architecture-audit.md`?
 - Tech-debt rolling table at the bottom, ready for `gh issue create` batch?
 - Zero code-changes in this run?

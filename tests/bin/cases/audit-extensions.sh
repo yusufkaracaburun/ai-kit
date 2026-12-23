@@ -139,26 +139,26 @@ for KEY in react typescript laravel vue; do
     typescript)
       FIXTURE="$AIKIT/tests/fixtures/audit-typescript-pure"
       assert "$KEY: fixture dir exists" '[ -d "$FIXTURE" ]'
-      for n in 1 2 3 4 5 6 7 8; do
+      for n in 1 2 3 4 6 7 8; do
         assert "$KEY: fixture has T$n trigger" \
           'grep -rqE "T'"$n"':" "$FIXTURE" 2>/dev/null'
       done
       ;;
     laravel)
       # Laravel gets dual fixtures instead of one: api-only must carry every
-      # heuristic, full-stack must omit the three api-only-specific ones.
+      # heuristic, full-stack must omit the two api-only-specific ones.
       FIXTURE_API="$AIKIT/tests/fixtures/audit-laravel-api-only"
       FIXTURE_FULL="$AIKIT/tests/fixtures/audit-laravel-full-stack"
       assert "$KEY: api-only fixture dir exists" '[ -d "$FIXTURE_API" ]'
       assert "$KEY: full-stack fixture dir exists" '[ -d "$FIXTURE_FULL" ]'
-      assert "$KEY: api-only fixture carries all 22 L-markers" \
-        '[ "$(grep -rhoE "L[0-9]+:" "$FIXTURE_API" 2>/dev/null | sort -u | wc -l | tr -d " ")" -ge 22 ]'
-      for n in 14 16 18; do
+      assert "$KEY: api-only fixture carries exactly the 18 L-markers" \
+        '[ "$(grep -rhoE "L[0-9]+:" "$FIXTURE_API" 2>/dev/null | sort -u | wc -l | tr -d " ")" -eq 18 ]'
+      for n in 14 16; do
         assert "$KEY: full-stack fixture omits L$n (api-only)" \
           '! grep -rqE "L'"$n"':" "$FIXTURE_FULL" 2>/dev/null'
       done
-      assert "$KEY: full-stack fixture carries the 19 both-mode L-markers" \
-        '[ "$(grep -rhoE "L[0-9]+:" "$FIXTURE_FULL" 2>/dev/null | sort -u | wc -l | tr -d " ")" -ge 19 ]'
+      assert "$KEY: full-stack fixture carries exactly the 16 both-mode L-markers" \
+        '[ "$(grep -rhoE "L[0-9]+:" "$FIXTURE_FULL" 2>/dev/null | sort -u | wc -l | tr -d " ")" -eq 16 ]'
       ;;
     vue)
       FIXTURE="$AIKIT/tests/fixtures/audit-vue"

@@ -57,7 +57,7 @@ Both extensions load when a project has React + TS. Non-overlap is enforced at t
 Each extension's SKILL.md owns the ownership claim in prose:
 
 - React owns framework+TS-specific concerns (R7 typed `<form action={…}>`, RSC boundary, props-bloat, prop-typing on components).
-- TypeScript owns language-level smells (any-leak, as-cast-past-edge, exhaustive-switch, decorator/runtime, duplicated-type-alias, unused-type-export, readonly drift).
+- TypeScript owns language-level smells (any-leak, as-cast-past-edge, exhaustive-switch, decorator/runtime, duplicated-type-alias, unused-type-export).
 
 ### 8. Contract — markdown dimension-keyed, flat merge with `[<stack>]` prefix
 
@@ -69,7 +69,7 @@ Helper-scripts wrap external linters/static-analysers (Larastan, PHPStan, ESLint
 
 ### 10. Laravel — strict-always-on (severity floor 🟡, API findings 🟠)
 
-The Laravel extension declares `strictness: strict` in its frontmatter. Findings cannot drop below 🟡, and API-tier heuristics (L13-L18) floor at 🟠. The reasoning: backend correctness has tighter blast-radius than front-end ergonomics; a Laravel 🟢 finding usually means re-triage failure, not actual low-severity. Strict mode also forbids 🟢 outright. Surfaced in report header as `**Extensions loaded:** audit-architecture-laravel (strict, floor=🟡, api=🟠)`.
+The Laravel extension declares `strictness: strict` in its frontmatter. Findings cannot drop below 🟡, and API-tier heuristics (L13-L17) floor at 🟠. The reasoning: backend correctness has tighter blast-radius than front-end ergonomics; a Laravel 🟢 finding usually means re-triage failure, not actual low-severity. Strict mode also forbids 🟢 outright. Surfaced in report header as `**Extensions loaded:** audit-architecture-laravel (strict, floor=🟡, api=🟠)`.
 
 ### 11. Target — latest stable only
 
@@ -77,7 +77,7 @@ Each extension targets the latest stable release of its stack at landing time (L
 
 ### 12. Mode-detect protocol — Laravel api-only vs full-stack
 
-Some stacks have orthogonal modes that change which heuristics apply. Laravel's `api-only` vs `full-stack` is the v1 case: 3 of the 22 Laravel heuristics (L14, L16, L18) fire only in `api-only` mode. Detection lives in `bin/audit-laravel-helpers.sh::detect_mode`; result surfaces in the report header as `**Laravel mode:** <mode>`. Override env: `AI_KIT_AUDIT_LARAVEL_MODE=api-only|full-stack`. Future modes follow `AI_KIT_AUDIT_<STACK>_MODE=<mode>` convention.
+Some stacks have orthogonal modes that change which heuristics apply. Laravel's `api-only` vs `full-stack` is the v1 case: 2 of the 18 Laravel heuristics (L14, L16) fire only in `api-only` mode. Detection lives in `bin/audit-laravel-helpers.sh::detect_mode`; result surfaces in the report header as `**Laravel mode:** <mode>`. Override env: `AI_KIT_AUDIT_LARAVEL_MODE=api-only|full-stack`. Future modes follow `AI_KIT_AUDIT_<STACK>_MODE=<mode>` convention.
 
 ## Consequences
 

@@ -13,7 +13,7 @@ repo_age_min_years: 0
 
 # Nederlandse AI-tells
 
-The 39 humanizer patterns in [`/ai:copywriter`](../../workflow/skills/copywriter/SKILL.md)
+The 39 humanizer patterns in [`/ai:copywriter`](../../skills/copywriter/SKILL.md)
 come from English Wikipedia. The *method* transfers to Dutch; the *word lists*
 do not. This rule is the Dutch half.
 

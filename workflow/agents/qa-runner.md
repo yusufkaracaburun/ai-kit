@@ -35,7 +35,7 @@ If any is missing, pick a sane default and note it in the report's Findings prea
 3. **Report** each issue with: severity (critical/high/medium/low), steps to reproduce, expected vs actual.
 4. **Score** — compute the health score and the ship-readiness verdict.
 
-Drive the app with Playwright when the project has E2E tests — extend them over one-off manual checks so regressions stay covered. Fall back to `curl` / CLI smoke checks when there is no browser harness. Flag any flow you could not exercise rather than passing it silently.
+Drive the app with Playwright and run the project's E2E tests of the flows in scope when they exist. Fall back to `curl` / CLI smoke checks when there is no browser harness. Flag any flow you could not exercise rather than passing it silently.
 
 Emit the report in the **Output** format below, exactly.
 

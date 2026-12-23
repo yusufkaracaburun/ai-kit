@@ -70,16 +70,12 @@ Skip when the project has no feature-root convention — flag the absence once, 
 ### Dimension 8 · Error handling / failure modes
 
 **V7 — Top-level `await` in `<script setup>` with no `<Suspense>` ancestor (🟠)**
-An SFC with `<script setup>` containing a top-level `await` (making it an async component) that is rendered without a `<Suspense>` boundary anywhere on its parent chain. The component silently never renders, and a rejected await has no handler — a blank region with no error in the console. Evidence: find `<script setup` SFCs with top-level `await`; walk their callsites for an enclosing `<Suspense>`. Fix: wrap the callsite in `<Suspense>` with a fallback and an `onErrorCaptured` handler, or move the await into `onMounted` with explicit loading/error state.
+An SFC with `<script setup>` containing a top-level `await` (making it an async component) that is rendered without a `<Suspense>` boundary anywhere on its parent chain. The component never renders and leaves a blank region; Vue only warns about it in development. Skip Nuxt pages: `<NuxtPage>` already wraps them in `<Suspense>`. Evidence: find `<script setup` SFCs with top-level `await`; walk their callsites for an enclosing `<Suspense>`. Fix: wrap the callsite in `<Suspense>` with a fallback and an `onErrorCaptured` handler, or move the await into `onMounted` with explicit loading/error state.
 
 ### Dimension 9 · Type safety / contract clarity
 
 **V8 — Runtime-object `defineProps` / `defineEmits` in a TS SFC (🟠)**
 `defineProps({ id: { type: String, required: true } })` or `defineEmits(['change'])` in a project with a `tsconfig.json`. The runtime form gives no compile-time contract: prop types are not checked at the callsite, emit payloads are untyped, and refactors silently break consumers. Evidence: grep `defineProps(`/`defineEmits(` followed by `{` or `[` instead of `<`. Fix: `defineProps<{ id: string }>()` / `defineEmits<{ change: [id: string] }>()`, with `withDefaults()` where defaults are needed.
-
-### Dimensions 3, 4, 5
-
-*(No Vue-shaped V-rules. Duplication, dead-code and naming-drift on the Vue surface are indistinguishable from the generic case — the core walk owns them. Do not add placeholders.)*
 
 ## Output contract
 

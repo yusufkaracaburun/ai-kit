@@ -1,6 +1,6 @@
 ---
 name: audit-architecture-shadcn
-description: shadcn/ui-specific architecture audit — 6 heuristics across the 9 audit dimensions (cn() merge discipline, cva variants, forwardRef contract, import-path drift, primitive vs composed boundary, components.json drift). Default strictness. Use when `/ai:audit-architecture` runs against a project using shadcn/ui (auto-loaded by the extension loader alongside the React extension).
+description: shadcn/ui-specific architecture audit — 5 heuristics within the 9 audit dimensions (cn() merge discipline, cva variants, ref access before React 19, import-path drift, components.json drift). Default strictness. Use when `/ai:audit-architecture` runs against a project using shadcn/ui (auto-loaded by the extension loader alongside the React extension).
 extends: audit-architecture
 applies_to:
   frameworks: ["shadcn"]
@@ -10,13 +10,13 @@ strictness: default
 
 # Audit Architecture — shadcn/ui extension
 
-Per-stack tuning for [`audit-architecture`](../SKILL.md). Adds 6 shadcn/ui-specific heuristics under the canonical 9 dimensions from [`code-audit.mini.md`](../../../standards/rules/code-audit.mini.md). **Never introduces a new dimension.**
+Per-stack tuning for [`audit-architecture`](../SKILL.md). Adds 5 shadcn/ui-specific heuristics under the canonical 9 dimensions from [`code-audit.mini.md`](../../../standards/rules/code-audit.mini.md). **Never introduces a new dimension.**
 
 Auto-loaded by `bin/audit-extension-loader.sh` when `components.json` exists at the project root and declares `"$schema": "https://ui.shadcn.com/schema.json"`. Loads alongside the React extension; ownership boundary below. Skip with `AI_KIT_AUDIT_NO_EXTEND=1`.
 
 ## Ownership boundary with the React + TypeScript extensions
 
-This extension owns **shadcn/ui-shaped** smells: `cn()` merge discipline, `cva()` variant patterns, `React.forwardRef` contract on copy-paste primitives, import-path drift away from the `components.json`-declared alias, primitives leaking outside `components/ui/`, drift between `components.json` config and on-disk reality.
+This extension owns **shadcn/ui-shaped** smells: `cn()` merge discipline, `cva()` variant patterns, ref access on copy-paste primitives before React 19, import-path drift away from the `components.json`-declared alias, drift between `components.json` config and on-disk reality.
 
 The [`audit-architecture-react`](react.md) extension owns **React-shaped** smells (god-component, props-bloat, RSC boundary). The [`audit-architecture-typescript`](typescript.md) extension owns **language-level** TypeScript smells.
 
@@ -24,15 +24,14 @@ Each finding row appears exactly once across `[shadcn]`, `[react]`, `[nextjs]`, 
 
 ## Heuristics
 
-6 heuristics. Stable ID prefix `S<N>`.
+5 heuristics. Stable ID prefix `S<N>`.
 
 | ID | Dim | Severity | Heuristic |
 |---|---|---|---|
-| S1 | 1 | 🟠 | Tailwind classes concatenated with template literals or `+` instead of `cn()` — last-wins merge silently broken |
+| S1 | 1 | 🟠 | Tailwind classes concatenated with template literals or `+` instead of `cn()` — conflicting utilities stay in the string |
 | S2 | 6 | 🟡 | New variant added inline via conditional classes instead of extending the primitive's `cva()` config |
-| S3 | 9 | 🟠 | shadcn primitive (Button/Input/Dialog/etc.) extended without `React.forwardRef` — loses ref-forwarding contract |
+| S3 | 9 | 🟠 | React 18 or lower only: primitive that wraps an element without `React.forwardRef`, so the `ref` is lost |
 | S4 | 7 | 🟡 | shadcn primitive imported via deep relative path (`../../../components/ui/button`) instead of the `components.json`-declared alias |
-| S5 | 7 | 🟠 | shadcn primitive (file under `components/ui/`) imported by another primitive in `components/ui/` — primitives must remain leaf-level, no cross-primitive coupling |
 | S6 | 5 | 🔴 | `components.json` config drift — `aliases.ui` or `aliases.components` points at a path that does not exist on disk |
 
 ## Process
@@ -41,12 +40,11 @@ When invoked after the core walk:
 
 1. **Read `components.json`.** Parse `aliases.ui`, `aliases.components`, `aliases.utils`, `tailwind.cssVariables`. Surface in report header (`**shadcn aliases:** ui=@/components/ui, utils=@/lib/utils`).
 2. **Run tools.** Call `bash "$AI_KIT_ROOT/bin/audit-shadcn-helpers.sh" run_tools <project-path>` — currently emits a `**Tools ingested:** components.json ✓/✗` header. No external scanner yet.
-3. **Walk the 6 heuristics.**
+3. **Walk the 5 heuristics.**
    - **S1:** grep `className={` followed by template-literal or `+`-concatenation of class strings; flag any without a `cn(` wrapper. Skip when the dynamic part is a single literal string (no merge needed).
    - **S2:** grep `className={cn(<primitive>Variants(`-shaped uses → look for sibling files that pass a manually-merged variant string instead of an enum case. Heuristic flag: 🟡, requires reviewer confirm.
-   - **S3:** for each `components/ui/*.tsx` that re-exports / wraps a Radix primitive, confirm `React.forwardRef` (or `forwardRef`) is present. Missing → 🟠. Skip pure-render utility files.
+   - **S3:** read the `react` version in `package.json`. On 19 or higher skip S3 and never suggest `forwardRef`. On 18 or lower, for each `components/ui/*.tsx` that wraps a DOM element or Radix primitive, confirm `forwardRef` is present. Missing → 🟠. Skip pure-render utility files.
    - **S4:** for each import of `components/ui/<X>`, confirm the import path starts with the `aliases.ui` value from `components.json`. Deep relative paths (`../../`) → 🟡.
-   - **S5:** walk imports inside `components/ui/*.tsx` — flag any import whose path resolves to another file inside `components/ui/`. (Exception: type-only imports + the shared `cn` util.)
    - **S6:** for each alias in `components.json`, resolve against `tsconfig.json` `paths` + on-disk dir. Missing dir → 🔴.
 4. **Apply severity per the rule.** Default strictness — no floor.
 5. **Emit dimension-keyed markdown** per the contract:
@@ -54,11 +52,11 @@ When invoked after the core walk:
 ```markdown
 ## Per-stack findings — shadcn
 
-### Dimension 9 · Type safety / contract clarity
-- src/components/ui/button.tsx:12 · 🟠 · S3 Button wraps Radix Slot without `forwardRef` · `export const Button = (props) => …` · wrap with `React.forwardRef<HTMLButtonElement, ButtonProps>(…)` so callers can pass refs
+### Dimension 7 · Layering / dependency direction
+- src/pages/Settings.tsx:3 · 🟡 · S4 Deep relative import instead of alias · `../../components/ui/button` · import from `@/components/ui/button`
 
 ### Dimension 1 · Design patterns
-- src/components/UserCard.tsx:24 · 🟠 · S1 Tailwind classes concatenated via template literal — `cn()` not used · `className={\`p-4 \${isActive ? 'bg-blue-500' : ''}\`}` silently breaks last-wins on `bg-*` · wrap with `cn('p-4', isActive && 'bg-blue-500')`
+- src/components/UserCard.tsx:24 · 🟠 · S1 Tailwind classes concatenated via template literal — `cn()` not used · `className={\`p-4 \${isActive ? 'bg-blue-500' : ''}\`}` leaves conflicting `bg-*` classes to CSS order · wrap with `cn('p-4', isActive && 'bg-blue-500')`
 ```
 
 6. **Hand markdown back to the core skill.** Do NOT write the report.
@@ -82,5 +80,5 @@ When invoked after the core walk:
 - [`audit-architecture`](../SKILL.md) — core stack-agnostic skill.
 - [`audit-architecture-react`](react.md) — React-shaped smells (god-component, RSC boundary).
 - [`audit-architecture-typescript`](typescript.md) — TypeScript-language smells.
-- [`code-audit-shadcn.mini.md`](../../../standards/rules/code-audit-shadcn.mini.md) — 6 heuristics with evidence patterns.
+- [`code-audit-shadcn.mini.md`](../../../standards/rules/code-audit-shadcn.mini.md) — 5 heuristics with evidence patterns.
 - [`standards/contracts/audit-architecture-extension.contract.md`](../../../standards/contracts/audit-architecture-extension.contract.md) — extension contract.

@@ -4,7 +4,7 @@
 # Sections:
 #   1. dead-links     — markdown `[text](path)` link integrity (relative + repo-absolute paths)
 #   2. repo-hygiene   — empty dirs, broken symlinks, orphan .agents/skills/<name>/ dirs
-#   3. finished-work  — local merged branches + closable issues (merged-PR `closes #N`)
+#   3. finished-work  — local merged branches + merged worktrees + closable issues (merged-PR `closes #N`)
 #   4. graph-fresh    — graphify knowledge graph behind HEAD (built_at_commit vs HEAD)
 #
 # Reports content + structural drift. Framework health lives in ai-kit-hygiene.sh.
@@ -29,7 +29,7 @@ Exit code = max of the section exit codes (0 clean, 1 warn).
 Flags:
   --skip-dead-links      Bypass the markdown dead-links section.
   --skip-repo-hygiene    Bypass the repo-hygiene section (empty dirs, broken symlinks, orphan skill dirs).
-  --skip-finished-work   Bypass the finished-work section (merged branches, closable issues).
+  --skip-finished-work   Bypass the finished-work section (merged branches and worktrees, closable issues).
   --skip-graph-fresh     Bypass the graph-fresh section (graphify graph behind HEAD).
   --no-prompt            Never prompt for fix suggestions (auto-set when stdin is not a TTY).
 USAGE
@@ -101,7 +101,7 @@ if [ "$SKIP_REPO_HYGIENE" -eq 0 ]; then
 fi
 
 if [ "$SKIP_FINISHED_WORK" -eq 0 ]; then
-  section "finished-work (local merged branches / closable issues)"
+  section "finished-work (local merged branches / merged worktrees / closable issues)"
   bash "$AIKIT/bin/ai-kit-docs-sync-finished-work.sh" "$PROJECT_PATH" \
     ${NO_PROMPT_ARG[@]+"${NO_PROMPT_ARG[@]}"}
   record "$?"

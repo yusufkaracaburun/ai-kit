@@ -1,6 +1,6 @@
 ---
 name: code-audit-typescript
-description: TypeScript-specific audit heuristics — 8 framework-agnostic, language-level checks across the 9 canonical audit dimensions. Loaded whenever a tsconfig.json is present; fires alongside React/Vue/Next/etc. extensions.
+description: TypeScript-specific audit heuristics — 7 framework-agnostic, language-level checks within the canonical audit dimensions. Loaded whenever a tsconfig.json is present; fires alongside React/Vue/Next/etc. extensions.
 applies_to:
   frameworks: []
   languages: ["typescript"]
@@ -29,7 +29,7 @@ This rule owns **language-level** smells only. When a smell straddles framework+
 
 Shared fixture `tests/fixtures/audit-react-ts-overlap/` is the contract-test boundary — each finding row appears exactly once across `[react]` and `[typescript]` prefixes. Audit yourself: every T-rule below must be triggerable in a framework-less file.
 
-## The 8 heuristics
+## The 7 heuristics
 
 ### Dimension 1 · Design patterns
 
@@ -60,22 +60,7 @@ Multiple `function foo(x: A): B; function foo(x: C): D;` overloads that differ o
 **T4 — Missing exhaustive switch — no `never` check on default branch (🟠)**
 A `switch` on a discriminated-union tag without a `default` branch that asserts `_exhaustive: never`. Adding a variant won't fail compile. Evidence: walk `switch` statements + check the default branch's body.
 
-**T5 — Mutable shared state typed `readonly` (or vice-versa) (🟡)**
-A `readonly T[]` / `Readonly<T>` annotation on a value that is mutated via index assignment or `.push()`, or a mutable annotation on a value treated as immutable (frozen with `Object.freeze`, never reassigned). Evidence: annotation vs mutation-site mismatch.
-
-## Output contract
-
-This rule does not write a report. Findings flow through the `audit-architecture` core merge protocol — the TypeScript extension emits `## Per-stack findings — typescript` blocks dimension-keyed, with `[typescript]` row prefix added by the core merge.
-
 ## Anti-patterns
 
 - Flagging `any` in test fixtures or stub typing.
 - Re-flagging React/Vue framework concerns under T-rules.
-- Promoting T5 to 🔴 — `readonly` drift is 🟡 unless it actually crashes (then it's T1/T2 territory).
-
-## Final checklist
-
-- All 8 heuristics walked (or skipped with reason)?
-- Test files excluded from T1?
-- Ownership boundary respected — no framework+TS concerns (those belong to the framework extension)?
-- De-duplicated by root-cause, not by symptom?

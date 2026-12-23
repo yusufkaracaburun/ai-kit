@@ -30,9 +30,8 @@ either — that's a project-wide decision, not a per-PR one.
 
 - **`const` constructors** wherever the widget's inputs are compile-time
   constant. Skipping `const` on a static widget is a needless rebuild.
-- **No business logic in `build()`** — a `build()` method that branches on
-  API/network state instead of reading it from the state layer rebuilds on
-  every frame it doesn't need to and is untestable without a full widget tree.
+- **`build()` only renders state.** No requests or side effects in it: it can
+  run on any frame.
 - **`ListView.builder`/`GridView.builder`**, not an unbounded `Column` of
   children, for any list whose length depends on data. Unbounded children in
   a scroll view is the "RenderFlex overflowed" / "unbounded height" class of
@@ -51,24 +50,21 @@ immediately.
 
 ## Async + `BuildContext`
 
-Never use a `BuildContext` after an `await` without checking `mounted` first
-(`StatefulWidget`) or capturing what you need before the gap. The widget can
-be disposed while the future is in flight; using its context after that
-throws in debug and silently misbehaves in release.
+After an `await`, check before you use a `BuildContext` or call `setState`:
+`mounted` inside a `State` (its `context` getter throws once unmounted),
+`context.mounted` for a context you received as a parameter. Or capture what
+you need before the gap.
 
 ## `setState` scope
 
-Call `setState` with the narrowest closure that actually changes — wrapping
-a large `build()` subtree in one `setState`-driven widget when only a leaf
-needs to rebuild costs real frame time on longer lists and animated screens.
+`setState` rebuilds the whole subtree of its widget, however small the
+closure. Move changing state into the smallest widget that needs it.
 
 ## Stack-specific don'ts
 
 - Don't rebuild the whole screen from a single top-level `StatefulWidget`
   when a `Consumer`/`Selector`/BLoC listener scoped to the changing subtree
   is available in the repo's existing stack.
-- Don't call `setState` after the widget is unmounted — combine with the
-  `BuildContext`/`mounted` rule above.
 - Don't hardcode platform-specific spacing/sizing; use the repo's existing
   responsive helper (e.g. `flutter_screenutil`) if one is already a
   dependency, rather than a second sizing convention.

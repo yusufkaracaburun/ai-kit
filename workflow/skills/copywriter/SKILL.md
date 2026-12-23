@@ -47,7 +47,7 @@ because an empty one trips `/ai:docs-sync` repo-hygiene.
 Never write either file without asking.
 
 **When the text is Dutch, load
-[`copy-nl.mini.md`](../../../standards/rules/copy-nl.mini.md).** The 33
+[`copy-nl.mini.md`](../../standards/rules/copy-nl.mini.md).** The 33
 patterns below are derived from English Wikipedia, so the method transfers but
 the word lists do not. That rule carries the Dutch tells, mapped onto the same
 section numbers. Judge the language from the text in front of you, not from

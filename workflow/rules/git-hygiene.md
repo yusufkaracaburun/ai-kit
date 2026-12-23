@@ -3,7 +3,7 @@
 
 # Git hygiene
 
-Conventions for every commit, branch and PR; `/ai:to-issues` and `/ai:tdd` apply them unprompted.
+Conventions for every commit, branch and PR; `/ai:to-issues` applies them.
 
 **Branches:** `feat/<area>-<desc>`, `fix/<area>-<desc>`, `chore/<area>-<desc>` (deps, CI, docs-only). No PR titles or bare ticket numbers as names, no deep slashes.
 

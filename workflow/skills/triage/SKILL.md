@@ -95,7 +95,7 @@ Show counts and a one-line summary per issue. Let the maintainer pick.
    ```bash
    bash "${CLAUDE_PLUGIN_ROOT}/bin/ai-kit-docs-sync-nudge.sh" "<project_path>" --context=triage
    ```
-   It points at `/ai:hygiene` (install + framework wiring health) and/or `/ai:docs-sync` (universal content drift — dead links, repo-hygiene, finished-work cleanup). The finished-work check is especially relevant here: closing an issue often leaves a merged branch + remote ref still hanging around. Silent when nothing applies.
+   It points at `/ai:hygiene` (install + framework wiring health) and/or `/ai:docs-sync` (universal content drift — dead links, repo-hygiene, finished-work cleanup). The finished-work check is especially relevant here: closing an issue often leaves a merged branch + remote ref still hanging around. It can also print one line with the project's test cost over the last 7 days. Silent when nothing applies.
 
 ## Quick state override
 

@@ -20,7 +20,6 @@ inverts the value of the ORM.
 
 ## Schema
 
-- One `schema.prisma` per database. Multi-schema = multi-database, period.
 - Models named in **PascalCase singular** (`User`, not `users` or
   `UserRecord`). Field names in **camelCase**.
 - `@@map("table_name")` only when the DB convention differs from Prisma —
@@ -31,9 +30,12 @@ inverts the value of the ORM.
 
 ## Migrations
 
-- **`prisma migrate dev`** in dev (generates + applies + types).
+- **`prisma migrate dev`** in dev (creates + applies), then
+  **`prisma generate`**: since Prisma 7 `migrate dev` no longer runs it.
+- From Prisma 7 the datasource URL lives in `prisma.config.ts`.
 - **`prisma migrate deploy`** in prod (applies only, no shadow DB).
-- Never edit a migration after it ships. New change = new migration.
+- Never edit a migration after it ships (production phase; see
+  `project-lifecycle`). New change = new migration.
 - Commit the entire `migrations/` directory. Don't `.gitignore` any of it.
 - Data migrations live in **separate** migration files using raw SQL or
   a one-off script, not mixed into a schema migration.
@@ -65,7 +67,7 @@ inverts the value of the ORM.
 - Indexes go in `schema.prisma` (`@@index([fields])`), not as raw SQL
   migrations.
 - For analytical queries, `prisma.$queryRaw` is fine — but type the
-  return shape explicitly via `Prisma.sql` + a tuple.
+  result with `$queryRaw<Row[]>` or TypedSQL.
 
 ## Don't
 
@@ -73,9 +75,6 @@ inverts the value of the ORM.
   template) which parameterises automatically.
 - Don't auto-generate the Prisma Client at runtime in prod. CI generates;
   deploys ship the artifact.
-- Don't expose `prisma` directly to controllers. Wrap in a repository or
-  service layer so the data layer is mockable + the model isn't a
-  cross-cutting concern.
 
 ## See also
 

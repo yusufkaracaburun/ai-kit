@@ -9,11 +9,5 @@
 # Test fixtures deliberately contain broken links to exercise the checker.
 tests/fixtures/
 
-# Synced plugin mirrors of root standards/ + context/. The canonical copies are
-# scanned; the mirror's relative "See also" links resolve at the canonical depth
-# (standards/… ../../workflow/…), not one level deeper under workflow/.
-workflow/standards/
-workflow/context/
-
 # Frozen historical roadmap snapshot — not maintained; see roadmap.md + CHANGELOG.md.
 docs/roadmap-archive.md

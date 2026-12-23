@@ -11,6 +11,7 @@
 #   - non-git repo → section skips cleanly
 #   - --skip-finished-work flag bypasses the section
 #   - gh not authenticated → closable-issues sub-check skips with warning
+#   - merged branches in linked worktrees are reported, never removed
 set -euo pipefail
 AIKIT="$(cd "$(dirname "$0")/../../.." && pwd)"
 # shellcheck source=../lib/harness.sh
@@ -297,5 +298,128 @@ OUT_DELERR="$(PATH="$TMP_SQ/stub-bin:$PATH" AI_KIT_DOCS_SYNC_TEST_AUTO_YES=1 bas
 assert "failed delete shows git's error" \
   'echo "$OUT_DELERR" | grep -F "feature/plain2" | grep -qi "not fully merged"'
 rm -rf "$TMP_SQ"
+
+echo "=== merged-worktrees ==="
+# Claims and the session registry are read from HOME; fake both.
+TMP_WT="$(cd -P "$(mktemp -d)" && pwd)"
+WT_REPO="$TMP_WT/repo"
+WT="$WT_REPO/.agents/worktrees"
+WT_HOME="$TMP_WT/home"
+mkdir -p "$TMP_WT/stub-bin" "$WT_REPO" "$WT_HOME/.claude/sessions" "$WT_HOME/.config/ai-kit/claims"
+sleep 0.01 &
+WT_DEAD_PID=$!
+wait "$WT_DEAD_PID"
+wt_session() {
+  # wt_session <pid> <session> <cwd> [owns]
+  printf '{"pid":%s,"sessionId":"%s","cwd":"%s","name":"%s","status":"idle","updatedAt":1}\n' \
+    "$1" "$2" "$3" "$2" > "$WT_HOME/.claude/sessions/$2.json"
+  [ -z "${4:-}" ] || printf -- '---\nroot: %s\ncwd: %s\nowns: [%s]\n---\n' "$WT_REPO" "$3" "$4" \
+    > "$WT_HOME/.config/ai-kit/claims/$2.md"
+}
+wt_run() {
+  # wt_run <cwd> <args...>
+  local dir="$1"; shift
+  (cd "$dir" && env -u CLAUDE_CONFIG_DIR AI_KIT_SESSION_ID="${WT_SESSION:-}" HOME="$WT_HOME" \
+    PATH="$TMP_WT/stub-bin:$PATH" AI_KIT_DOCS_SYNC_TEST_AUTO_YES="${WT_YES:-0}" bash "$FINISHED" "$@" 2>&1)
+}
+(
+  cd "$WT_REPO"
+  git init -q -b master
+  git config user.email "test@example.com"
+  git config user.name "Test"
+  printf '.agents/\n.env\n' > .gitignore; git add .; git commit -q -m "init"
+  for n in merged dirty untracked locked claimed claimed-file claimed-branch glob-a cwd stale own; do
+    git worktree add -q -b "feat/$n" "$WT/$n" master
+  done
+  git worktree add -q -b feat/spaced "$WT/with space" master
+  git worktree add -q -b release/9 "$WT/release" master
+  git worktree add -q -b epic/y "$WT/epic" master
+  for d in "$WT"/*; do
+    echo "$d" > "$d/$(basename "$d").txt"
+    git -C "$d" add .; git -C "$d" commit -q -m "work"
+    git merge -q --no-ff "$(git -C "$d" branch --show-current)" -m "merge"
+  done
+  for n in squashed squashed-ahead live; do
+    git worktree add -q -b "feat/$n" "$WT/$n" master
+    echo "$n" > "$WT/$n/$n.txt"; git -C "$WT/$n" add .; git -C "$WT/$n" commit -q -m "$n"
+  done
+  git merge -q --squash feat/squashed; git commit -q -m "squash"
+  git merge -q --squash feat/squashed-ahead; git commit -q -m "squash ahead"
+  git worktree add -q -b feat/fresh "$WT/fresh" master
+  # Cut from a merged branch, so its tip is not on master's own line.
+  git worktree add -q -b feat/fresh-stacked "$WT/fresh-stacked" feat/merged
+  git commit -q --allow-empty -m "master moves on"
+  git worktree add -q -b feat/fresh-synced "$WT/fresh-synced" feat/fresh
+  git -C "$WT/fresh-synced" merge -q --ff-only master
+  git commit -q --allow-empty -m "master moves on again"
+  echo more >> "$WT/dirty/dirty.txt"
+  echo new > "$WT/untracked/new.txt"
+  git worktree lock "$WT/locked"
+  echo x > "$WT/merged/.env"
+  ln -s "$WT/merged/.env" "$WT/squashed/.env"
+) >/dev/null 2>&1
+WT_SQ_OID="$(git -C "$WT_REPO" rev-parse feat/squashed)"
+WT_AHEAD_OID="$(git -C "$WT_REPO" rev-parse feat/squashed-ahead)"
+git -C "$WT/squashed-ahead" commit -q --allow-empty -m "after merge"
+cat > "$TMP_WT/stub-bin/gh" <<STUB
+#!/usr/bin/env bash
+case "\$*" in
+  *"--head feat/squashed-ahead "*) echo "$WT_AHEAD_OID" ;;
+  *"--head feat/squashed "*) echo "$WT_SQ_OID" ;;
+  *"--head"*) : ;;
+  *"pr list"*) echo '[]' ;;
+esac
+STUB
+chmod +x "$TMP_WT/stub-bin/gh"
+wt_session "$$" peer-1 "$WT_REPO" "docs/x, worktree:.agents/worktrees/claimed, .agents/worktrees/claimed-file/lib/*, branch:feat/claimed-branch, .agents/worktrees/glob*"
+wt_session "$$" peer-2 "$WT/cwd"
+wt_session "$WT_DEAD_PID" dead-1 "$WT_REPO" "worktree:.agents/worktrees/stale"
+wt_session "$$" own-1 "$WT_REPO" "worktree:.agents/worktrees/own"
+
+OUT_WT="$(WT_SESSION=own-1 wt_run "$WT_REPO" "$WT_REPO" --no-prompt)" || true
+wt_listed() { grep -qF "    feat/$1: " <<<"$OUT_WT"; }
+assert "section counts merged, spaced, squashed, stale and own" 'grep -qF "Merged worktrees (5), run from $WT_REPO:" <<<"$OUT_WT"'
+assert "merged worktree listed with its path" 'grep -qxF "    feat/merged: $WT/merged" <<<"$OUT_WT"'
+assert "merged worktree gets remove + branch -d" \
+  'grep -qF "git worktree remove $WT/merged && git branch -d feat/merged" <<<"$OUT_WT"'
+assert "squash-merged worktree gets branch -D" \
+  'grep -qF "git worktree remove $WT/squashed && git branch -D feat/squashed" <<<"$OUT_WT"'
+assert "ignored .env named, a symlinked one not" \
+  '[ "$(grep -F "also deletes" <<<"$OUT_WT")" = "      also deletes ignored file: .env" ]'
+assert "worktree claimed by a dead session listed" 'wt_listed stale'
+assert "worktree claimed by the calling session listed" 'wt_listed own'
+assert "live unmerged worktree stays silent (#145)" '! grep -qF "feat/live" <<<"$OUT_WT"'
+for n in squashed-ahead dirty untracked locked claimed claimed-file claimed-branch glob-a cwd fresh fresh-stacked fresh-synced; do
+  assert "feat/$n worktree NOT listed" '! wt_listed "$n"'
+done
+assert "release, epic and default worktrees NOT listed" '! grep -qE "^    (release/|epic/|master)" <<<"$OUT_WT"'
+
+OUT_WT="$(wt_run "$WT/merged" "$WT_REPO" --no-prompt)" || true
+assert "worktree the caller stands in NOT listed" '! wt_listed merged && wt_listed squashed'
+OUT_WT="$(wt_run "$TMP_WT" "$WT/merged" --no-prompt)" || true
+assert "worktree given as project NOT listed" '! wt_listed merged && wt_listed squashed'
+
+OUT_WT="$(WT_SESSION=unregistered wt_run "$WT_REPO" "$WT_REPO" --no-prompt)" || true
+assert "unreadable claim data: no worktree listed, and it says so" \
+  '! wt_listed merged && grep -qF "peer claims unreadable" <<<"$OUT_WT"'
+
+WT_BEFORE="$(git -C "$WT_REPO" worktree list)"
+OUT_WT="$(WT_YES=1 wt_run "$WT_REPO" "$WT_REPO")" || true
+assert "accept-all prompts for nothing and removes nothing" \
+  '[ "$(git -C "$WT_REPO" worktree list)" = "$WT_BEFORE" ] && wt_listed merged && ! grep -qE "deleted|KEPT|Delete|FAILED" <<<"$OUT_WT"'
+
+WT_CMD="$(grep -F "git branch -d feat/spaced" <<<"$OUT_WT")" || true
+(cd "$WT_REPO" && eval "$WT_CMD") >/dev/null 2>&1 || true
+assert "printed command works for a path with a space" \
+  '[ -n "$WT_CMD" ] && [ ! -e "$WT/with space" ] && ! git -C "$WT_REPO" show-ref --verify --quiet refs/heads/feat/spaced'
+
+git -C "$WT_REPO" worktree remove "$WT/own"
+git -C "$WT_REPO" checkout -q feat/own
+# Sessions sitting in the main checkout would hide it as claimed.
+rm -f "$WT_HOME/.claude/sessions/"*.json
+git -C "$WT_REPO" worktree add -q -b feat/outside "$TMP_WT/outside" master 2>/dev/null
+OUT_WT="$(wt_run "$TMP_WT/outside" "$TMP_WT/outside" --no-prompt)" || true
+assert "main checkout on a merged branch NOT listed from a linked worktree" '! wt_listed own && wt_listed merged'
+rm -rf "$TMP_WT"
 
 print_summary_and_exit

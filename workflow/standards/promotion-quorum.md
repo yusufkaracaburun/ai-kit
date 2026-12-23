@@ -85,7 +85,7 @@ The skill MUST NOT pre-select or auto-enable `preview only` items.
 Distinct from the recommend-* quorum above: when a project-local feedback
 memory (`.agents/memory/feedback/*.md`) generalises across projects, it can
 be promoted to a canonical feedback-rule under `standards/rules/feedback/`.
-See [`docs/adr/0007-canonical-feedback-rules.md`](../docs/adr/0007-canonical-feedback-rules.md)
+See [`docs/adr/0007-canonical-feedback-rules.md`](https://github.com/yusufkaracaburun/ai-kit/blob/master/docs/adr/0007-canonical-feedback-rules.md)
 for the layer itself.
 
 The promotion flow is currently manual:

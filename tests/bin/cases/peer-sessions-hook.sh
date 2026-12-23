@@ -216,7 +216,29 @@ assert "show lists a second-registry peer once" '[ "$(grep -c "^| alt |" <<<"$OU
 "$CLAIM" --session cfg-1 release
 rm -rf "$TMP_H/.claude-alt" "$TMP_H/cfg"
 
+echo "=== ai-kit-claim: live prints root, cwd and owns per peer ==="
+# section: claim-live
+printf '{"pid":%s,"sessionId":"peer-9","cwd":"/x/my app","name":"","status":"idle","updatedAt":1}\n' "$PPID" > "$REG/$PPID.json"
+printf '{"pid":%s,"sessionId":"dead-9","cwd":"/x/dead","name":"","status":"idle","updatedAt":1}\n' "$DEAD_PID" > "$REG/$DEAD_PID.json"
+printf -- '---\nroot: /x/root\ncwd: /x/old\nowns: [lib/a, worktree:wt/b]\n---\n' > "$CLAIMS/peer-9.md"
+OUT_LIVE=$("$CLAIM" --session own-1 live)
+assert "live prints only the live peer: root, session cwd, owns" \
+  '[ "$OUT_LIVE" = "$(printf "/x/root\037/x/my app\037lib/a, worktree:wt/b")" ]'
+rm -f "$CLAIMS/peer-9.md"
+LIVE_RC=""
+for f in "$CLAIMS" "$REG/$PPID.json"; do
+  chmod 000 "$f"
+  env -u AI_KIT_SESSION_ID "$CLAIM" live >/dev/null 2>&1 || LIVE_RC+="$?"
+  chmod 700 "$f"
+done
+assert "live exits 3 on an unreadable claims dir or registry file" '[ "$LIVE_RC" = 33 ]'
+LIVE_RC=0; "$CLAIM" --session nobody live >/dev/null 2>&1 || LIVE_RC=$?
+assert "live exits 3 when the registry misses the caller" '[ "$LIVE_RC" -eq 3 ]'
+rm -f "$REG/$PPID.json" "$REG/$DEAD_PID.json"
+
 rm -rf "$REG"
+LIVE_RC=0; env -u AI_KIT_SESSION_ID "$CLAIM" live >/dev/null 2>&1 || LIVE_RC=$?
+assert "live exits 3 when claims exist without a registry" '[ "$LIVE_RC" -eq 3 ]'
 "$CLAIM" --session own-1 prune
 assert "prune with the registry absent leaves claims untouched" '[ -f "$CLAIMS/own-1.md" ]'
 

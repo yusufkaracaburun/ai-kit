@@ -1,45 +1,52 @@
 ---
-paths: ["**/tests/**", "**/test/**", "**/__tests__/**", "**/*.test.*", "**/*.spec.*", "**/*_test.*"]
+paths: ["**/tests/**", "**/test/**", "**/__tests__/**", "**/*.test.*", "**/*.spec.*", "**/*_test.*", "**/phpunit.xml*", "**/vitest.config.*", "**/jest.config.*", "**/playwright.config.*"]
 ---
-<!-- ai-kit global rule (ADR-0015): Test mix discipline — many fast unit tests, fewer integration tests, very few E2E tests -->
+<!-- ai-kit global rule (ADR-0015): Lowest test layer that catches the bug, no duplicate or worthless tests, no hidden failures -->
 <!-- Source: standards/rules/testing-pyramid.mini.md — re-stamp with bin/sync-plugin-rules.sh -->
 
 
 # Testing pyramid
 
-Keep the test mix shaped like a pyramid — wide base of fast tests, narrow tip
-of slow ones. Inverted pyramids (mostly E2E) are slow, flaky, and produce
-non-actionable failures.
+Prefer the lowest layer: static check, then unit, then integration (real
+database, HTTP, queue), then E2E. No ratio or time target; the bug decides the layer.
 
-## Target ratios
+## Static check before a test
 
-- **Unit / fast integration** (≥ 70%) — pure functions, single-class behavior,
-  in-memory boundaries. Run in < 5 ms each.
-- **Integration / service** (≤ 25%) — exercise real DB, real HTTP, real queue
-  inside one service boundary. Run in < 500 ms each.
-- **E2E / system** (≤ 5%) — full stack through the UI or public API. Reserved
-  for critical user journeys (checkout, signup, payment). Run in seconds.
+- A bug visible in the code without running it (a type, a forbidden import, a
+  missing key or label) belongs in the type checker, the linter or an
+  architecture test, not in a test per file.
+- Use a rule of a tool the project already has. A new or custom rule needs a
+  bug that really happened, or a group of existing tests it replaces.
+- No such check in the project, or it would miss a bug the test catches: write
+  or keep the test.
 
-## Hard rules
+## Which test
 
-- Every bug fix lands with a test that would have caught it. No exceptions.
-- A failing test must point at one defect, not "something somewhere broke".
-- E2E tests cover **happy paths only**. Edge cases live in unit/integration.
-- Flaky tests get fixed or deleted in the same PR they're discovered — never
-  retried-3-times-in-CI.
-- Test names describe **behavior**, not implementation
-  (`checkout_with_expired_card_fails`, not `test_charge_method_returns_false`).
+- Test each behaviour at the lowest layer that can catch the bug. A higher
+  test fills a gap you can name (wiring, real database, browser, permissions
+  between parts) and does not retest lower-layer cases.
+- Duplicate: every bug that fails it also fails another test. Do not write it.
+- Worthless: no plausible bug makes it fail (a constant, fixed text, a CSS
+  class, an element that is always there). Do not write it.
+- A bug fix needs a test, or a static check the project runs, seen failing
+  without the fix: new, extended or existing. When neither can reach it, say so
+  and name the manual check.
 
-## Anti-patterns
+## Setup
 
-- "Test pyramid inverted" — lots of E2E, few units. Symptom: CI takes > 10 min
-  and "fix the flake" is a recurring task.
-- Mocking internal collaborators in unit tests — couples tests to
-  implementation, breaks on refactor without behavior change.
-- Snapshot tests as the primary verification — they assert shape, not behavior.
+- Before you change how the test tool builds state (its config, shared setup or
+  database handling, not test data), read its official docs for the installed
+  version, follow the recommended setup and name the page in your report. A
+  home-made harness has none: say so.
+- In that change, build costly state (migrations, seeds, tenant, app boot)
+  once per run or worker and isolate tests with a transaction or a copy.
+- Slow or wrong setup outside your task: report it, do not rebuild it.
 
-## See also
+## Never hide a failure
 
-- `tdd` skill — red/green/refactor loop.
-- `legacy-code.mini.md` — characterisation tests when
-  pyramid is broken in inherited code.
+- To get green or faster, do not skip or delete a test, add a retry, raise a
+  timeout, or remove or loosen an assertion. If one is right, ask first and say
+  why. Removing a duplicate names the test that stays.
+- A test of behaviour the brief removes goes with it; name it in the report.
+- Fix a flaky test at its cause. If that does not fit the task, report it as a
+  follow-up issue.

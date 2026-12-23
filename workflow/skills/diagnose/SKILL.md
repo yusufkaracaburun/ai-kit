@@ -13,7 +13,7 @@ When exploring the codebase, use the project's domain glossary to get a clear me
 ## Run mode
 
 - **Claude Code:** when you need to map the bug's code area — find callers, trace a data path, locate the seam a fix would sit at — delegate that read to the `explore` subagent via the Task tool with `subagent_type=ai:explore`, and work from its ≤300-line summary. Keeps wide file dumps out of the diagnosis loop. The loop itself stays in this context — it is iterative and checkpoints with the user — except the Phase 5 fix, which goes to `builder`.
-- **Hosts without subagents:** read the files inline, filtered per [`context-discipline.mini.md`](../../../standards/rules/context-discipline.mini.md).
+- **Hosts without subagents:** read the files inline, filtered per [`context-discipline.mini.md`](../../standards/rules/context-discipline.mini.md).
 
 ## Redact
 

@@ -84,10 +84,11 @@ assert "recommend: backend alone does not surface prisma" \
 rm -rf "$REC_TMP"
 FSD_TMP=$(mktemp -d)
 cp -R "$AIKIT/tests/fixtures/architecture-fsd/." "$FSD_TMP/"
-assert "recommend: detected frontend surfaces ui-states" \
-  '"$AIKIT/bin/recommend-rules.sh" "$FSD_TMP" --json | python3 -c "import json,sys; d=json.load(sys.stdin); r=[x for x in d[\"recommendations\"] if x[\"name\"]==\"ui-states\"]; assert r and \"architecture match: frontend\" in r[0][\"reason\"], d"'
 assert "recommend: frontend alone does not surface framework rules" \
   '"$AIKIT/bin/recommend-rules.sh" "$FSD_TMP" --json | python3 -c "import json,sys; d=json.load(sys.stdin); n={x[\"name\"] for x in d[\"recommendations\"]}; assert not n & {\"flutter-conventions\",\"astro-conventions\",\"react-rsc\",\"worker-fronts-static-site\"}, n"'
+echo '{"dependencies":{"react":"^19.0.0"}}' > "$FSD_TMP/package.json"
+assert "recommend: detected frontend maps to frontend architecture" \
+  '"$AIKIT/bin/recommend-rules.sh" "$FSD_TMP" --json | python3 -c "import json,sys; d=json.load(sys.stdin); r=[x for x in d[\"recommendations\"] if x[\"name\"]==\"ui-states\"]; assert r and \"architecture match: frontend\" in r[0][\"reason\"], d"'
 rm -rf "$FSD_TMP"
 
 # design-leads: .pen files are an archive (Paper replaced Pencil), so they no
@@ -102,6 +103,31 @@ UI_TMP=$(mktemp -d); echo '{"dependencies":{"react":"^19.0.0"}}' > "$UI_TMP/pack
 assert "recommend: react project surfaces design-leads" \
   '"$AIKIT/bin/recommend-rules.sh" "$UI_TMP" --json | python3 -c "import json,sys; d=json.load(sys.stdin); r=[x for x in d[\"recommendations\"] if x[\"name\"]==\"design-leads\"]; assert r and \"framework match: react\" in r[0][\"reason\"], d"'
 rm -rf "$UI_TMP"
+
+# UI rules reach a plain project of each stack, without a features/ or Pages/ layout.
+# Args: label, manifest file, manifest body, expected UI rules (sorted).
+assert_ui_rules() {
+  local dir
+  dir="$(mktemp -d)"
+  printf '%s\n' "$3" > "$dir/$2"
+  UI_WANT="$4"
+  UI_GOT="$("$AIKIT/bin/recommend-rules.sh" "$dir" | awk '{print $1}' \
+    | grep -xE 'a11y|design-tokens|public-surface|responsive-layout|ui-states' | sort | xargs || true)"
+  assert "recommend: $1 gets $4" '[ "$UI_GOT" = "$UI_WANT" ]'
+  rm -rf "$dir"
+}
+assert_ui_rules "Astro" package.json '{"dependencies":{"astro":"^5.0.0"}}' \
+  "a11y design-tokens public-surface responsive-layout ui-states"
+assert_ui_rules "Next" package.json '{"dependencies":{"next":"^16.0.0","react":"^19.0.0"}}' \
+  "a11y design-tokens public-surface responsive-layout ui-states"
+assert_ui_rules "Vite+React" package.json '{"dependencies":{"react":"^19.0.0"},"devDependencies":{"vite":"^7.0.0"}}' \
+  "a11y design-tokens responsive-layout ui-states"
+assert_ui_rules "Vue" package.json '{"dependencies":{"vue":"^3.0.0"}}' \
+  "a11y design-tokens responsive-layout ui-states"
+assert_ui_rules "Laravel Blade" composer.json '{"require":{"laravel/framework":"^12.0"}}' \
+  "a11y design-tokens public-surface responsive-layout ui-states"
+assert_ui_rules "Flutter" pubspec.yaml "$(printf 'dependencies:\n  flutter:\n    sdk: flutter')" \
+  "design-tokens ui-states"
 
 
 echo "=== recommend-tools ==="

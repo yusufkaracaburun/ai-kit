@@ -18,7 +18,7 @@ class OrderService
             $name = $order->customer->name;
         }
 
-        // L12: Multi-tenant detected + query without tenant-scope (🔴).
+        // L12: Multi-tenant detected + tenant isolation gap (🔴): single database, unscoped ::query().
         $bleed = Order::query()->get();
     }
 }

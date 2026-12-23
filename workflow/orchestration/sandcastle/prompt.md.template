@@ -10,7 +10,7 @@ Read before writing code:
 
 - Red-green-refactor (TDD): failing test first.
 - Use CONTEXT.md terminology in names.
-- One issue per iteration; run tests before commit.
+- One issue per iteration; run the tests of what you touched before commit.
 - Output `<promise>COMPLETE</promise>` when done.
 
 ## Task

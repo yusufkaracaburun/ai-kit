@@ -143,7 +143,7 @@
       "name": "context7",
       "category": "documentation",
       "best_for": "Any project with third-party library dependencies — code against live docs, not training-data snapshots",
-      "value": "MCP server (project-scope) + optional ~/.claude/rules/context7.md rule. Cuts API hallucinations on third-party libraries.",
+      "value": "MCP server (project-scope). Cuts API hallucinations on third-party libraries.",
       "risk": "Low — read-only doc lookups, no auto-install of packages.",
       "universal": true,
       "tiers": [

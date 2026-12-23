@@ -13,7 +13,7 @@ It also fires before a recommendation or choice that rests on an unchecked assum
 
 ## How
 
-Grill through `grill-with-docs`: 3 to 7 questions, each with its recommended answer; decisions land in `docs/decisions.md`. Wait for the answers before drafting plan, issues or code. Then name the phase and the skill that carry the work (on Claude Code the `phase-check` hook prints the table; `/ai:which` when unsure, `/ai:next` before opening a new issue).
+Grill through `grill-with-docs`: only the open questions, each with its recommended answer; decisions land in `docs/decisions.md`. Wait for the answers before drafting plan, issues or code. Then name the phase and the skill that carry the work (`/ai:which` when unsure, `/ai:next` before opening a new issue).
 
 ## Skip only when
 

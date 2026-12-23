@@ -29,4 +29,4 @@ Every file carries, in addition to the normal rule frontmatter:
 - Re-vendoring (re-fetch + re-pin) requires explicit user confirmation.
 - Do not edit a vendored body in place; it must stay faithful to its source.
 
-See [`workflow/skills/recommend-rules/SKILL.md`](../../../workflow/skills/recommend-rules/SKILL.md).
+See [`workflow/skills/recommend-rules/SKILL.md`](../../../skills/recommend-rules/SKILL.md).

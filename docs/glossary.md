@@ -141,7 +141,7 @@ The empty file `~/.config/ai-kit/questions/<session_id>` that `question-gate.sh`
 
 ### Rule
 
-Agent-agnostic guidance derived from canonical books, stored in `standards/rules/<name>.mini.md` or `.nano.md`. 47 mini-rules shipped today (`ls standards/rules/`). Emitted per host by `bin/emit-rules.sh`.
+Agent-agnostic guidance stored in `standards/rules/<name>.mini.md`. 38 mini-rules shipped today (`ls standards/rules/`). Emitted per host by `bin/emit-rules.sh`.
 
 ### Setup
 

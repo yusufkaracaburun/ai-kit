@@ -1,6 +1,6 @@
 ---
 name: sql-style
-description: SQL style — readable formatting, explicit joins, no SELECT *, parameterised queries always
+description: SQL style — explicit joins, no SELECT *, parameterised queries always
 applies_to:
   frameworks: []
   languages: []
@@ -14,33 +14,12 @@ repo_age_min_years: 0
 
 # SQL style
 
-SQL gets read more than it gets written. Optimise for the reader; the
-database doesn't care about your formatting, but the next debugger does.
-
-## Formatting
-
-- **Keywords UPPERCASE** (`SELECT`, `JOIN`, `WHERE`), identifiers lowercase.
-- One clause per line, lined up at the left margin:
-
-  ```sql
-  SELECT u.id,
-         u.email,
-         COUNT(o.id) AS order_count
-    FROM users u
-    LEFT JOIN orders o ON o.user_id = u.id
-   WHERE u.created_at >= $1
-   GROUP BY u.id, u.email
-   ORDER BY order_count DESC
-   LIMIT 50;
-  ```
-
-- Trailing commas on lists are fine if your dialect supports them; if not,
-  align them at the front so adding a column = one-line diff.
+SQL gets read more than it gets written. Optimise for the reader.
 
 ## Selects
 
-- **Never `SELECT *`** in application code. Name every column. Breaks the
-  moment a column is added; ships rows you don't need.
+- **Never `SELECT *`** in raw SQL. Name every column. ORM full-model loads
+  are fine.
 - Alias tables with one or two letters (`users u`, `orders o`). Long
   aliases obscure the join.
 - Compute derived values inline if used once; promote to a CTE or view if
@@ -71,17 +50,20 @@ database doesn't care about your formatting, but the next debugger does.
   positional `INSERT INTO t VALUES (...)`.
 - `UPDATE` / `DELETE` always have a `WHERE`. CI / pre-commit can reject
   unbounded mutation statements.
-- `RETURNING ...` (Postgres) or equivalent — read the new state in the
-  same round trip.
+- On Postgres, `RETURNING ...` reads the new state in the same round trip.
 
 ## Safety
 
 - **Parameterised queries always.** `WHERE id = $1`, never
   `WHERE id = '${id}'`. SQL injection is one of the most preventable
   classes of bug.
-- Migrations are forward-only in prod; rollback = a new migration.
-- Long-running migrations (large `UPDATE`, index creation) use
-  `CREATE INDEX CONCURRENTLY` / batched updates — never block writes.
+- Migrations are forward-only in the production phase (see
+  `project-lifecycle`); rollback = a new migration.
+- On large tables, batch updates and build indexes online. Postgres:
+  `CREATE INDEX CONCURRENTLY`, which cannot run inside a transaction, so turn
+  off the migration's transaction. MySQL (InnoDB):
+  `ALGORITHM=INPLACE, LOCK=NONE` (FULLTEXT and SPATIAL indexes do not allow
+  `LOCK=NONE`).
 
 ## Don't
 
@@ -89,7 +71,6 @@ database doesn't care about your formatting, but the next debugger does.
   driver behaviour differs across libraries.
 - Don't use `ORDER BY <integer>` for column position — fragile to schema
   changes. Order by the named column.
-- Don't return whole BLOB / TEXT columns when a `LENGTH(...)` would do.
 
 ## See also
 

@@ -34,7 +34,9 @@ TMP_BRANCHES=$(mktemp -d)
 TMP_NONE=$(mktemp -d)
 TMP_MARKER=$(mktemp -d)
 TMP_BOTH=$(mktemp -d)
-trap 'rm -rf "$TMP_DOCS" "$TMP_MD" "$TMP_BRANCHES" "$TMP_NONE" "$TMP_MARKER" "$TMP_BOTH"' EXIT
+TMP_STATE=$(mktemp -d)
+trap 'rm -rf "$TMP_DOCS" "$TMP_MD" "$TMP_BRANCHES" "$TMP_NONE" "$TMP_MARKER" "$TMP_BOTH" "$TMP_STATE"' EXIT
+export LOADMASTER_STATE_DIR="$TMP_STATE"
 
 mkdir -p "$TMP_DOCS/docs"
 echo "# x" > "$TMP_MD/README.md"
@@ -94,6 +96,19 @@ assert "ship context → 'Closing this release? Consider:' header" \
 OUT_TRIAGE="$(bash "$NUDGE" "$TMP_BOTH" --context=triage)"
 assert "triage context → 'After closing issues, consider:' header" \
   'echo "$OUT_TRIAGE" | grep -q "^After closing issues, consider:"'
+
+echo "=== test-cost ==="
+COST_LINE="Test cost, last 7 days: 1 run, 1.0 CPU hours. Costliest: npm test (1 run, 1.0 CPU hours)"
+for dir in "$TMP_BOTH" "$TMP_NONE"; do
+  jq -nc --arg cwd "$dir" --argjson at "$(($(date +%s) * 1000))" \
+    '{dir: "/kit/bin/lib/heavy-run", queued_at: $at, cpu_ms: 3600000, args: [$cwd, "nice", "-n", "10", "npm", "test"]}'
+done >"$TMP_STATE/history.jsonl"
+OUT_COST="$(bash "$NUDGE" "$TMP_BOTH" --context=checkpoint)"
+WANT_COST="$OUT_BOTH
+$COST_LINE"
+assert "test runs in the history → cost line follows the nudges" '[ "$OUT_COST" = "$WANT_COST" ]'
+OUT_COST_ONLY="$(bash "$NUDGE" "$TMP_NONE" --context=checkpoint)"
+assert "no nudge applies → only the cost line, without a header" '[ "$OUT_COST_ONLY" = "$COST_LINE" ]'
 
 echo "=== performance ==="
 # The `time` builtin clocks only the child. Bracketing it between two

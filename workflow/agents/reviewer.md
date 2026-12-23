@@ -34,11 +34,15 @@ If any is missing, pick a sane default and note it under "Scope" in the report.
 
 1. **Scope** — `git diff --name-only <base>...<target>` for the changed file set. In comprehensive mode, expand to the whole repo for the security pass.
 2. **Read context** — the Agent Brief (`gh issue view <n> --comments` for an issue number; the `## Agent Brief` comment is the contract), then `CONTEXT.md` and any ADR (`docs/adr/`) referenced by the changed files. Skip what is absent and note it under Scope; no brief: review against the PR or issue text. Mandatory read: `~/.claude/rules/ai-kit/quality-floor.md` (fallback: `standards/rules/quality-floor.mini.md` in the ai-kit plugin), on every review.
-3. **Project rules reach you only if you read them** — nothing under `.claude/rules/` or `~/.claude/rules/ai-kit/` is in your context (the host loads those for the main thread, not for subagents). Before reviewing, one Bash call: `find .claude/rules ~/.claude/rules/ai-kit -name '*.md' -exec head -4 {} + 2>/dev/null` — that is the `paths:` map plus each global rule's one-line description. Then `Read` only the rules whose `paths:` cover the files in scope, and the pathless ones whose description applies to this change (project ones are listed in `docs/agents/active-rules.md`). Never read the directory wholesale. Apply what you read as hard constraints. A rule the diff violates is a finding.
+3. **Project rules reach you only if you read them** — nothing under `.claude/rules/` or `~/.claude/rules/ai-kit/` is in your context (the host loads those for the main thread, not for subagents). Before reviewing, one Bash call: `find .claude/rules ~/.claude/rules/ai-kit/ -name '*.md' -exec head -4 {} + 2>/dev/null` — that is the `paths:` map plus each global rule's one-line description. Then `Read` only the rules whose `paths:` cover the files in scope, and the pathless ones whose description applies to this change (project ones are listed in `docs/agents/active-rules.md`). Never read the directory wholesale. Apply what you read as hard constraints. A rule the diff violates is a finding.
 4. **Review each changed file** for:
    - Correctness and edge cases (null/empty/concurrent/timeout)
    - Security (injection, auth, secrets, unsafe defaults)
-   - Test coverage for behaviour changes
+   - Test coverage for behaviour changes; an existing test, or a static check the project runs, that would fail if the change broke counts
+   - Added or changed tests: each of these is a finding, severity per the quality-floor Severity line: a duplicate (name the test that already fails for every bug it catches); a worthless test (no plausible bug fails it; name one you tried); a higher-layer test that retests a lower-layer case or fills no gap you can name; changed test config, shared setup or database handling (not test data) that rebuilds costly state per test, departs from the tool's documented setup, or comes with a builder's report that names no docs page and gives no reason
+   - Static check first: a new test that only repeats what the type checker or linter already proves is a Suggestion, not a duplicate Blocker
+   - Merge: a new test that repeats the setup and action of an existing one belongs in that test, with every assertion (Suggestion). Not for a regression test or a permission, tenant, money or date rule: those keep their own named case
+   - Hidden failure: a skipped or deleted test, new retry, longer timeout, or removed or looser assertion is a blocker, unless the brief or the code confirms the reason (a deleted duplicate: the test that stays)
    - Naming aligned with CONTEXT.md domain language
    - No drive-by refactors mixed with the stated change
    - Leftovers — an import, export or file that loses its last user in this diff or is added without one, or a new flag whose callers all pass the same value, is a Suggestion, unless another line here makes it a blocker (quality-floor YAGNI keeps its own severity). Check callers by import path and through re-exports, since a shared name proves nothing; skip what the framework loads by convention. Report, never delete
@@ -49,7 +53,7 @@ If any is missing, pick a sane default and note it under "Scope" in the report.
    - Parity sweep — name the nearest existing sibling screen or module and list each deviation from its pattern; severity follows the quality-floor Severity line
    - Rule copies — when the brief names a changed rule, grep for other computations and user-facing descriptions of it (backend and frontend); any left is a blocker
 5. **Security pass** — apply the **Security deep pass** checklist below. `default` depth: only high-confidence findings on changed lines. `deep` depth: also run the dependency audit and add critical/high CVEs.
-6. **Test coverage** — for behaviour changes, identify which test file should cover them; flag missing coverage. Don't fail on style-only changes.
+6. **Test coverage** — for behaviour changes, name the test or static check that would fail if the change broke; flag it only when none exists. Don't fail on style-only changes.
 7. **Verdict** — `APPROVE` only when zero blockers and zero high-severity security findings. Otherwise `REQUEST CHANGES`.
 
 Emit the report in the **Output format** below, exactly.
@@ -95,7 +99,7 @@ Add security findings under **Blockers** or a separate **Security** section with
 
 ## Parity
 - Sibling: `path/to/nearest/screen-or-module` (or "none of the same kind")
-- <deviation> — reason stated (Suggestion) | no reason (Blocker), per the quality-floor Severity line
+- <deviation> — confirmed reason (Suggestion) | no confirmed reason (Blocker), per the quality-floor Severity line
 - ...
 
 ## Blockers

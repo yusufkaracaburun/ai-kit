@@ -1,6 +1,6 @@
 # `audit-architecture` extension contract
 
-Single source of truth for per-stack extensions that layer on top of the stack-agnostic [`audit-architecture`](../../workflow/skills/audit-architecture/SKILL.md) skill.
+Single source of truth for per-stack extensions that layer on top of the stack-agnostic [`audit-architecture`](../../skills/audit-architecture/SKILL.md) skill.
 
 An extension adds stack-specific heuristics under the existing 9 audit dimensions (see [`code-audit.mini.md`](../rules/code-audit.mini.md)). Extensions never introduce a new dimension; new heuristics live under one of the 9.
 

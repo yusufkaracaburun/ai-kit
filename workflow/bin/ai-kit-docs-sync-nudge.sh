@@ -9,7 +9,8 @@
 #     /ai:hygiene — framework wiring + install health
 #     /ai:docs-sync — universal content drift (dead links, repo-hygiene, finished-work cleanup)
 #
-# When neither nudge is applicable, prints nothing and exits 0. Callers
+# Then, without a header, the line from ai-kit-test-cost.sh when there is one.
+# When none of this is applicable, prints nothing and exits 0. Callers
 # (checkpoint / ship / triage skills) decide where in their output the
 # nudge belongs.
 set -uo pipefail
@@ -38,16 +39,15 @@ if is_docs_sync_applicable "$PROJECT_PATH"; then
   DOCS_LINE="  /ai:docs-sync — universal content drift (dead links, repo-hygiene, finished-work cleanup)"
 fi
 
-if [ -z "$HYGIENE_LINE" ] && [ -z "$DOCS_LINE" ]; then
-  exit 0
+if [ -n "$HYGIENE_LINE" ] || [ -n "$DOCS_LINE" ]; then
+  case "$CONTEXT" in
+    checkpoint) echo "Before clear, consider:" ;;
+    ship)       echo "Closing this release? Consider:" ;;
+    triage)     echo "After closing issues, consider:" ;;
+    *)          echo "Cross-cue:" ;;
+  esac
 fi
-
-case "$CONTEXT" in
-  checkpoint) echo "Before clear, consider:" ;;
-  ship)       echo "Closing this release? Consider:" ;;
-  triage)     echo "After closing issues, consider:" ;;
-  *)          echo "Cross-cue:" ;;
-esac
 [ -n "$HYGIENE_LINE" ] && echo "$HYGIENE_LINE"
 [ -n "$DOCS_LINE" ] && echo "$DOCS_LINE"
+bash "$SCRIPT_BIN/ai-kit-test-cost.sh" "$PROJECT_PATH"
 exit 0

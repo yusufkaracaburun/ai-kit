@@ -7,7 +7,7 @@ description: Autonomous backlog grinder — drains issues labeled `ready-for-age
 
 > **Status:** stable (promoted 2026-05-26 after multiple real-queue drains
 > in `ai-kit` and the portal app). Original spike research preserved at
-> [docs/spikes/aikit-autonomous-ralph.md](../../../docs/spikes/aikit-autonomous-ralph.md).
+> [docs/spikes/aikit-autonomous-ralph.md](https://github.com/yusufkaracaburun/ai-kit/blob/master/docs/spikes/aikit-autonomous-ralph.md).
 > Tracks [#17](https://github.com/yusufkaracaburun/ai-kit/issues/17).
 
 Drains a `ready-for-agent` queue by running ai-kit's existing
@@ -80,7 +80,7 @@ Invocation: `/ai:autonomous` (= `dry-run`), `/ai:autonomous one`,
      against `git rev-parse --abbrev-ref HEAD`. Mismatch → write
      `exit-gate branch-mismatch <expected-vs-actual>` and stop.
    - **Pin `AI_KIT_ROOT` per-conversation** (P4 from
-     [`docs/spikes/aikit-autonomous-ralph.md`](../../../docs/spikes/aikit-autonomous-ralph.md)).
+     [`docs/spikes/aikit-autonomous-ralph.md`](https://github.com/yusufkaracaburun/ai-kit/blob/master/docs/spikes/aikit-autonomous-ralph.md)).
      Parse the brief for an `ai_kit_root:` key. If present, `export
      AI_KIT_ROOT=<that>` for the rest of the run; if absent, leave the
      existing resolver alone (`${HOME}/.config/ai-kit/root` fallback).
@@ -165,7 +165,7 @@ Invocation: `/ai:autonomous` (= `dry-run`), `/ai:autonomous one`,
    criteria, Out of scope, test command and Decisions in force) — that
    is the fresh context per issue. The brief passes the hard cap (≤3 attempts per red→green
    cycle) to builder and fills the brief's run budget (under Test command)
-   with the nearest test file per cycle and one full-suite run at the end (idea from mattpocock/skills abeeaf9). Builder's report carries a `## Cycles` block
+   with the nearest test file per cycle, no full suite (step 6a runs it; idea from mattpocock/skills abeeaf9). Builder's report carries a `## Cycles` block
    (`<C-id> attempts=<n> result=<pass|fail>` per cycle); after it
    returns, write from that block one
    `cycle-attempt <C-id> attempt=<n> result=<pass|fail>` line per
@@ -183,8 +183,14 @@ Invocation: `/ai:autonomous` (= `dry-run`), `/ai:autonomous one`,
     them. Step 4 left the tree clean, so every new file is builder's
     work. In the same call ask for its card check: pass the card number
     and its body verbatim (`gh issue view <n> --json body -q .body`), the
-    test output, the review report from step 6 and the run budget.
+    test output, the review report from step 6 and the run budget: the
+    one full-suite run of this change. The verifier must run it, on this
+    reviewed tree, and quote the command and the runner's count line.
     Read the result in this order:
+    - Full suite red, or no count line in the report → no commit, no PR,
+      no merge. Hand the card over (below) with `--status Blocked` and write
+      `exit-gate suite-not-green <first failing test or reason>`; leave
+      the branch for human.
     - Any NOT PROVEN box → no commit, no PR, no merge. Post one comment on
       the card with every box, its status and its evidence or reason, then
       hand the card over (below) with `--status Blocked` and write
@@ -214,7 +220,8 @@ Invocation: `/ai:autonomous` (= `dry-run`), `/ai:autonomous one`,
    branch from step 4, the paths builder changed, a Conventional
    Commits title, the verifier's `## Boxes` entries and the review verdict
    under **Boxes** (the ship brief ticks the proven ones before the push
-   and posts the one evidence comment), PR body summary + test plan +
+   and posts the one evidence comment), the verifier's command and count
+   line under **Full run** (same tree, so it is not rerun), PR body summary + test plan +
    `Fixes #<n>`, or `Refs #<n>` when a POST-MERGE box stays open, merge
    `none`, deploy `none`, and after: the default branch (or `stay` on a
    pinned `target_branch`), so the next lap starts clean. Merge policy
@@ -261,6 +268,7 @@ Always exit with a one-line `exit-*` entry in `progress.txt`:
 | Brief missing / thin | `exit-gate brief-thin <detail>` | Human re-triage (`detail` ∈ `header-mismatch`, `body-not-promoted`, `no-brief`) |
 | TDD cap (≤3 attempts per cycle) | `exit-gate tdd-stuck` | Human implementation |
 | Review blockers or security ≥ high | `exit-gate review-blocked` | Human review |
+| Full suite red or not run | `exit-gate suite-not-green <detail>` | Fix, `/ai:review` again, then one full run. If the failing test is unrelated to the diff, the base is red: repair that first and do not start another card |
 | Verifier refutes "acceptance criteria met" | `exit-gate verify-refuted <counter-evidence>` | Human review |
 | A box on the card is NOT PROVEN | `exit-gate dod-unproven <count and first box>` | Read the card's comment, prove or rewrite the box, then relabel |
 | Triage labels missing on tracker | `exit-gate triage-labels-missing <label>` | `gh label create <label>`; re-run |

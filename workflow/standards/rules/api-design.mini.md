@@ -1,6 +1,6 @@
 ---
 name: api-design
-description: REST API conventions — resource modelling, status codes, versioning, OpenAPI source-of-truth
+description: REST API conventions — resource modelling, status codes, versioning, error envelope
 applies_to:
   frameworks: ["express", "fastify", "nestjs", "fastapi", "django", "rails", "laravel", "spring"]
   languages: []
@@ -24,8 +24,8 @@ self-describing and predictable for both humans and code generators.
 - **Nested resources only when ownership is real** — `/users/{id}/orders`
   is fine; `/users/{id}/posts/{post_id}/comments/{comment_id}/likes` is a
   smell. Flatten with query params instead.
-- **Identifiers are opaque.** Don't leak DB ids when a UUID/slug fits;
-  don't leak slugs when a UUID is more stable.
+- **Identifiers are opaque.** Keep the id type an existing API exposes. A
+  new API exposes UUIDs or slugs, not DB ids.
 
 ## Methods + status codes
 
@@ -53,18 +53,15 @@ Status code discipline:
 
 ## Errors
 
-- Single envelope shape across the API (RFC 7807 Problem Details is the
-  default). Include `type`, `title`, `status`, `detail`, optionally
-  `errors[]` for field-level validation failures.
+- Single envelope shape across the API. Keep the one an existing API has. A
+  new API uses RFC 9457 Problem Details: `type`, `title`, `status`,
+  `detail`, optionally `errors[]` for field-level validation failures.
 - Never return stack traces or framework internals in 5xx bodies.
 
 ## Documentation
 
-- **OpenAPI is source of truth.** Generate clients + server stubs from the
-  spec; do not hand-maintain both.
-- Every endpoint has request/response examples in the spec.
-- Spec lives in the repo (`openapi.yaml`) and CI fails if implementation
-  drifts from spec.
+- If the repo has an OpenAPI spec, change it in the same diff. Do not
+  introduce one unasked.
 
 ## See also
 

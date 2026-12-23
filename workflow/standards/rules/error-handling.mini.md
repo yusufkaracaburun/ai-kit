@@ -20,4 +20,4 @@ repo_age_min_years: 0
 
 ## Throw, return, never
 
-Throw for broken invariants and programmer errors; return a result or error type for expected failures (timeout, invalid input, not found). Never swallow an error (`catch {}` without re-throw, log or decision), catch the broadest exception without logging and re-throwing, drop the original cause, or crash a batch worker on one bad message. At the boundary errors keep one shape (RFC 7807 or the project's envelope), validation errors map field → message, and a 5xx is a bug.
+Throw for broken invariants and programmer errors; return a result or error type for expected failures (timeout, invalid input, not found). Never swallow an error (`catch {}` without re-throw, log or decision), catch the broadest exception without logging plus re-throwing or recording the failed item, drop the original cause, or crash a batch worker on one bad message. At the boundary errors keep one shape (RFC 9457 or the project's envelope), validation errors map field → message, and a 5xx is a bug.

@@ -25,4 +25,4 @@ Applies to all prose you emit: commits, PR and issue text, docs, comments, relea
 
 Skip for code, config, data and quoted errors. A user's writing sample outranks this rule, em dash ban included. Compression modes such as caveman set their own register; word choice still follows this rule.
 
-The `copywriter` skill is the full editor; its §34-39 mirror these rules, so change both. Adapted from the `unslop` skill.
+The `copywriter` skill is the full editor; its §14, §15, §17-20 and §34-39 mirror these rules, so change both. Adapted from the `unslop` skill.

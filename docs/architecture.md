@@ -35,7 +35,7 @@ Consequence: never write into `~/.claude/skills/<name>/` or `<proj>/.claude/skil
 
 An emitter reads one canonical source and writes derived files that cannot simply be symlinked.
 
-**`bin/emit-rules.sh`** — rules are agent-agnostic markdown books (`standards/rules/`). Each host expects a different rule format (Cursor `.mdc`, Claude Code `.claude/rules/*.md`, etc.), so the emitter writes host-specific files into the *target project* at `/ai:setup` time.
+**`bin/emit-rules.sh`** — rules are agent-agnostic markdown files (`standards/rules/`). Each host expects a different rule format (Cursor `.mdc`, Claude Code `.claude/rules/*.md`, etc.), so the emitter writes host-specific files into the *target project* at `/ai:setup` time.
 
 **`bin/emit-agents.sh`** — a subagent prompt (`workflow/agents/<name>.md`) and its companion skill (`workflow/skills/<name>/SKILL.md`) share reference content: the review checklist, the output-format spec. The emitter keeps a marked region of the agent file generated verbatim from named `SKILL.md` sections, so the shared text has a single home. It runs at *authoring* time inside ai-kit's own tree; CI runs `emit-agents.sh --check` and fails the build on drift.
 

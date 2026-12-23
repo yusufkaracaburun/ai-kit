@@ -23,9 +23,8 @@ fails, `awk` still reads empty input and exits 0, the `&&` proceeds, and
 Two failure modes compound, and each is silent on its own.
 
 - **Hidden upstream failure.** `set -o pipefail` fixes the pipeline case.
-  A brace group `{ ...; awk ...; }` it does not: the group's status is
-  the last command in it, so an `awk` failure in the middle stays
-  invisible even under `set -e`.
+  Not a brace group left of `&&` or in `if`: `set -e` is off there and
+  only the last command's status counts.
 - **Option-eating patterns.** A pattern starting with `-` is parsed as a
   flag. `grep -vxF "- item"` fails on ugrep and some BSD builds
   with "invalid option". Always pass `--` before user-shaped data.
@@ -35,10 +34,13 @@ Two failure modes compound, and each is silent on its own.
 ```bash
 set -euo pipefail                          # pipefail is the half people forget
 
-tmp="$(mktemp)"
+f="$(realpath "$f")"                       # mv would replace a symlink
+tmp="$(mktemp "$f.XXXXXX")"                # same directory, so mv is atomic
+trap 'rm -f "$tmp"' EXIT                   # add to an existing EXIT trap, do not replace it
+command cp -fp "$f" "$tmp"                 # keep the mode; mktemp makes 600
 grep -v -- "$pattern" "$f" > "$tmp"        # -- stops option parsing
-[ -s "$tmp" ] || { rm -f "$tmp"; echo "refusing to write empty $f" >&2; exit 1; }
-mv "$tmp" "$f"                             # replace only after the guard
+[ -s "$tmp" ] || { echo "refusing to write empty $f" >&2; exit 1; }
+command mv -f "$tmp" "$f"                  # replace only after the guard
 ```
 
 Validate the format rather than just non-emptiness when the file has one

@@ -33,7 +33,7 @@ according to *their* upgrade burden, not your effort.
 - **No silent breaking changes.** If consumers must change anything, it's MAJOR.
 - **Pre-1.0 (0.x.y)** — anything can break in a MINOR bump. Tell consumers
   with a banner in the README.
-- **Tag every release.** `git tag vX.Y.Z` + `git push --tags`. Untagged
+- **Tag every release.** `git tag vX.Y.Z` + `git push origin vX.Y.Z`. Untagged
   versions strand downstream pinned consumers. An artifact that ships with
   a build number (app stores) tags version *and* build — `v1.6.2+61` — the
   store shows the build, and one version can have several; build numbers
@@ -44,8 +44,8 @@ according to *their* upgrade burden, not your effort.
   writes the commit knows what changed; three weeks later nobody does. The
   bump then only dates the section, and the store text is that section,
   shortened.
-- **Deprecate before remove.** Mark for removal in MINOR N, remove in
-  MAJOR N+1. Never skip the deprecation cycle.
+- **Deprecate before remove** for consumers you do not deploy yourself, from
+  1.0 on: mark in MINOR N, remove in MAJOR N+1.
 
 ## What counts as "public API"
 
@@ -64,5 +64,4 @@ Internal helpers can change freely without a version bump — but if a
 ## See also
 
 - [`api-design.mini.md`](./api-design.mini.md) — versioning HTTP APIs.
-- [`release-it.mini.md`](./release-it.mini.md) — release-ready discipline.
 - semver spec: https://semver.org/

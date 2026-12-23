@@ -5,7 +5,7 @@
 use Illuminate\Support\Facades\Route;
 use App\Http\Controllers\OrderController;
 
-// L13: API route without throttle: middleware (🔴).
+// L13: API route without a rate limiter (🔴).
 Route::get('/orders', [OrderController::class, 'index']);
 
 // L15: List endpoint without paginate() / cursorPaginate() (🔴) — see OrderController::index.

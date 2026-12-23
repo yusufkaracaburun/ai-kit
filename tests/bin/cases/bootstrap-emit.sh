@@ -152,10 +152,10 @@ done
 assert "emit-rules: cursor maps paths: to globs:" \
   'grep -qx "globs: \*\*/\*.sh, \*\*/\*.bash, .*\*\*/\*.sql" "$EMIT_TMP/.cursor/rules/quality-floor.mdc"'
 assert "emit-rules: cursor rule with globs is not alwaysApply" 'grep -qx "alwaysApply: false" "$EMIT_TMP/.cursor/rules/quality-floor.mdc"'
-"$AIKIT/bin/emit-rules.sh" "$EMIT_TMP" --rules legacy-code,ddd-distilled --agents cursor >/dev/null
-assert "emit-rules: --rules emits only requested" '[ -f "$EMIT_TMP/.cursor/rules/legacy-code.mdc" ]'
+"$AIKIT/bin/emit-rules.sh" "$EMIT_TMP" --rules api-design,twelve-factor --agents cursor >/dev/null
+assert "emit-rules: --rules emits only requested" '[ -f "$EMIT_TMP/.cursor/rules/api-design.mdc" ]'
 assert "emit-rules: --agents limits dispatch (no new claude file)" \
-  '[ ! -f "$EMIT_TMP/.claude/rules/legacy-code.md" ]'
+  '[ ! -f "$EMIT_TMP/.claude/rules/api-design.md" ]'
 assert "emit-rules: --list lists rules" \
   '[ "$("$AIKIT/bin/emit-rules.sh" --list | wc -l | tr -d " ")" -gt 0 ]'
 assert "emit-rules: code-audit listed" \
@@ -164,10 +164,6 @@ assert "emit-rules: code-audit source file exists" \
   '[ -f "$AIKIT/standards/rules/code-audit.mini.md" ]'
 assert "emit-rules: code-audit marked universal" \
   'grep -q "^universal: true" "$AIKIT/standards/rules/code-audit.mini.md"'
-assert "emit-rules: domain-model-first source file exists" \
-  '[ -f "$AIKIT/standards/rules/domain-model-first.mini.md" ]'
-assert "emit-rules: domain-model-first marked universal" \
-  'grep -q "^universal: true" "$AIKIT/standards/rules/domain-model-first.mini.md"'
 # Vendored external rule resolves via the external/ prefix and carries provenance.
 "$AIKIT/bin/emit-rules.sh" "$EMIT_TMP" --rules external/laravel-php-83 --agents cursor >/dev/null
 assert "emit-rules: external rule emits" \
@@ -226,7 +222,7 @@ mkdir -p "$AR_TMP/stub"
 printf '#!/bin/sh\ncase "$*" in *ai-kit:active-rules*) exit 1;; esac\nexec %s "$@"\n' "$(command -v awk)" > "$AR_TMP/stub/awk"
 chmod +x "$AR_TMP/stub/awk"
 cp "$AR" "$AR_TMP/before-fail"
-PATH="$AR_TMP/stub:$PATH" "$AIKIT/bin/emit-rules.sh" "$AR_TMP" --rules legacy-code --agents generic >/dev/null 2>&1 || true
+PATH="$AR_TMP/stub:$PATH" "$AIKIT/bin/emit-rules.sh" "$AR_TMP" --rules api-design --agents generic >/dev/null 2>&1 || true
 assert "active-rules: failed awk leaves the file unchanged" 'cmp -s "$AR" "$AR_TMP/before-fail"'
 rm -rf "$AR_TMP"
 

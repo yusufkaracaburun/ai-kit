@@ -27,7 +27,7 @@ Cursor and other hosts: see [Install](#install).
 | Subagents | 7 | Claude Code |
 | Slash commands | 9 | Claude Code · Cursor |
 | Hooks | 19 plugin-wired entries over 15 scripts (`workflow/hooks/hooks.json`) | Claude Code |
-| Rules | 47 canonical mini-rules | Cursor · Claude Code (via emitter) |
+| Rules | 38 canonical mini-rules | Cursor · Claude Code (via emitter) |
 | Curated companions | 24 MCP servers · 28 hook recipes · 23 plugins | Recommend-only — never auto-installed |
 | Repo templates | 5 baseline files (`.editorconfig`, `.gitattributes`, `CODEOWNERS`, `renovate.json`, `.envrc`) | Drop-in via `/ai:setup` |
 

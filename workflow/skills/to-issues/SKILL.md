@@ -12,7 +12,7 @@ Break a plan into independently-grabbable stories, cut as vertical slices (trace
 
 The triage label vocabulary lives in `docs/agents/triage-labels.md`, written by `/ai:setup`; run `/ai:setup` if it is missing.
 
-Issue titles, branch names, and commit messages follow the [git-hygiene rule](../../../standards/rules/git-hygiene.mini.md). Default branch prefix per type: AFK + story → `feat/`, AFK + bug → `fix/`, HITL → ask first.
+Issue titles, branch names, and commit messages follow the [git-hygiene rule](../../standards/rules/git-hygiene.mini.md). Default branch prefix per type: AFK + story → `feat/`, AFK + bug → `fix/`, HITL → ask first.
 
 ## Second-dev cold-pickup rule
 
@@ -32,7 +32,7 @@ publishing.
 ## Run mode
 
 - **Claude Code:** for the codebase exploration in step 2, delegate to the `explore` subagent via the Task tool with `subagent_type=ai:explore` — ask it to map the area the plan touches and the current state of the code, and return a ≤300-line summary. Drafting stories, quizzing the user, and publishing issues stay in this context.
-- **Hosts without subagents:** explore inline, filtered per [`context-discipline.mini.md`](../../../standards/rules/context-discipline.mini.md).
+- **Hosts without subagents:** explore inline, filtered per [`context-discipline.mini.md`](../../standards/rules/context-discipline.mini.md).
 
 ## Process
 
@@ -42,7 +42,7 @@ Work from whatever is already in the conversation context. If the user passes an
 
 ### 1.5. Grill-first gate
 
-Before drafting stories, apply [`grill-first.mini.md`](../../../standards/rules/grill-first.mini.md). Issue bodies and PRDs look complete but are almost always under-specified — scope split, detection logic, override patterns, and bundle-vs-defer decisions are usually implicit. Route to `grill-with-docs` (it creates `CONTEXT.md` when missing) and wait for answers before drafting stories. Skip only when the user has answered the open questions in the same turn or said "go" / "skip grill".
+Before drafting stories, apply [`grill-first.mini.md`](../../standards/rules/grill-first.mini.md). Issue bodies and PRDs look complete but are almost always under-specified — scope split, detection logic, override patterns, and bundle-vs-defer decisions are usually implicit. Route to `grill-with-docs` (it creates `CONTEXT.md` when missing) and wait for answers before drafting stories. Skip only when the user has answered the open questions in the same turn or said "go" / "skip grill".
 
 ### 2. Explore the codebase (optional)
 
@@ -96,7 +96,7 @@ end. Never merge a story into the epic branch locally: push it, open the PR
 against `epic/<name>` and merge there, or the story lands with no PR and no
 merge record. Review the epic in a worktree
 (`git worktree add .agents/worktrees/<name> epic/<name>`) with a real dependency
-install, per the [git-hygiene rule](../../../standards/rules/git-hygiene.mini.md).
+install, per the [git-hygiene rule](../../standards/rules/git-hygiene.mini.md).
 
 Iterate until the user approves the breakdown.
 

@@ -1,6 +1,6 @@
 ---
 name: docs-sync
-description: "Content-drift checks for the current project: dead markdown links, repo hygiene (empty dirs, broken symlinks), finished work (merged branches, closable issues) and graphify freshness. Standalone counterpart to /ai:hygiene (install + catalog health). Use when wrapping up a session, after a rename or refactor, before opening a PR, or on 'check docs', 'are the links still good', 'is anything stale'. Reports first; every fix waits for a y/N prompt, and markdown is never edited."
+description: "Content-drift checks for the current project: dead markdown links, repo hygiene (empty dirs, broken symlinks), finished work (merged branches and worktrees, closable issues) and graphify freshness. Standalone counterpart to /ai:hygiene (install + catalog health). Use when wrapping up a session, after a rename or refactor, before opening a PR, or on 'check docs', 'are the links still good', 'is anything stale'. Reports first; every fix waits for a y/N prompt, and markdown is never edited."
 allowed-tools: Bash
 ---
 
@@ -20,12 +20,13 @@ The driver runs each section in order, prints a per-section header, and exits wi
 
 ## Sections
 
-### finished-work — local merged branches / closable issues
+### finished-work — local merged branches / merged worktrees / closable issues
 
-Two sub-checks, both read-only by default:
+Three sub-checks, all read-only by default:
 
 1. **Local merged branches.** `git branch --merged <default>`, plus squash-merged branches: a branch whose PR `gh pr list --state merged --head <branch>` reports, if its local tip equals that PR's head. Without `gh` or its auth, only `--merged` is used. Default branch detected via `git remote show origin` HEAD, falling back to `master` then `main`. The default branch itself, `HEAD`, the currently-checked-out branch, and long-lived `release/*` / `epic/*` branches are always excluded — a merged `release/*` is a tag boundary, not a leftover.
 2. **Closable issues.** For each recently merged PR (`gh pr list --state merged --limit 50`), extract `closes #N` / `fixes #N` / `resolves #N` from the body via strict regex (case-insensitive verb, NO fuzzy match for `addresses #N` / `see #N` / `for #N`). If the referenced issue is still `OPEN`, it counts as closable.
+3. **Merged worktrees.** Merged branches still checked out in a linked worktree, normal or squash merge, each with its path and cleanup command, plus any ignored `.env`, database or key file outside fully ignored directories that command would delete. **Report-only**: no prompt, no removal. Left out: a worktree with uncommitted or untracked files, a locked one, one a live peer session claims or works in, the one the check runs from, and a fresh branch without merged commits of its own. A fast-forward merge looks like a fresh branch and is left out too, unless its merged PR is found. When the peer claims cannot be read, none are listed.
 
 Fix flow (strictest guardrails per #88 — destructive + visible to others):
 
@@ -97,7 +98,7 @@ Scope bounds for the checks:
 
 - **Dead links.** Inline `[text](path)` only. No HTML `<a href>`. No bare URLs (link-rot belongs to a different tool). No anchor (`#section`) validation. No reference-style links.
 - Repo-hygiene = `find`-based mechanical checks only. No AST. No dead-code detection.
-- Finished-work cleanup = `--merged master/main` branches plus branches whose PR gh reports as merged, strict `closes #N / fixes #N / resolves #N` regex for issue close-candidates. No fuzzy matching.
+- Finished-work cleanup = `--merged master/main` branches plus branches whose PR gh reports as merged, strict `closes #N / fixes #N / resolves #N` regex for issue close-candidates, plus a report of merged branches in linked worktrees. No fuzzy matching.
 
 ## Working with project-local docs-sync skills
 

@@ -17,9 +17,11 @@ repo_age_min_years: 0
 A static generator (Astro and kin) builds HTML into an assets directory. A
 Cloudflare Worker (or equivalent edge process) sits in front with
 `ASSETS` + `run_worker_first`. Forms, lead posts, and legacy redirects are
-**Worker concerns**. Putting them in the generator as SSR routes quietly
-abandons the static deploy and leaves `astro check` green while every
-`POST /api/*` 404s under preview.
+**Worker concerns**.
+
+Applies only when the project already has a standalone Worker. Without one,
+an Astro on-demand route (`prerender = false` plus the adapter) is fine, and
+the other pages stay static.
 
 ## Split of ownership
 

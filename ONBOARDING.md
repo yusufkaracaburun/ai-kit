@@ -11,7 +11,7 @@ slash commands and rules to both hosts, and subagents and hooks to Claude
 Code. No per-host duplication, no runtime daemon, no network calls, no telemetry.
 
 Today: **33 skills · 7 subagents · 9 slash commands · 14 plugin-wired hook entries ·
-47 canonical mini-rules · 24 curated MCP servers · 28 curated hook recipes ·
+38 canonical mini-rules · 24 curated MCP servers · 28 curated hook recipes ·
 23 curated plugins · 5 baseline repo templates.**
 
 ## 2. How to run it locally

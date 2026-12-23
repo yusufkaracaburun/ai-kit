@@ -7,6 +7,6 @@ use Illuminate\Foundation\Support\Providers\AuthServiceProvider as ServiceProvid
 
 class AuthServiceProvider extends ServiceProvider
 {
-    // L10: Missing Policy on Eloquent model with public-facing routes (🟠) — empty map.
+    // L10: Missing Policy on Eloquent model with public-facing routes (🟠): empty map, no app/Policies.
     protected $policies = [];
 }

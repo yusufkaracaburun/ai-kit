@@ -93,7 +93,7 @@ No section fits (no priority section for that label, no backlog section): **do n
 
 #### 6. Ship + report
 
-Run `review` on the staged `docs/roadmap.md` change. Once it approves, a lead session commits, pushes and merges itself; a session that is not lead hands the commit to one ship brief ([`triage/SHIP-BRIEF.md`](../triage/SHIP-BRIEF.md)). Both follow the [git-hygiene rule](../../../standards/rules/git-hygiene.mini.md): paths `docs/roadmap.md`, deploy `none`, branch, PR and merge as the project's own git policy says. One commit:
+Run `review` on the staged `docs/roadmap.md` change. Once it approves, a lead session commits, pushes and merges itself; a session that is not lead hands the commit to one ship brief ([`triage/SHIP-BRIEF.md`](../triage/SHIP-BRIEF.md)). Both follow the [git-hygiene rule](../../standards/rules/git-hygiene.mini.md): paths `docs/roadmap.md`, deploy `none`, branch, PR and merge as the project's own git policy says. One commit:
 
 ```
 chore(idea): capture #<N> in roadmap
@@ -128,7 +128,7 @@ When the user wants a full spec, not a parking-lot capture.
 
 ### Process
 
-1. **Grill-first gate.** Apply [`grill-first.mini.md`](../../../standards/rules/grill-first.mini.md) before drafting anything — route to `grill-with-docs` (it creates `CONTEXT.md` when missing), and wait for answers. Skip only if the open questions were already answered in this turn or the user said "go" / "skip grill".
+1. **Grill-first gate.** Apply [`grill-first.mini.md`](../../standards/rules/grill-first.mini.md) before drafting anything — route to `grill-with-docs` (it creates `CONTEXT.md` when missing), and wait for answers. Skip only if the open questions were already answered in this turn or the user said "go" / "skip grill".
 
 2. Explore the repo to understand the current state of the codebase, if you haven't already. Use the project's domain glossary vocabulary throughout the PRD, and respect any ADRs in the area you're touching.
 

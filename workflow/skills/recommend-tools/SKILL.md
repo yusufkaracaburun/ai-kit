@@ -15,7 +15,7 @@ A third-party tool *or pattern* that improves the AI coding setup but is **not**
 | **caveman** | Output — how verbosely the AI replies | Compresses responses (drops articles/filler/hedging), technical content intact. ~65% fewer output tokens. | Medium — it is a *communication mode*, opinionated. |
 | **ponytail** | Code — how much the AI builds | YAGNI ladder before writing: exists? → in codebase → stdlib → native platform → dependency → one line → minimum. Safety, validation and error handling are never cut. | Medium — it is a *code-generation bias*, opinionated. |
 | **llm-wiki** | Memory — knowledge from non-code documents | Self-maintaining wiki; ingests specs/transcripts/research into interlinked pages. The wiki, not the raw files, is the artifact that compounds. | Low — additive scaffold; the agent owns `wiki/`, never touches `raw/`. |
-| **context7** | Documentation — live library docs vs. training-data snapshots | MCP server (project-scope) + optional user-scope `~/.claude/rules/context7.md` rule. Cuts API hallucinations on third-party libraries. Universal: any project with deps benefits. | Low — read-only doc lookups, no auto-install of packages. |
+| **context7** | Documentation — live library docs vs. training-data snapshots | MCP server (project-scope). Cuts API hallucinations on third-party libraries. Universal: any project with deps benefits. | Low — read-only doc lookups, no auto-install of packages. |
 | **ui-ux-pro-max** | Design — what the AI knows about styling before it writes UI | Searchable style/palette/typography/UX-guideline database, priority-ranked by product type. Reference only — not real product screenshots. | Low — read-only reference skill, no code generated on its own. |
 | **skillui** | Design — real tokens from a reference site instead of a taxonomy | CLI extracts colors/fonts/spacing/animations/components from a URL/repo/dir the user names, writes DESIGN.md + a .skill file. | Medium — README's "no API keys" claim is false (hardcoded Google Fonts key, calls googleapis.com); no LICENSE file upstream. See VETTING.md. |
 | **scrapling** | Web-fetch — reaching pages WebFetch/browser tools can't | Official MCP server: multi-page/session crawling, JS-render, anti-bot bypass (Cloudflare Turnstile), prompt-injection sanitization. Feeds design reference research and API-doc ingestion. | Low — clean VETTING.md pass, BSD-3-Clause, no caveats. |
@@ -252,7 +252,7 @@ matches push the score up.
 
 Present the ranked list grouped by `kind`. For each entry show: `name`,
 `category`, `score`, the one-line `reason`, and a **source-count
-annotation** per [`standards/promotion-quorum.md`](../../../standards/promotion-quorum.md):
+annotation** per [`standards/promotion-quorum.md`](../../standards/promotion-quorum.md):
 
 - `(sources: N/M verified)` when at least 2 independent sources document
   the same usage — eligible for default-on recommendation.

@@ -87,8 +87,8 @@ Which path depends on step 3: a merge into an existing rule is the cheaper landi
 bash bin/emit-rules.sh --list | grep <name>          # discoverable
 bash bin/emit-rules.sh <tmpdir> --rules <name>       # emits end to end
 bash bin/count-primitives.sh --check                 # rule total moved; fix every surface it names
-bash tests/bin/run-all.sh                            # full suite, including the --list count assertion
 bash bin/sync-plugin-rules.sh                        # universal always-on → workflow/rules/ (global payload)
+bash tests/bin/run-all.sh                            # full suite, once, after `review` approves, including the --list count assertion
 ```
 
 The count guard will fire — that is expected. It names each file carrying a hardcoded total; update all of them plus the `--list` assertion in `tests/bin/cases/bootstrap-emit.sh`.
@@ -96,13 +96,13 @@ The count guard will fire — that is expected. It names each file carrying a ha
 **A merge into an existing rule:**
 
 ```bash
-bash tests/bin/run-all.sh                            # full suite
 bash bin/sync-plugin-rules.sh                        # universal always-on → workflow/rules/ (global payload)
+bash tests/bin/run-all.sh                            # full suite, once, after `review` approves
 ```
 
 The rule total did not move, so the count guard stays silent and the `--list` assertion is untouched — do not go looking for either. What still applies: the merged bullets carry the mechanism and the silent failure, not a summary of the source repo, and the host rule's scope must actually reach the repos that supplied the evidence. If it does not, the merge is wrong and it wants its own rule.
 
-**From another repo:** open a PR against `yusufkaracaburun/ai-kit` on branch `harvest/<name>` adding the rule file, with a body that states the three bar criteria and the evidence for each. Show the user the full rule and PR body before any `gh` write call, then run `review` on the staged rule. Once it approves, a lead session commits, pushes and opens the PR itself; a session that is not lead hands branch, commit and PR to one ship brief ([`triage/SHIP-BRIEF.md`](../triage/SHIP-BRIEF.md)). Merge and deploy stay `none`. Inside the ai-kit clone the rule lands the same way once the checks above are green and `review` approves.
+**From another repo:** open a PR against `yusufkaracaburun/ai-kit` on branch `harvest/<name>` adding the rule file, with a body that states the three bar criteria and the evidence for each. Show the user the full rule and PR body before any `gh` write call, then run `review` on the staged rule. Once it approves, a lead session commits, pushes and opens the PR itself; a session that is not lead hands branch, commit and PR to one ship brief ([`triage/SHIP-BRIEF.md`](../triage/SHIP-BRIEF.md)). Merge and deploy stay `none`. Inside the ai-kit clone: the checks above except the full suite, then `review`, then the full suite, then ship.
 
 ## Lead-mistake reports
 
@@ -144,7 +144,7 @@ That is not hypothetical. `public-surface.mini.md` was harvested from an app tha
 
 ## See also
 
-- [`docs/eval.md`](../../../docs/eval.md) — the other half of the loop: the kit's failures, not the app's wins.
+- [`docs/eval.md`](https://github.com/yusufkaracaburun/ai-kit/blob/master/docs/eval.md) — the other half of the loop: the kit's failures, not the app's wins.
 - [`recommend-rules`](../recommend-rules/SKILL.md) — where harvested rules reach the next project.
 - [`should-i-use`](../should-i-use/SKILL.md) — the external-material path, with a different evidence bar.
 - `standards/promotion-quorum.md` — the two-source bar this skill deliberately does not use.

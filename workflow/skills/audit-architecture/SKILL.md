@@ -23,7 +23,7 @@ This skill is the **audit**, not the **fix**. Same discipline as a security audi
 
 ## Dimensions
 
-The canonical 9 dimensions live in [`standards/rules/code-audit.mini.md`](../../../standards/rules/code-audit.mini.md). Read it first — every finding in this audit must trace to exactly one dimension defined there:
+The canonical 9 dimensions live in [`standards/rules/code-audit.mini.md`](../../standards/rules/code-audit.mini.md). Read it first — every finding in this audit must trace to exactly one dimension defined there:
 
 1. Design patterns
 2. SOLID
@@ -40,7 +40,7 @@ If a concern doesn't fit one of those, it's out of audit scope — note it separ
 ## Run mode
 
 - **Claude Code (preferred):** delegate the codebase walk to the `explore` subagent via the Task tool with `subagent_type=ai:explore`. Ask for one structured pass per dimension (or one batched pass with the dimension list inline) and have it return a ≤300-line summary per pass. Writing the report stays in this context.
-- **Cursor / hosts without subagents:** walk inline, but budget tightly — see [`context-discipline.mini.md`](../../../standards/rules/context-discipline.mini.md). For large repos (>200 files), pick a scope first (one bounded context, one layer, one module) and audit it; iterate.
+- **Cursor / hosts without subagents:** walk inline, but budget tightly — see [`context-discipline.mini.md`](../../standards/rules/context-discipline.mini.md). For large repos (>200 files), pick a scope first (one bounded context, one layer, one module) and audit it; iterate.
 
 ## Process
 
@@ -63,7 +63,7 @@ Read in order:
 3. ADRs in `docs/adr/` touching the scope (don't re-litigate landed decisions)
 4. `standards/rules/code-audit.mini.md` (the dimensions catalog)
 
-See [`context-discipline.mini.md`](../../../standards/rules/context-discipline.mini.md).
+See [`context-discipline.mini.md`](../../standards/rules/context-discipline.mini.md).
 
 ### 3. Detect stack + load per-stack extensions
 
@@ -72,7 +72,7 @@ Run `bash "$AI_KIT_ROOT/bin/detect-tooling.sh" <project-path> --json` to capture
 - Skip dimensions that don't apply (e.g. "design patterns" on a 200-LOC shell-script repo).
 - Decide whether per-stack extensions should fire.
 
-Then run `bash "$AI_KIT_ROOT/bin/audit-extension-loader.sh" <project-path>` to discover bundled per-stack extensions (`audit-architecture-laravel`, `audit-architecture-react`, `audit-architecture-shadcn`, `audit-architecture-typescript`, …). The loader returns the paths of every matching extension file (`extensions/<stack>.md` next to this skill) in stable filename-sorted order. Honours `AI_KIT_AUDIT_NO_EXTEND=1` as an opt-out (returns empty → vanilla baseline audit). See [`standards/contracts/audit-architecture-extension.contract.md`](../../../standards/contracts/audit-architecture-extension.contract.md) for the contract every extension must satisfy.
+Then run `bash "$AI_KIT_ROOT/bin/audit-extension-loader.sh" <project-path>` to discover bundled per-stack extensions (`audit-architecture-laravel`, `audit-architecture-react`, `audit-architecture-shadcn`, `audit-architecture-typescript`, …). The loader returns the paths of every matching extension file (`extensions/<stack>.md` next to this skill) in stable filename-sorted order. Honours `AI_KIT_AUDIT_NO_EXTEND=1` as an opt-out (returns empty → vanilla baseline audit). See [`standards/contracts/audit-architecture-extension.contract.md`](../../standards/contracts/audit-architecture-extension.contract.md) for the contract every extension must satisfy.
 
 ### 4. Walk per dimension (+ apply each matched extension)
 
@@ -85,10 +85,6 @@ De-duplicate by **root-cause**, not by **symptom**. One god-module appearing in 
 ### 5. Triage
 
 Tag every finding with one of: 🔴 Blocker · 🟠 High · 🟡 Medium · 🟢 Low.
-
-Sanity-check the distribution before writing:
-- <10% 🔴/🟠 → probably pedantry, re-triage up.
-- >40% 🔴 → probably catastrophising, re-triage down.
 
 ### 6. Write the report
 
@@ -154,7 +150,7 @@ After writing the report, **stop**. Don't fix. Tell the user:
 
 ## Related
 
-- [`standards/rules/code-audit.mini.md`](../../../standards/rules/code-audit.mini.md) — canonical 8-dimension catalog.
+- [`standards/rules/code-audit.mini.md`](../../standards/rules/code-audit.mini.md) — canonical 9-dimension catalog.
 - [`review`](../review/SKILL.md) — pre-merge diff review (different scope).
 - [`diagnose`](../diagnose/SKILL.md) — runtime / failure-mode investigation.
 - [`to-issues`](../to-issues/SKILL.md) — turn the tech-debt rolling table into GH issues.

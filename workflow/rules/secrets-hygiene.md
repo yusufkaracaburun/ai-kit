@@ -9,4 +9,4 @@ Keys, passwords, signing secrets and tokens never go into the repo (not in `.env
 
 - Test credentials come from an env file outside the repo or the gitignored `.env`, never from a tracked file.
 - Pass secrets to the test tool through process env (Maestro: `MAESTRO_*`), never via `-e KEY=value` or argv: argv lands in `ps`, shell history and the runner's logs.
-- Label input steps so logs show the label, not the value; after a run grep the tool's log directory for the value before the logs are kept or shared.
+- Label input steps so logs show the label, not the value; before keeping or sharing logs, search them with the value on stdin: `printf %s "${SECRET:?}" | grep -rlF -f - <logdir>`.

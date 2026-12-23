@@ -9,6 +9,13 @@
 #     `closes #N` / `fixes #N` / `resolves #N` (strict regex, NO fuzzy match).
 #     Cross-reference each #N — if the referenced issue is still `open`,
 #     it is "closable".
+#   * Merged worktrees (owner decision 2026-12-23): merged branches checked out
+#     in a clean, unlocked linked worktree no live peer session claims. Report
+#     only: never prompted for, never removed.
+#     A normal merge counts only if the tip is off the default branch's
+#     first-parent line and moved since the oldest reflog entry; a fresh branch
+#     fails that. Not reported: fast-forward merges, expired reflogs, and
+#     existing branches checked out without a new commit.
 #
 # Default branch detection: tries `git remote show origin`'s HEAD branch,
 # falls back to `master` then `main`. Auto-skips when the repo is not a
@@ -25,6 +32,7 @@
 #   2 — error
 set -uo pipefail
 
+SCRIPT_BIN="$(cd "$(dirname "$0")" && pwd)"
 PROJECT_PATH=""
 NO_PROMPT=0
 
@@ -107,17 +115,97 @@ done < <(git -C "$PROJECT_PATH" branch --merged "$DEFAULT_BRANCH" 2>/dev/null)
 # Squash-merged branches: git never sees them as merged, so ask gh. Only when
 # the local tip is the PR's head, so -D cannot drop commits the PR lacks.
 SQUASHED_BRANCHES=()
+pr_head_merged() {
+  grep -qx "$2" < <(cd "$PROJECT_PATH" && gh pr list --state merged --head "$1" --json headRefOid -q '.[].headRefOid' 2>/dev/null)
+}
 if [ "$GH_AVAILABLE" -eq 1 ]; then
   while read -r b worktree; do
     [ -n "$worktree" ] && continue
     is_excluded "$b" && continue
     case " ${MERGED_BRANCHES[*]-} " in *" $b "*) continue ;; esac
     oid="$(git -C "$PROJECT_PATH" rev-parse "refs/heads/$b")"
-    if grep -qx "$oid" < <(cd "$PROJECT_PATH" && gh pr list --state merged --head "$b" --json headRefOid -q '.[].headRefOid' 2>/dev/null); then
+    if pr_head_merged "$b" "$oid"; then
       MERGED_BRANCHES+=("$b")
       SQUASHED_BRANCHES+=("$b")
     fi
   done < <(git -C "$PROJECT_PATH" for-each-ref --format='%(refname:lstrip=2) %(worktreepath)' refs/heads)
+fi
+
+# Merged branches in linked worktrees, kept out of MERGED_BRANCHES so no delete
+# prompt reaches them.
+MERGED_WORKTREES=()  # entries like `<branch> <path>`
+
+physical() { (cd -P "$1" 2>/dev/null && pwd) || printf '%s\n' "$1"; }
+
+# Per line a path or glob a live peer session works in or owns, or `branch:<name>`.
+peer_paths() {
+  local live root cwd owns item
+  live="$("$SCRIPT_BIN/ai-kit-claim.sh" live 2>/dev/null)" || return 1
+  while IFS=$'\x1f' read -r root cwd owns; do
+    [ -z "$cwd" ] || physical "$cwd"
+    root="$(physical "${root:-$cwd}")"
+    while read -r item; do
+      item="${item#worktree:}"
+      item="${item#"${item%%[! ]*}"}"
+      case "$item" in
+        "") continue ;;
+        branch:*) printf '%s\n' "$item"; continue ;;
+        /*) ;;
+        *) item="$root/$item" ;;
+      esac
+      physical "$item"
+    done < <(tr ',' '\n' <<<"$owns")
+  done <<<"$live"
+}
+
+# is_claimed <path> <branch>. A claim may name either one, a path in the
+# worktree, a glob, or add a note after a space.
+is_claimed() {
+  local p
+  while IFS= read -r p; do
+    case "$p" in "$1"|"$1/"*|"$1 "*|"branch:$2"|"branch:$2 "*) return 0 ;; esac
+    # shellcheck disable=SC2254  # the claim is the pattern
+    case "$1" in $p|${p%/}) return 0 ;; esac
+    # shellcheck disable=SC2254
+    case "branch:$2" in $p) return 0 ;; esac
+  done <<<"$PEER_PATHS"
+  return 1
+}
+
+has_merged_own_commits() {
+  local created
+  git -C "$PROJECT_PATH" merge-base --is-ancestor "$2" "$DEFAULT_BRANCH" 2>/dev/null || return 1
+  ! grep -qx "$2" < <(git -C "$PROJECT_PATH" rev-list --first-parent "$DEFAULT_BRANCH") || return 1
+  created="$(git -C "$PROJECT_PATH" reflog show --format=%H "refs/heads/$1" 2>/dev/null | tail -1)"
+  [ -n "$created" ] && [ "$created" != "$2" ]
+}
+
+if PEER_PATHS="$(peer_paths)"; then
+  while read -r b worktree; do
+    is_excluded "$b" && continue
+    wt="$(physical "$worktree")"
+    case "$(pwd -P)/" in "$wt/"*) continue ;; esac
+    case "$(physical "$PROJECT_PATH")/" in "$wt/"*) continue ;; esac
+    dirty="$(git --no-optional-locks -C "$wt" status --porcelain --untracked-files=normal 2>/dev/null)" || continue
+    [ -z "$dirty" ] || continue
+    oid="$(git -C "$PROJECT_PATH" rev-parse "refs/heads/$b")"
+    squashed=0
+    if ! has_merged_own_commits "$b" "$oid"; then
+      [ "$GH_AVAILABLE" -eq 1 ] || continue
+      pr_head_merged "$b" "$oid" || continue
+      squashed=1
+    fi
+    is_claimed "$wt" "$b" && continue
+    MERGED_WORKTREES+=("$b $worktree")
+    [ "$squashed" -eq 0 ] || SQUASHED_BRANCHES+=("$b")
+  done < <(git -C "$PROJECT_PATH" worktree list --porcelain 2>/dev/null | awk '
+    /^worktree / { n++; path = substr($0, 10); branch = ""; skip = (n == 1) }  # the first record is the main checkout
+    /^branch refs\/heads\// { branch = substr($0, 19) }
+    /^(locked|prunable)/ { skip = 1 }
+    /^$/ && branch != "" && !skip { print branch, path }
+  ')
+else
+  echo "finished-work: peer claims unreadable, merged worktrees not listed." >&2
 fi
 
 delete_flag() {
@@ -159,7 +247,7 @@ for pr in data:
   fi
 fi
 
-TOTAL=$(( ${#MERGED_BRANCHES[@]} + ${#CLOSABLE_ISSUES[@]} ))
+TOTAL=$(( ${#MERGED_BRANCHES[@]} + ${#MERGED_WORKTREES[@]} + ${#CLOSABLE_ISSUES[@]} ))
 
 if [ "$TOTAL" -eq 0 ]; then
   echo "finished-work: 0 findings — clean (default branch: $DEFAULT_BRANCH)."
@@ -174,6 +262,21 @@ if [ "${#MERGED_BRANCHES[@]}" -gt 0 ]; then
   for b in "${MERGED_BRANCHES[@]}"; do
     last="$(git -C "$PROJECT_PATH" log -1 --format='%h %s' "$b" 2>/dev/null || echo '<unknown>')"
     printf '    %s — last: %s (git branch %s)\n' "$b" "$last" "$(delete_flag "$b")"
+  done
+  echo ""
+fi
+
+if [ "${#MERGED_WORKTREES[@]}" -gt 0 ]; then
+  main_checkout="$(git -C "$PROJECT_PATH" worktree list --porcelain | sed -n '1s/^worktree //p')"
+  echo "  Merged worktrees (${#MERGED_WORKTREES[@]}), run from $main_checkout:"
+  for row in "${MERGED_WORKTREES[@]}"; do
+    read -r b worktree <<< "$row"
+    printf '    %s: %s\n' "$b" "$worktree"
+    printf '      git worktree remove %q && git branch %s %q\n' "$worktree" "$(delete_flag "$b")" "$b"
+    while IFS= read -r ignored; do
+      [ -L "$worktree/$ignored" ] || printf '      also deletes ignored file: %s\n' "$ignored"
+    done < <(git -C "$worktree" ls-files -z -o -i --exclude-standard --directory | tr '\0' '\n' |
+      grep -E '(^|/)(\.env[^/]*|[^/]+\.(sqlite3?|db|pem|key))$')
   done
   echo ""
 fi

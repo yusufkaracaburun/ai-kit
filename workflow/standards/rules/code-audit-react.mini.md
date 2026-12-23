@@ -32,7 +32,7 @@ This rule fires only on **React-shaped** smells. Language-level TS smells (`any`
 ### Dimension 1 · Design patterns
 
 **R4 — `useEffect`-empty-deps async-on-mount where a data-router loader should own (🟡)**
-A component does `useEffect(() => { fetchX(); }, [])` to load page-scoped data, in a project that has a router with loader support (Next.js app-router `loader`, Remix `loader`, TanStack-Router `loader`). The data belongs in the loader, not in a component effect. Evidence: grep `useEffect.*\[\]` paired with `fetch(`/`api.`/`axios.` inside the effect body.
+A component does `useEffect(() => { fetchX(); }, [])` to load page-scoped data, in a project whose router can load it. The data belongs in a Server Component (Next.js App Router, which has no `loader`) or in the route `loader` (React Router/Remix, TanStack Router). Evidence: grep `useEffect.*\[\]` paired with `fetch(`/`api.`/`axios.` inside the effect body.
 
 ### Dimension 2 · SOLID
 
@@ -47,7 +47,7 @@ The same `useState(loading) + useState(error) + useState(data) + useEffect(fetch
 ### Dimension 4 · YAGNI / dead-code
 
 **R5 — Unused exported component (🟡)**
-Component file `export`s a component (default or named) that has no callsite outside its own module. Evidence: `grep -r '<ComponentName' src/` + lazy-route maps.
+Component file `export`s a component (default or named) that has no callsite outside its own module. Evidence: `grep -r 'ComponentName'` over source and tests, plus lazy imports. Files the framework loads are never unused: route modules and special files such as `page`, `layout`, `error`, `loading`.
 
 ### Dimension 5 · Naming + comment-drift
 
@@ -76,22 +76,10 @@ Skip when the project has no feature-root convention — flag the absence once, 
 ### Dimension 9 · Type safety / contract clarity
 
 **R7 — Missing typing on `<form action={...}>` server actions (React 19) (🟠)**
-A JSX `<form action={fn}>` where `fn` is `Function` / not annotated, or annotated as `(formData: FormData) => Promise<void>` without a typed return-value contract. React 19's `useActionState` / form-action APIs benefit from typed payload + return. Evidence: walk JSX `<form action={…}>` and resolve the bound function's signature.
-
-## Output contract
-
-This rule does not write a report. Findings flow through the `audit-architecture` core merge protocol — the React extension emits `## Per-stack findings — react` blocks dimension-keyed, with `[react]` row prefix added by the core merge.
+The bound function is typed `Function` or `any`, or a `useActionState` action has an undeclared or `any` state type. Do not ask a plain form action for a return type: `(formData: FormData) => void | Promise<void>` is its full contract. Evidence: walk JSX `<form action={…}>` and resolve the bound function's signature.
 
 ## Anti-patterns
 
 - Flagging "no Redux/Zustand" on a project that chose `useReducer` deliberately (check `docs/adr/`).
 - Promoting `R8` to 🔴 — it's readability, not correctness.
 - Re-reporting findings the core already wrote.
-
-## Final checklist
-
-- All 9 heuristics walked (or skipped with reason)?
-- RSC boundary: every `'use client'` file's imports checked against the server-only allowlist?
-- React 19 specifics surfaced (R7 server-action typing) where applicable?
-- De-duplicated by root-cause, not by symptom?
-- Ownership boundary respected — no TS-language smells (those belong to `code-audit-typescript.mini.md`)?

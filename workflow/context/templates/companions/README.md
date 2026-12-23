@@ -7,7 +7,7 @@ skill reads these templates and wires whichever tools the user picks.
 ai-kit's rule here: **wire, do not vendor.** The tool installs from its own
 upstream; ai-kit owns only the integration glue in this directory. Same pattern as
 `recommend-rules` for community rule packs — see
-[docs/architecture.md](../../../docs/architecture.md).
+[docs/architecture.md](https://github.com/yusufkaracaburun/ai-kit/blob/master/docs/architecture.md).
 
 | File | Companion | Goes into |
 | ---- | --------- | --------- |

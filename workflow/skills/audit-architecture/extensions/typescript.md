@@ -1,6 +1,6 @@
 ---
 name: audit-architecture-typescript
-description: TypeScript-specific architecture audit — 8 framework-agnostic heuristics targeting language-level concerns (any-leak, as-cast-past-edge, exhaustive switch, decorator/runtime mismatch). Default strictness. Use when `/ai:audit-architecture` runs against any project that contains a `tsconfig.json` (auto-loaded by the extension loader; fires alongside React/Vue/Next/etc. extensions).
+description: TypeScript-specific architecture audit — 7 framework-agnostic heuristics targeting language-level concerns (any-leak, as-cast-past-edge, exhaustive switch, decorator/runtime mismatch). Default strictness. Use when `/ai:audit-architecture` runs against any project that contains a `tsconfig.json` (auto-loaded by the extension loader; fires alongside React/Vue/Next/etc. extensions).
 extends: audit-architecture
 applies_to:
   frameworks: []
@@ -10,7 +10,7 @@ strictness: default
 
 # Audit Architecture — TypeScript extension
 
-Per-stack tuning for [`audit-architecture`](../SKILL.md). Adds 8 TypeScript-specific heuristics under the canonical 9 dimensions from [`code-audit.mini.md`](../../../standards/rules/code-audit.mini.md). **Never introduces a new dimension.**
+Per-stack tuning for [`audit-architecture`](../SKILL.md). Adds 7 TypeScript-specific heuristics under the canonical 9 dimensions from [`code-audit.mini.md`](../../../standards/rules/code-audit.mini.md). **Never introduces a new dimension.**
 
 **Framework-agnostic.** Auto-loaded by `bin/audit-extension-loader.sh` whenever a `tsconfig.json` is present. Fires **alongside** the React / Vue / Next.js extensions, not instead of them.
 
@@ -22,7 +22,6 @@ This extension owns **language-level** TypeScript smells that no framework exten
 - `as` casts past system edges
 - Discriminated-union encoded as function overload
 - Missing exhaustive switch (no `never` check on default)
-- `readonly` vs mutable contract drift
 - Decorator + runtime mismatch
 - Duplicated type alias
 - Unused type export
@@ -33,7 +32,7 @@ Zero-overlap enforced by the shared fixture `tests/fixtures/audit-react-ts-overl
 
 ## Heuristics
 
-8 heuristics encoded in [`standards/rules/code-audit-typescript.mini.md`](../../../standards/rules/code-audit-typescript.mini.md). Stable ID prefix `T<N>`.
+7 heuristics encoded in [`standards/rules/code-audit-typescript.mini.md`](../../../standards/rules/code-audit-typescript.mini.md). Stable ID prefix `T<N>`.
 
 | ID | Dim | Severity | Heuristic |
 |---|---|---|---|
@@ -41,7 +40,6 @@ Zero-overlap enforced by the shared fixture `tests/fixtures/audit-react-ts-overl
 | T2 | 9 | 🟠 | `as` cast past system edge (DB row → domain, JSON → DTO) |
 | T3 | 9 | 🟡 | Discriminated union encoded as function overload — refactor to a tagged union |
 | T4 | 9 | 🟠 | Missing exhaustive switch — no `never` check on default branch |
-| T5 | 9 | 🟡 | Mutable shared state typed `readonly` (or vice-versa) |
 | T6 | 1 | 🟠 | Decorator + runtime mismatch (`@Injectable` on non-class, decorator metadata stripped, wrong-target decorator) |
 | T7 | 3 | 🟡 | Duplicated type alias > 2x — extract to shared type |
 | T8 | 4 | 🟡 | Unused type export (no consumer outside module — `ts-prune` signal) |
@@ -56,7 +54,7 @@ When invoked after the core walk:
    - ESLint with `@typescript-eslint/strict` subset → reinforces T1/T2/T4.
 
    All three gated; absence is never fatal. Report header surfaces the force-strict notice.
-2. **Walk the 8 heuristics.** T1/T2/T4/T5 are type-shape grep. T3 needs AST-light (function-overload-followed-by-implementation pattern). T6 walks `@Decorator` annotations + the target class/method shape. T7 detects ≥3 textually-equivalent type-alias bodies. T8 ingests `ts-prune` output.
+2. **Walk the 7 heuristics.** T1/T2/T4 are type-shape grep. T3 needs AST-light (function-overload-followed-by-implementation pattern). T6 walks `@Decorator` annotations + the target class/method shape. T7 detects ≥3 textually-equivalent type-alias bodies. T8 ingests `ts-prune` output.
 3. **Apply severity per the rule.** Default strictness — no floor.
 4. **Emit dimension-keyed markdown** per the contract:
 
@@ -82,12 +80,11 @@ Format tools (Prettier, dprint) and security scanners (npm audit, Snyk) are out 
 
 - **Flagging `any` in test files** — tests are allowed to use `any` for fixture builders and stub typing. Limit T1 to non-`*.test.ts` / non-`*.spec.ts` files.
 - **Re-flagging React+TS findings.** R7 (typed `<form action={…}>`) is React's lane — do not duplicate as T1 here.
-- **Promoting T5 to 🔴.** `readonly`/mutable drift is 🟡 unless it actually crashes — that's an `any`-or-`unsafe-cast` finding (T1/T2), not T5.
 
 ## Related
 
 - [`audit-architecture`](../SKILL.md) — core stack-agnostic skill.
 - [`audit-architecture-react`](react.md) — React+TS-specific concerns (separate ownership).
-- [`code-audit-typescript.mini.md`](../../../standards/rules/code-audit-typescript.mini.md) — 8 heuristics with evidence patterns.
+- [`code-audit-typescript.mini.md`](../../../standards/rules/code-audit-typescript.mini.md) — 7 heuristics with evidence patterns.
 - [`bin/audit-typescript-helpers.sh`](../../../bin/audit-typescript-helpers.sh) — tsc + ts-prune + ESLint gates.
 - [`standards/contracts/audit-architecture-extension.contract.md`](../../../standards/contracts/audit-architecture-extension.contract.md) — extension contract.

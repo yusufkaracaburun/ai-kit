@@ -1,14 +1,14 @@
 ---
 paths: ["**/package.json", "**/composer.json", "**/pubspec.yaml", "**/requirements*.txt", "**/pyproject.toml", "**/Gemfile", "**/go.mod", "**/Cargo.toml", "**/*.lock", "**/pnpm-lock.yaml", "**/package-lock.json"]
 ---
-<!-- ai-kit global rule (ADR-0015): When adding or bumping a dependency, prefer the latest stable release; in production-phase repos pair the bump with a migration plan -->
+<!-- ai-kit global rule (ADR-0015): When adding or upgrading a dependency, use the latest stable release the project accepts; in production-phase repos pair the bump with a migration plan -->
 <!-- Source: standards/rules/feedback/latest-stable-deps.mini.md — re-stamp with bin/sync-plugin-rules.sh -->
 
 
 # Latest stable deps
 
-When you add a new dependency or bump an existing one, use the latest
-stable release of that package — not whatever version is mentioned in a
+When you add a dependency, or an upgrade is the task, use the latest
+stable release that the project's runtime and peers accept, not whatever version is mentioned in a
 six-month-old blog post or your training-data snapshot. Stable means
 released, not a release-candidate / alpha / nightly.
 
@@ -41,9 +41,9 @@ This rule loads when a manifest or lockfile is touched. An install run straight 
      the error)
    - Composer: `composer show <pkg> --available | head`
    - Cargo: `cargo search <pkg> --limit 1`
-2. **Quote the actual version** in the manifest. No caret-only ranges
-   when adding a new dep; pin a specific stable version, then loosen if
-   the project policy says so.
+2. **Quote the actual version** in the manifest. Write the range the way the
+   manifest already writes its ranges; a bump for one fix takes the smallest
+   version that has the fix.
 3. **In production phase**, file the bump as its own PR (or its own
    commit) with a one-line migration note: breaking changes since the
    previous version, runtime/SDK assumptions touched, smoke-test plan.

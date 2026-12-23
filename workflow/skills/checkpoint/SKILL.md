@@ -229,6 +229,9 @@ cross-cue nudge and go to the confirm print:
 bash "${CLAUDE_PLUGIN_ROOT}/bin/ai-kit-docs-sync-nudge.sh" "<project_path>" --context=checkpoint
 ```
 
+Show its output to the user verbatim in your reply; the user does not see the
+tool result. Silent when nothing applies.
+
 Only in the ai-kit repo (`workflow/skills/workflow-audit/` exists): when the date in the newest `docs/audits/workflow-audit-<date>.md` filename is over 30 days old, print one line: `last workflow audit N days ago, run /ai:workflow-audit`; when no such file exists, print `no workflow audit yet, run /ai:workflow-audit`.
 
 **`--also-housekeeping`** — run both checks read-only and capture the
@@ -246,6 +249,11 @@ run nothing and omit the `## Housekeeping` section.) Fold the results into the
 memo's `## Housekeeping` section (§4): the hygiene `Score: N/100`, a one-line
 summary per check, and an explicit **Applied** vs **Needs approval** split.
 Also print the workflow-audit line from the default branch above when it applies.
+Then run the test-cost line and show it to the user verbatim when it prints one:
+
+```bash
+bash "${CLAUDE_PLUGIN_ROOT}/bin/ai-kit-test-cost.sh" "<project_path>"
+```
 
 - **`--also-housekeeping`:** apply the safe, idempotent fixes now —
   dead-link removal from `MEMORY.md`, empty-dir `rmdir`, finished-work branch

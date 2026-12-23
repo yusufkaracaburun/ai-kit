@@ -7,7 +7,7 @@ description: Pre-merge code review on the current branch diff. Checks correctnes
 
 Review the diff against the base branch before merge.
 
-Read `CONTEXT.md` and relevant ADRs first; they're cached truth. See [`context-discipline.mini.md`](../../../standards/rules/context-discipline.mini.md).
+Read `CONTEXT.md` and relevant ADRs before the code; where they disagree, code says what happens, docs what was meant: report the gap. See [`context-discipline.mini.md`](../../standards/rules/context-discipline.mini.md).
 
 ## Run mode
 
@@ -25,7 +25,11 @@ For wide cross-file impact analysis where you don't need a full verdict, prefer 
 3. **Review** for:
    - Correctness and edge cases
    - Security (injection, auth, secrets, unsafe defaults)
-   - Test coverage for behaviour changes
+   - Test coverage for behaviour changes; an existing test, or a static check the project runs, that would fail if the change broke counts
+   - Added or changed tests: each of these is a finding, severity per the quality-floor Severity line: a duplicate (name the test that already fails for every bug it catches); a worthless test (no plausible bug fails it; name one you tried); a higher-layer test that retests a lower-layer case or fills no gap you can name; changed test config, shared setup or database handling (not test data) that rebuilds costly state per test, departs from the tool's documented setup, or comes with a builder's report that names no docs page and gives no reason
+   - Static check first: a new test that only repeats what the type checker or linter already proves is a Suggestion, not a duplicate Blocker
+   - Merge: a new test that repeats the setup and action of an existing one belongs in that test, with every assertion (Suggestion). Not for a regression test or a permission, tenant, money or date rule: those keep their own named case
+   - Hidden failure: a skipped or deleted test, new retry, longer timeout, or removed or looser assertion is a blocker, unless the brief or the code confirms the reason (a deleted duplicate: the test that stays)
    - Naming aligned with CONTEXT.md domain language
    - No drive-by refactors mixed with the stated change
    - Leftovers — an import, export or file that loses its last user in this diff or is added without one, or a new flag whose callers all pass the same value, is a Suggestion, unless another line here makes it a blocker (quality-floor YAGNI keeps its own severity). Check callers by import path and through re-exports, since a shared name proves nothing; skip what the framework loads by convention. Report, never delete
@@ -36,7 +40,7 @@ For wide cross-file impact analysis where you don't need a full verdict, prefer 
    - Parity sweep — name the nearest existing sibling screen or module and list each deviation from its pattern; severity follows the quality-floor Severity line
    - Rule copies — when the brief names a changed rule, grep for other computations and user-facing descriptions of it (backend and frontend); any left is a blocker
 4. **Report** — blockers first, then suggestions. Be specific (file + line).
-5. **Fix** — send blockers to a builder brief (`subagent_type=ai:builder`); the lead never fixes them. Re-review the new diff before approving.
+5. **Fix** — send blockers to a builder brief (`subagent_type=ai:builder`); the lead never fixes them. The fix runs only its affected tests; the full suite runs once, after APPROVE ([`triage/SHIP-BRIEF.md`](../triage/SHIP-BRIEF.md)). Re-review the new diff before approving.
 
 ## Security deep pass
 
@@ -76,7 +80,7 @@ Add security findings under **Blockers** or a separate **Security** section with
 
 ## Parity
 - Sibling: `path/to/nearest/screen-or-module` (or "none of the same kind")
-- <deviation> — reason stated (Suggestion) | no reason (Blocker), per the quality-floor Severity line
+- <deviation> — confirmed reason (Suggestion) | no confirmed reason (Blocker), per the quality-floor Severity line
 - ...
 
 ## Blockers

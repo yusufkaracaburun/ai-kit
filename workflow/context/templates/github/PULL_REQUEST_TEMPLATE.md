@@ -16,7 +16,7 @@ Closes #<!-- issue number -->
 
 ## Definition of Done (DoD)
 
-- [ ] Tests added or updated; full suite passes locally
+- [ ] Tests added or updated; full suite green once on the final tree, locally or in CI
 - [ ] No new lint or type errors
 - [ ] Public-interface changes documented (README / CHANGELOG / inline)
 - [ ] Security-sensitive paths (auth, file I/O, exec) called out below if touched

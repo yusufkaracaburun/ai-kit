@@ -47,10 +47,10 @@ trap entirely.
    The output is the set of files that must stay tracked.
 2. **Ignore only the generated subpath**, not the parent:
    ```gitignore
-   public/build/        # bundler output
-   public/hot           # vite dev-server marker
-   public/storage       # Laravel symlinked storage
-   # public/            <-- never the parent alone
+   # bundler output, vite marker, Laravel storage link; never public/ alone
+   public/build/
+   public/hot
+   public/storage
    ```
 3. **If unsure which files are generated**, run a clean build in a fresh
    clone and `git status` — the new untracked files under `public/` are

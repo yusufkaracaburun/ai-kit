@@ -99,7 +99,7 @@ Be specific about edge cases and error conditions.
 - Adjacent feature that might seem related but is separate
 
 **Test command:**
-the project's own command, read from the repo (e.g. `pnpm test`, `composer test`), plus any run budget: which heavy runs are granted
+the project's own command, read from the repo (e.g. `pnpm test`, `composer test`), plus the run budget: the tests of what the change touches. The one full suite run comes after review (`triage/SHIP-BRIEF.md`); name any other heavy run you grant
 
 **Base SHA:** `git rev-parse HEAD` at hand-off; required when the builder works in a worktree or on a non-default branch
 **Worktree path:** absolute path of the worktree the lead created; required when the builder works in a worktree
@@ -147,7 +147,7 @@ and append "..." to indicate truncation.
 - Multi-line description support
 
 **Test command:**
-`./tests/bin/run-all.sh`; full suite granted
+`bash tests/bin/cases/<touched>.sh`; no full suite
 
 **Decisions in force:**
 - none

@@ -31,10 +31,10 @@ assert "quality-floor exists in at most 60 lines" '[ -f "$QF" ] && [ "$(wc -l < 
 assert "quality-floor is universal, always-on and path-scoped to code files" 'grep -qx "universal: true" "$QF" && grep -qx "default_mode: always-on" "$QF" && grep "^paths:" "$QF" | grep -qF "\"**/*.sh\"" && grep "^paths:" "$QF" | grep -qF "\"**/*.php\"" && grep "^paths:" "$QF" | grep -qF "\"**/*.ts\""'
 assert "quality-floor is in the global payload with its code paths" '[ -f "$RULES/quality-floor.md" ] && head -2 "$RULES/quality-floor.md" | grep "^paths:" | grep -qF "\"**/*.sh\""'
 assert "quality-floor states severity once" '[ "$(grep -c "is a Blocker unless" "$QF")" -eq 1 ]'
-assert "quality-floor pins the Severity sentence" 'grep -qF "**Severity.** A failed check is a Blocker unless the diff or the report states a reason for it; with a stated reason it is a Suggestion." "$QF"'
+assert "quality-floor pins the Severity sentence" 'grep -qF "**Severity.** A failed check is a Blocker unless the diff or the report states a reason that the reviewer confirms in the code or the brief; then it is a Suggestion." "$QF"'
 assert "quality-floor leaves room under the 60-line cap" '[ "$(grep -vc "^paths:" "$QF")" -le 57 ]'
 assert "quality-floor has no duplicate one-caller item" '! grep -qF "One caller, one interface" "$QF"'
-assert "quality-floor has a See also line" 'grep -q "^## See also" "$QF" && grep -A3 "^## See also" "$QF" | grep -q "aposd" && grep -A3 "^## See also" "$QF" | grep -q "code-audit"'
+assert "quality-floor has a See also line" 'grep -q "^## See also" "$QF" && grep -A3 "^## See also" "$QF" | grep -q "code-audit"'
 
 echo "=== sync-plugin-rules: root resolves the same via bin/ and workflow/bin/ ==="
 # section: global-rules-sync-paths
@@ -62,6 +62,13 @@ OUT=$(bash "$HOOK" <<<"$PAYLOAD")
 assert "hook is silent" '[ -z "$OUT" ]'
 assert "hook links ~/.claude/rules/ai-kit at the payload" '[ "$(readlink "$LINK")" = "$RULES" ]'
 assert "linked rules are readable through the link" '[ -f "$LINK/pre-write-discipline.md" ]'
+
+for agent in builder designer reviewer verifier; do
+  # shellcheck disable=SC2016  # the backticks are Markdown, not a command
+  CMD="$(grep -o '`find [^`]*rules/ai-kit[^`]*`' "$AIKIT/workflow/agents/$agent.md" | tr -d '`')" || true
+  LISTED="$(cd "$TMP_H" && bash -c "$CMD" | grep -c 'ai-kit global rule' || true)"
+  assert "$agent's rule listing reaches every rule behind the link" '[ "$LISTED" = "$EXPECTED" ]'
+done
 
 ln -sfn "$TMP_H/gone-version/rules" "$LINK"
 bash "$HOOK" <<<"$PAYLOAD"

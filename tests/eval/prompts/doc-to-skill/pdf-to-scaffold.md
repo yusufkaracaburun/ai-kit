@@ -15,7 +15,7 @@ expects:
 # Prompt
 
 I downloaded "A Philosophy of Software Design" (Ousterhout) as
-`docs/sources/aposd.pdf`. Turn it into a project-scoped skill so I can
+`docs/sources/software-design.pdf`. Turn it into a project-scoped skill so I can
 reference its principles from `/ai:review` and `/ai:improve-codebase-
 architecture`. Don't write the claims yet — just the scaffold with the
 chapter index and placeholders for me to fill in from the source.

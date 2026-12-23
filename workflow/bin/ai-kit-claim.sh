@@ -28,6 +28,8 @@
 #   ai-kit-claim.sh [--session ID] prune               delete every stale claim
 #   ai-kit-claim.sh [--session ID] lead ROOT           "<session> <name>" of ROOT's live lead (first by id);
 #                                                      exit 3 when the registry does not list this session
+#   ai-kit-claim.sh [--session ID] live                root, cwd and owns of each live peer, split by \x1f;
+#                                                      exit 3 when the registry or a claim cannot be read
 #   ai-kit-claim.sh [--session ID] link ID...          make this session head lead of ID...; refuses an ID
 #                                                      without a live claim and then changes nothing
 #   ai-kit-claim.sh [--session ID] unlink [ID...]      drop ID... from this head lead; no ID: drop own link
@@ -55,6 +57,7 @@ Usage: ai-kit-claim.sh [--session ID] set key=value ...   create or update own c
        ai-kit-claim.sh [--session ID] release             delete own claim and its links
        ai-kit-claim.sh [--session ID] prune               delete every stale claim
        ai-kit-claim.sh [--session ID] lead ROOT           "<session> <name>" of ROOT's live lead (first by id); exit 3 when the registry does not list this session
+       ai-kit-claim.sh [--session ID] live                root, cwd and owns of each live peer, split by \x1f; exit 3 when the registry or a claim cannot be read
        ai-kit-claim.sh [--session ID] link ID...          make this session head lead of ID... (each needs a live claim)
        ai-kit-claim.sh [--session ID] unlink [ID...]      drop ID... from this head lead; no ID: drop own link
 Keys: name repo root cwd branch entrypoint role owns provides depends_on (link keys are written by link and unlink). ID defaults to $AI_KIT_SESSION_ID.
@@ -100,7 +103,8 @@ SEP=$'\x1f'
 # Every config dir registers its own sessions (CLAUDE_CONFIG_DIR, account
 # aliases); reading only ~/.claude makes prune delete live peers' claims.
 # shortcut: a config dir outside ~/.claude, ~/.claude-* and our own
-# CLAUDE_CONFIG_DIR is not seen; list it here once such a setup exists.
+# CLAUDE_CONFIG_DIR is not seen; list it here once such a setup exists. A dir
+# that cannot be entered is skipped when another one is readable.
 registry_dirs() {
   local d seen=$'\n'
   for d in "$HOME/.claude/sessions" ${CLAUDE_CONFIG_DIR:+"$CLAUDE_CONFIG_DIR/sessions"} "$HOME"/.claude-*/sessions; do
@@ -353,6 +357,26 @@ claim_lead() {
   lead_of "$1" "$live"
 }
 
+claim_live() {
+  local live sid cwd file owns d
+  # Without a registry that lists the caller, no claim can be called stale.
+  if [ -z "$(registry_dirs)" ] && ls "$CLAIMS_DIR"/*.md >/dev/null 2>&1; then exit 3; fi
+  [ ! -e "$CLAIMS_DIR" ] || { [ -r "$CLAIMS_DIR" ] && [ -x "$CLAIMS_DIR" ]; } || exit 3
+  while IFS= read -r d; do
+    for file in "$d" "$d"/*.json; do [ ! -e "$file" ] || [ -r "$file" ] || exit 3; done
+  done < <(registry_dirs)
+  live="$(live_sessions)"
+  [ -z "$SESSION" ] || grep -q "^$SESSION$SEP" <<<"$live" || exit 3
+  while IFS="$SEP" read -r sid _ cwd _; do
+    [ -n "$sid" ] && [ "$sid" != "$SESSION" ] || continue
+    file="$CLAIMS_DIR/$sid.md"
+    [ ! -e "$file" ] || [ -r "$file" ] || exit 3
+    owns="$(claim_get owns "$file")"
+    owns="${owns#[}"
+    printf "%s$SEP%s$SEP%s\n" "$(claim_get root "$file")" "$cwd" "${owns%]}"
+  done <<<"$live"
+}
+
 case "$CMD" in
   set)
     for arg in "$@"; do
@@ -365,6 +389,7 @@ case "$CMD" in
   release) claim_release ;;
   prune) claim_prune ;;
   lead) claim_lead "$@" ;;
+  live) claim_live ;;
   link) claim_link "$@" ;;
   unlink) claim_unlink "$@" ;;
   *) usage ;;
