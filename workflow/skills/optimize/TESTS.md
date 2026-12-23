@@ -40,16 +40,20 @@ From Vitest 5, `vitest doctor` measures other pools, isolation and worker counts
 
 ### One database per tenant (Laravel)
 
-The `stancl/tenancy` v3 docs rule out `RefreshDatabase` and in-memory SQLite for multi-database tenancy and create a tenant in `setUp()`, which runs every tenant migration per test. Use a template: migrate and seed one tenant database once per process, then copy it for each test. **The project owns this code; it is not a feature of the package or the framework**, and it is not yet proven in random order in the app it comes from. Tell the owner both first. Conditions:
+The `stancl/tenancy` v3 docs rule out `RefreshDatabase` and in-memory SQLite for multi-database tenancy and create a tenant in `setUp()`, which runs every tenant migration per test. Use a template: build one throw-away tenant per process through the real creation pipeline, keep its database content, roll the tenant back, and give every tenant a test creates a copy. **The project owns this code; it is not a feature of the package or the framework.**
 
-1. Build the template before any test code runs, from a throw-away tenant. Otherwise the first test's frozen clock or config leaks into every copy.
-2. Keep one guard test that compares a copy (schema and seeded rows) with a database from the real creation pipeline.
+Proven in one app, on in-memory SQLite with its own copy code: 141 s to 45 s with 4 processes, green with files shuffled twice and methods shuffled once. Tell the owner first that the project owns this code and that it is untried on MySQL and PostgreSQL. Conditions:
+
+1. Build the template before any test code runs. Otherwise the first test's frozen clock or config leaks into every copy.
+2. Keep three guard tests: a copy equals (schema and seeded rows) a really created database, creating a tenant queues nothing, building the template leaves nothing behind. See the first one fail once; it can end up comparing the template with itself.
 3. Give each checkout and each parallel worker its own names for the template and the copies, and drop only names with that prefix.
-4. Green in normal order and in random order.
+4. `tearDown` swallows no errors, or it hides leaks such as a leftover mock.
+5. No test relies on fresh `created_at` or `updated_at` values in seeded rows: copies carry the template's.
+6. Green in normal order and in random order.
 
 ### Proof for a setup round
 
-The same tests and the same assertion count as the baseline, green in normal order and in at least two random orders with the seeds in the report. PHPUnit and Pest: `--order-by=random --random-order-seed=<n>`. Vitest: `--sequence.shuffle.files --sequence.shuffle.tests --sequence.seed=<n>`. A test that fails only in random order shares state: fix the cause, or put the setup change back.
+The same tests and the same assertion count as the baseline, green in normal order and in at least two random orders with the seeds in the report. PHPUnit and Pest: `--order-by=random --random-order-seed=<n>`. In the app above `--parallel` shuffled only files; shuffle methods in a separate run without it. Vitest: `--sequence.shuffle.files --sequence.shuffle.tests --sequence.seed=<n>`. A test that fails only in random order shares state: fix the cause, or put the setup change back.
 
 ## 3. Prune
 

@@ -84,7 +84,10 @@ First establish the tenancy model.
 - Tenant resolution belongs in middleware that runs before any controller.
 - No test reads or depends on rows another test wrote. Do not add tenant
   database creation, migrations or seeders to a setup that runs for every
-  test. If isolation seems to need that, stop and ask.
+  test. If isolation seems to need that, build one tenant database per test
+  process and give each tenant a copy. Proven on in-memory SQLite only; on
+  another database, ask first. Recipe and conditions: the `tests` mode of
+  `/ai:optimize`.
 
 ## Stack-specific don'ts
 
