@@ -1,5 +1,16 @@
 # Changelog
 
+## 2.50.1 — 2026-12-23
+
+### Fixed
+- `/ai:upgrade` now also removes the `.cursor/rules/` copy of a rule the kit removed, and its row in `docs/agents/active-rules.md`. Four rules cannot be recognised once their copies are gone: delete the rows of ddd-distilled, docs-diataxis, legacy-code and release-it by hand in a project that an earlier 2.50.0 upgrade already cleaned (#406).
+- `/ai:upgrade` saves a removed rule copy under `~/.claude/.backups/<timestamp>/<project>/` when git cannot restore it, and prints the path. When the backup fails, the copy stays (#406).
+- A broken install, with no rules in the kit, no longer makes `/ai:upgrade` delete the copies of rules that still exist. That happened in 2.50.0 and before (#406).
+- A project's own rule that began as a renamed kit copy stays. The generated header must name the file before upgrade touches it (#406).
+
+### Changed
+- The tenant database recipe in `/ai:optimize` mode `tests` is proven in one app, on in-memory SQLite only. The mode lists its conditions: a template built before any test code runs, three guard tests, a `tearDown` that swallows no errors, and green in random order. The Laravel rule now names the recipe and says to ask first on another database (#404).
+
 ## 2.50.0 — 2026-12-23
 
 ### Removed
