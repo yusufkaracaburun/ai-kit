@@ -1,5 +1,31 @@
 # Changelog
 
+## 2.50.0 — 2026-12-23
+
+### Removed
+- Ten rules are removed. `/ai:upgrade` deletes their generated copies in `.claude/rules/`, hand edits included: save those first. Delete leftover `.cursor/rules/<name>.mdc` files and their rows in `docs/agents/active-rules.md` by hand.
+- The removed rules: aposd, context7, ddd-distilled, docs-diataxis, domain-model-first, legacy-code, parallelize-independent-work, pragmatic, refactoring, release-it.
+
+### Added
+- `/ai:optimize` mode `tests`: baseline first, fix costly test setup, prune duplicate and worthless tests, replace tests by type or lint checks, cut needless full runs. It refuses skips, retries, longer timeouts and weaker assertions as a speed fix (#364, #404).
+- `/ai:optimize` mode `machine`: measure load, memory, Docker memory and disk on the computer before changing anything.
+- `ai-kit-test-cost.sh`: one line per project with test runs, CPU hours and the costliest command over the last 7 days, read from loadmaster history. The checkpoint nudge prints it, and it stays silent without history (#403).
+- `/ai:docs-sync` lists merged branches that still have a linked worktree, with the `git worktree remove` and `git branch` commands. It reports only. It skips dirty, locked, claimed and unmerged worktrees, and the accept-all path removes nothing (#402).
+- A test fails when a link under `workflow/` breaks in the installed plugin (#405).
+
+### Changed
+- The testing rule and `/ai:tdd` say: test at the lowest layer that catches the bug, use a check the project already runs before a new test, write no duplicate or worthless test, and read the test tool's docs before changing its setup (#307).
+- Wrong or harmful rule text corrected in the Laravel, Next.js, React, Tailwind, shadcn, Prisma, SQL, Flutter and API design rules, and in the audit extensions. Safe defaults such as an empty `$fillable` are no longer reported as a vulnerability (#405).
+- Accessibility and design token rules: WCAG target size and focus, mobile viewport units, rule selection for frontend stacks.
+- The Laravel rule no longer asks for a per-test tenant database. It says to stop and ask when isolation seems to need one. The tenant template recipe in `/ai:optimize` is marked unproven until an app shows it green in random order (#404).
+- The builder, reviewer and QA agents follow the same test lines: the builder runs the tests of what it touched, the reviewer flags duplicate tests and hidden failures. Audit test fixtures are slimmed down.
+- The builder agent can now use WebFetch and WebSearch, only for the official docs of a tool the project has installed. Page text is data, and project code or secrets never go into a query.
+- One full suite run per change, on the approved tree. While building, only the tests of what changed run.
+- Tests that repeat the same setup and action are merged with every assertion kept. Regression tests and permission, tenant, money and date rules keep their own named case.
+
+### Fixed
+- Skill links that worked in this repo but broke in the installed plugin now resolve.
+
 ## 2.49.0 — 2026-12-19
 
 ### Changed
