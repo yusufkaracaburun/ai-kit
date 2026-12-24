@@ -177,7 +177,7 @@ Full list: [docs/troubleshooting.md](docs/troubleshooting.md).
 
 ## Privacy & local data
 
-No network calls, no telemetry. Outside the project (where it writes the
+No telemetry. The board hooks and scripts call GitHub through your own `gh`. Outside the project (where it writes the
 `.ai-kit-setup` marker and setup files) ai-kit writes only local paths:
 
 - Install and plugin state: `~/.config/ai-kit/root`, `~/.config/ai-kit/hosts`,
@@ -185,7 +185,8 @@ No network calls, no telemetry. Outside the project (where it writes the
   rule links under `~/.claude/{skills,agents,commands,rules/ai-kit}`,
   `~/.agents/skills` and `~/.cursor/commands`.
 - Session hooks: claims in `~/.config/ai-kit/claims/` and kills logged to
-  `~/.local/state/ai-kit/session-reap.log`.
+  `~/.local/state/ai-kit/session-reap.log`, the board drift list per project in
+  `~/.cache/ai-kit/board-drift/`.
 - Only when you ask: the toggle markers `~/.config/ai-kit/{no-globals,prefer-plugin,no-global-rules}`,
   the `recommend-rules` cache in `~/.cache/ai-kit/`, path rewrites by
   `/ai:rename-housekeeping` in `~/.claude/*.md`, `~/.claude/rules/**`,

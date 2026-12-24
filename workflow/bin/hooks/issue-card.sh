@@ -32,15 +32,10 @@ post=""
 
 # Marker, then templates; no body is parsed before both are there.
 cwd="$(jq -r '.cwd // empty' <<<"$payload" 2>/dev/null)"
-dir="${cwd:-$PWD}"
-cd_re="^[[:space:]]*cd[[:space:]]+(\"([^\"\$\`\\]+)\"|'([^']+)'|([^][:space:]\"'\$\`\;&|()<>*?[]+))[[:space:]]*(&&|;|"$'\n'")"
-if [[ $cmd =~ $cd_re ]]; then
-  to="${BASH_REMATCH[2]}${BASH_REMATCH[3]}${BASH_REMATCH[4]}"
-  [[ $to == \~/* ]] && to="$HOME${to#\~}"
-  [[ $to == /* ]] || to="$dir/$to"
-  [ -d "$to" ] && dir="$to"
-fi
 HOOK_DIR="$(cd "$(dirname "$0")" && pwd)"
+# shellcheck source=../lib/hook-common.sh
+. "$HOOK_DIR/../lib/hook-common.sh" 2>/dev/null || exit 0
+dir="$(call_dir "$cmd" "${cwd:-$PWD}")"
 card="" templates=()
 # shellcheck source=../lib/setup-marker.sh
 top="$(git -C "$dir" rev-parse --show-toplevel 2>/dev/null)" &&
@@ -116,11 +111,6 @@ own=0
 for r in ${repos[@]+"${repos[@]}"}; do [ "$r" != "$origin" ] || own=$((own + 1)); done
 [ "$own" -eq "${#types[@]}" ] || types=() parents=()
 
-# Runs a command in its own process group, killed as a whole at the limit.
-# shellcheck disable=SC2016
-limit='my $t = shift; my $p = fork // exit 1; if (!$p) { setpgrp(0, 0); exec @ARGV; exit 127 }
-  $SIG{ALRM} = sub { kill "TERM", -$p; print "issue-meta: timed out after ${t}s\n"; exit 124 };
-  alarm $t; waitpid $p, 0; exit $? >> 8'
 out="" spent=$SECONDS j=0
 if [ $((${#urls[@]} + other_hosts)) -ne "$creates" ]; then
   out="found $((${#urls[@]} + other_hosts)) issue URLs for $creates gh issue create; nothing set. Run ai-kit-issue-meta.sh <url> --status Backlog on each new issue."
@@ -134,10 +124,10 @@ else
       j=$((j + 1))
     else
       # projectItems misses a card on another owner's board; issue-meta's add then returns that card.
-      on="$(perl -e "$limit" "${AI_KIT_GH_TIMEOUT:-10}" gh issue view "${urls[i]}" --json projectItems --jq '.projectItems | length' 2>/dev/null)"
+      on="$(run_limited "${AI_KIT_GH_TIMEOUT:-10}" gh issue view "${urls[i]}" --json projectItems --jq '.projectItems | length' 2>/dev/null)"
       [[ $on =~ ^[1-9] ]] && continue
     fi
-    out+="${urls[i]}: $(perl -e "$limit" "${AI_KIT_ISSUE_CARD_TIMEOUT:-20}" bash "$HOOK_DIR/../ai-kit-issue-meta.sh" "${urls[i]}" --only-unset --status Backlog \
+    out+="${urls[i]}: $(run_limited "${AI_KIT_ISSUE_CARD_TIMEOUT:-20}" bash "$HOOK_DIR/../ai-kit-issue-meta.sh" "${urls[i]}" --only-unset --status Backlog \
       ${extra[@]+"${extra[@]}"} 2>&1)"$'\n'
   done
 fi

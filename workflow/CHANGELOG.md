@@ -1,5 +1,15 @@
 # Changelog
 
+## Unreleased
+
+### Added
+- In a github.com repo a lead's build or design brief needs a line `Card: #N` or `Card: none`. The brief gate denies a brief without it. An accepted brief moves its cards to Doing; when that fails or takes longer than 15 seconds, the brief still passes and the session gets the command to run by hand (#409).
+- After `gh pr merge` a new hook, `merge-reminder.sh`, lists the still open issues the pull request names, with their column on the board, also for a merge by a subagent (#409).
+- `ai-kit-board-drift.sh` lists open cards on Backlog, Next, without a status or not on the board while a merged pull request or a worktree names them, and counts the cards on Doing that no session, worktree or open pull request names. A lead session sees the last list at start, `/ai:checkpoint` runs it (#409).
+
+### Changed
+- `ai-kit-issue-meta.sh --status Doing` leaves a closed issue where it is and says so (#409).
+
 ## 2.50.1 — 2026-12-23
 
 ### Fixed

@@ -216,7 +216,10 @@ Each hook acts only on the main thread of a session whose claim says
   hold spaces or start with `./`), and, for build and design, a nested
   `.claude/rules/` file that is not named (or its directory marked "none
   apply"). Other file paths in the block are not checked. An explore denial
-  also names the "Dropped" section the report will need.
+  also names the "Dropped" section the report will need. Since 2026-12-23
+  (#409) a build or design brief in a github.com repo also needs a line
+  `Card: #N` or `Card: none`; an accepted brief moves that card to Doing, and
+  a failed move is a message, never a denial.
 - **Report in**, `report-gate.sh` (SubagentStop). It reads the subagent's last
   message, or, when that is empty, the last assistant text in the subagent's
   own transcript (`agent_transcript_path`). It sends the report back once

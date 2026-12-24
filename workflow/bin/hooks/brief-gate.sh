@@ -13,6 +13,13 @@
 # whether the entries are true or complete. An explore denial also asks for a
 # "## Dropped" section, which bin/hooks/report-gate.sh requires of the report.
 #
+# In a repo with its origin on github.com a build or design brief also needs a line
+# "Card: #N" (more after a comma; owner/repo#N or an issue URL works too) or
+# "Card: none". The first such line counts. Once the brief is accepted, each card
+# moves to Doing through bin/ai-kit-issue-meta.sh, within one time limit for all.
+# A failed or late move never holds the brief back: the session gets the command
+# to run by hand. No board: no message.
+#
 # One denial names every missing part. Other subagent types, non-lead sessions
 # and spawns from inside a subagent pass. Always exits 0; fails open (silent)
 # without jq or on a payload that does not parse.
@@ -152,7 +159,52 @@ if [ "$build" -eq 1 ] && [ -n "$root" ] &&
     cd "$root" && find . -mindepth 1 "${nested_prune[@]}" -o -path '*/.claude/rules' -print -prune 2>/dev/null | sort)
 fi
 
-[ "${#missing[@]}" -eq 0 ] && [ "${#notfound[@]}" -eq 0 ] && [ "${#unnamed[@]}" -eq 0 ] && exit 0
+# read_cards <text after the label>: fills cards; fails unless it is "none" or a list of issues.
+# extra=1 when a number follows that is not in the comma list.
+read_cards() {
+  local v="${1//[*\`]/}" ref='^[[:space:],]*(#[1-9][0-9]*|[A-Za-z0-9._-]+/[A-Za-z0-9._-]+#[1-9][0-9]*|https://github\.com/[A-Za-z0-9._-]+/[A-Za-z0-9._-]+/issues/[1-9][0-9]*)([/?#][^[:space:],]*)?'
+  cards=()
+  [[ $v =~ ^[[:space:]_]*[Nn][Oo][Nn][Ee]([^[:alnum:]]|$) ]] && return 0
+  while [[ $v =~ $ref ]]; do
+    cards+=("${BASH_REMATCH[1]}")
+    v="${v:${#BASH_REMATCH[0]}}"
+  done
+  [ "${#cards[@]}" -gt 0 ] || return 1
+  [[ $v =~ \#[0-9] ]] && { extra=1; return 1; }
+  [[ ! $v =~ ^[[:alnum:]_] ]]
+}
+
+cards=() card_line="" slug="" extra=""
+if [ "$build" -eq 1 ] && [ -n "$root" ] && slug="$(github_slug "$root")"; then
+  label='^[[:space:]]*([-*+][[:space:]]+|[0-9]+[.)][[:space:]]+)?[*_]*[Cc][Aa][Rr][Dd][*_]*:[*_]*(.*)$'
+  while IFS= read -r l; do
+    [[ $l =~ $label ]] && read_cards "${BASH_REMATCH[2]}" && { card_line=1; break; }
+  done < <(grep -i 'card' <<<"$prompt")
+else
+  card_line=1
+fi
+
+if [ "${#missing[@]}" -eq 0 ] && [ "${#notfound[@]}" -eq 0 ] && [ "${#unnamed[@]}" -eq 0 ] && [ -n "$card_line" ]; then
+  # hooks.json cancels the hook at 25s and drops its output.
+  limit="${AI_KIT_BRIEF_CARD_TIMEOUT:-15}" start=$SECONDS message=""
+  for card in ${cards[@]+"${cards[@]}"}; do
+    [[ $card != \#* ]] || card="$slug$card"
+    left=$((limit - (SECONDS - start))) said="out of time"
+    [ "$left" -le 0 ] || said="$(cd "$root" && GH_HOST=github.com run_limited "$left" bash "$lib/../ai-kit-issue-meta.sh" "$card" --status Doing 2>&1)"
+    # A clean move prints only its summary.
+    rest="$(grep -v '^issue-meta: #[0-9]* set .*Status Doing' <<<"$said")"
+    [[ $said == *"Status Doing"* && -z $rest ]] && continue
+    case "$rest" in
+      *"no board found"*) ;;
+      *" is closed, not moved"*) message+="card $card is closed, so it was not moved to Doing. Check the Card: line."$'\n' ;;
+      *"has no Status option"*) message+="card $card did not move to Doing (${rest//$'\n'/; })."$'\n' ;;
+      *) message+="card $card did not fully move to Doing (${rest//$'\n'/; }). Run by hand: bash \"$(cd "$lib/.." && pwd)/ai-kit-issue-meta.sh\" $card --status Doing"$'\n' ;;
+    esac
+  done
+  [ -z "$message" ] || jq -n --arg c "brief-gate: ${message%$'\n'}" \
+    '{hookSpecificOutput: {hookEventName: "PreToolUse", additionalContext: $c}}'
+  exit 0
+fi
 
 reason="brief-gate: this lead brief to $type is not complete."
 if [ "${#missing[@]}" -gt 0 ]; then
@@ -166,6 +218,11 @@ fi
 if [ "${#unnamed[@]}" -gt 0 ]; then
   list="$(printf '%s, ' "${unnamed[@]}")"
   reason+=" Nested rule files not named: ${list%, }. Under \"Existing to reuse\", name the ones that apply, or write \"<dir>/.claude/rules: none apply\" per directory."
+fi
+if [ -z "$card_line" ] && [ -n "$extra" ]; then
+  reason+=" The \"Card:\" line has another issue number after its list. Put every issue in the list (\"Card: #<issue>, #<issue>\") or take the other number off that line."
+elif [ -z "$card_line" ]; then
+  reason+=" No card line. Add one of these at the start of a line: \"Card: #<issue>\" with the issue this work belongs to (several: \"Card: #<issue>, #<issue>\"), or \"Card: none\"."
 fi
 [ "${explore:-0}" -eq 1 ] && reason+=" Also ask for a \"## Dropped\" section in the report: the report gate sends an explore report without one back once."
 jq -n --arg r "$reason" \

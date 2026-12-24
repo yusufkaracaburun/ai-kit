@@ -49,7 +49,7 @@ echo "=== issue-card: complete bodies pass ==="
 COPY="$TMP/plugin/bin"
 mkdir -p "$COPY/hooks" "$COPY/lib"
 cp "$AIKIT/bin/hooks/issue-card.sh" "$COPY/hooks/" 2>/dev/null || true
-cp "$AIKIT/bin/lib/issue-card.pl" "$AIKIT/bin/lib/setup-marker.sh" "$AIKIT/bin/lib/shell-mask.sh" "$COPY/lib/" 2>/dev/null || true
+cp "$AIKIT/bin/lib/issue-card.pl" "$AIKIT/bin/lib/setup-marker.sh" "$AIKIT/bin/lib/shell-mask.sh" "$AIKIT/bin/lib/hook-common.sh" "$COPY/lib/" 2>/dev/null || true
 cat >"$COPY/ai-kit-issue-meta.sh" <<STUB
 #!/usr/bin/env bash
 printf '%s\n' "\$*" >>"$TMP/meta.log"

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Shared by the hooks in bin/hooks/ and by bin/ai-kit-nested-config.sh.
+# Shared by the hooks in bin/hooks/, bin/ai-kit-nested-config.sh and bin/ai-kit-board-drift.sh.
 
 # claim_role <session_id>: the role in that session's claim (bin/ai-kit-claim.sh); empty without one.
 claim_role() {
@@ -59,3 +59,44 @@ nested_prune=(
   \( -path ./.claude -o -path ./.ai-kit-setup -o -path '*/.agents/worktrees' -o -path '*/.claude/worktrees'
      -o -name node_modules -o -name vendor -o -name .git -o -name dist -o -name build -o -name fixtures \) -prune
 )
+
+# run_limited <seconds> <command>...: runs it in its own process group, killed as a whole at the
+# limit (exit 124). perl, not timeout(1): macOS ships no coreutils.
+run_limited() {
+  # shellcheck disable=SC2016
+  perl -e 'my $t = shift; my $p = fork // exit 1; if (!$p) { setpgrp(0, 0); exec @ARGV; exit 127 }
+    $SIG{ALRM} = sub { kill "TERM", -$p; print "timed out after ${t}s\n"; exit 124 };
+    alarm $t; waitpid $p, 0; exit $? >> 8' "$@"
+}
+
+# call_dir <command> <cwd>: the directory a Bash call works in: its leading literal cd, else cwd.
+call_dir() {
+  local to re="^[[:space:]]*cd[[:space:]]+(\"([^\"\$\`\\]+)\"|'([^']+)'|([^][:space:]\"'\$\`\;&|()<>*?[]+))[[:space:]]*(&&|;|"$'\n'")"
+  if [[ $1 =~ $re ]]; then
+    to="${BASH_REMATCH[2]}${BASH_REMATCH[3]}${BASH_REMATCH[4]}"
+    [[ $to == \~/* ]] && to="$HOME${to#\~}"
+    [[ $to == /* ]] || to="$2/$to"
+    [ -d "$to" ] && { printf '%s\n' "$to"; return; }
+  fi
+  printf '%s\n' "$2"
+}
+
+# github_slug <dir>: owner/name in lower case of an origin on github.com; fails for any other host.
+# shortcut: an SSH host alias (git@github-work:owner/name) counts as another host; resolve it with `ssh -G` if a repo needs it.
+github_slug() {
+  local url re='^([a-z+]+://)?([^/@]+@)?(www\.)?github\.com(:[0-9]+/|[:/])/*([a-z0-9._-]+/[a-z0-9._-]+)$'
+  url="$(git -C "$1" remote get-url origin 2>/dev/null | tr '[:upper:]' '[:lower:]')"
+  url="${url%/}" url="${url%.git}"
+  [[ $url =~ $re ]] && printf '%s\n' "${BASH_REMATCH[5]}"
+}
+
+# project_root <dir>: physical path of the main checkout, one for all its linked worktrees; <dir> outside a repo.
+project_root() {
+  local root
+  root="$(git -C "$1" rev-parse --path-format=absolute --git-common-dir 2>/dev/null)" && root="$(dirname "$root")" || root="$1"
+  (cd -P "$root" 2>/dev/null && pwd) || printf '%s\n' "$root"
+}
+
+# drift_cache <project root> <owner/name>: where ai-kit-board-drift.sh keeps its last list; <path>.tried marks
+# the last attempt. The root alone is not enough: bare repos in one folder share it.
+drift_cache() { printf '%s/ai-kit/board-drift/%s\n' "${XDG_CACHE_HOME:-$HOME/.cache}" "$(printf %s "$1 $2" | cksum | cut -d' ' -f1)"; }

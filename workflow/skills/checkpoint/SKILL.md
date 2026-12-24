@@ -232,6 +232,14 @@ bash "${CLAUDE_PLUGIN_ROOT}/bin/ai-kit-docs-sync-nudge.sh" "<project_path>" --co
 Show its output to the user verbatim in your reply; the user does not see the
 tool result. Silent when nothing applies.
 
+Then list the cards whose column on the project board does not match the work,
+and show the list the same way. Leave out a note that there is no project board
+or no github.com origin:
+
+```bash
+bash "${CLAUDE_PLUGIN_ROOT}/bin/ai-kit-board-drift.sh" "<project_path>"
+```
+
 Only in the ai-kit repo (`workflow/skills/workflow-audit/` exists): when the date in the newest `docs/audits/workflow-audit-<date>.md` filename is over 30 days old, print one line: `last workflow audit N days ago, run /ai:workflow-audit`; when no such file exists, print `no workflow audit yet, run /ai:workflow-audit`.
 
 **`--also-housekeeping`** — run both checks read-only and capture the

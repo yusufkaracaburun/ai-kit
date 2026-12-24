@@ -71,6 +71,7 @@ A brief that cannot be written from the context at hand means no label: route th
 ```markdown
 ## Agent Brief
 
+**Card:** #<issue>, or `none` when no issue covers the work. In a github.com repo a lead's build or design brief needs this line, and it moves the card to Doing
 **Category:** bug / enhancement
 **Summary:** one-line description of what needs to happen
 

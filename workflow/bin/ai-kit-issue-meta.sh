@@ -13,7 +13,8 @@
 # Status: --status sets the card's Status column on that board, then removes labels
 #   that clash with the column. Without --type only the card moves, plus an explicit
 #   --priority and the --parent link. Doing also moves
-#   the parent issue's card to Doing when it sits in Backlog or Next.
+#   the parent issue's card to Doing when it sits in Backlog or Next. A closed issue is
+#   not moved to Doing.
 # --only-unset: keeps the type and Status the issue already has, drops no label, and
 #   gives an issue without a Priority one, with or without --type.
 #
@@ -157,7 +158,7 @@ ISSUE_PRIORITY_FIELDS='labels(first:100){nodes{name} pageInfo{hasNextPage}} issu
 ITEM_FIELDS='id fieldValueByName(name:"Status"){... on ProjectV2ItemFieldSingleSelectValue{name}} project{id title field(name:"Status"){... on ProjectV2SingleSelectField{id options{id name}}}}'
 BOARD_FIELDS='id field(name:"Status"){... on ProjectV2SingleSelectField{options{name}}}'
 # shellcheck disable=SC2016
-META_QUERY='query($owner:String!,$name:String!,$number:Int!){repository(owner:$owner,name:$name){owner{__typename} issueTypes(first:20){nodes{id name}} issueFields(first:20){nodes{... on IssueFieldSingleSelect{id name options{id name}}}} issues(states:OPEN,first:50,orderBy:{field:CREATED_AT,direction:DESC}){nodes{projectsV2(first:10){nodes{id}}}} projectsV2(first:2){nodes{'"$BOARD_FIELDS"'}} issue(number:$number){id databaseId url parent{url} issueType{name} '"$ISSUE_PRIORITY_FIELDS"' projectItems(first:10){nodes{'"$ITEM_FIELDS"'}} projectsV2(first:10){nodes{'"$BOARD_FIELDS"'}}}}}'
+META_QUERY='query($owner:String!,$name:String!,$number:Int!){repository(owner:$owner,name:$name){owner{__typename} issueTypes(first:20){nodes{id name}} issueFields(first:20){nodes{... on IssueFieldSingleSelect{id name options{id name}}}} issues(states:OPEN,first:50,orderBy:{field:CREATED_AT,direction:DESC}){nodes{projectsV2(first:10){nodes{id}}}} projectsV2(first:2){nodes{'"$BOARD_FIELDS"'}} issue(number:$number){id databaseId url state parent{url} issueType{name} '"$ISSUE_PRIORITY_FIELDS"' projectItems(first:10){nodes{'"$ITEM_FIELDS"'}} projectsV2(first:10){nodes{'"$BOARD_FIELDS"'}}}}}'
 if ! command -v python3 >/dev/null 2>&1; then
   note "python3 not found, nothing set"
   exit 0
@@ -201,9 +202,10 @@ if ! META_JSON=$(gh api graphql -F owner="$OWNER" -F name="$NAME" -F number="$NU
 fi
 # projectItems hides cards on a board of another owner (org board, user repo); projectsV2 lists every board.
 # shortcut: board = most common project over the 50 newest open issues; page if repos outgrow that.
-if ! PARSED=$(META_JSON="$META_JSON" TYPE="$TYPE" STATUS="$STATUS" PIN_ID="$PIN_ID" python3 -c '
-import json, os
-from collections import Counter
+if ! PARSED=$(META_JSON="$META_JSON" TYPE="$TYPE" STATUS="$STATUS" PIN_ID="$PIN_ID" LIB="$(dirname "$0")/lib" python3 -B -c '
+import json, os, sys
+sys.path.insert(0, os.environ["LIB"])
+from board import choose_board
 repo = (json.loads(os.environ["META_JSON"]).get("data") or {}).get("repository") or {}
 nodes = lambda o, k: ((o or {}).get(k) or {}).get("nodes") or []
 wanted = os.environ["TYPE"]
@@ -211,26 +213,23 @@ names = [t.get("name") for t in nodes(repo, "issueTypes")]
 repo_type = next((t for t in (wanted, {"Epic": "Feature", "Story": "Task"}.get(wanted)) if t in names), "") if wanted else ""
 field = next((f for f in nodes(repo, "issueFields") if f.get("name") == "Priority"), {})
 options = "\x1e".join(o["name"] + "\x1f" + o["id"] for o in field.get("options") or [])
-boards = Counter(p["id"] for n in nodes(repo, "issues") for p in nodes(n, "projectsV2") if p)
 own = [p["id"] for p in nodes(repo.get("issue"), "projectsV2") if p]
-linked = [p["id"] for p in nodes(repo, "projectsV2") if p]
-columns = {}
-for p in [i.get("project") or {} for i in nodes(repo.get("issue"), "projectItems") if i] + [p for p in nodes(repo.get("issue"), "projectsV2") + nodes(repo, "projectsV2") if p]:
-    if "field" in p:
-        columns[p.get("id")] = {o["name"] for o in (p.get("field") or {}).get("options") or []}
-candidates = sorted(own, key=lambda p: -boards[p]) + [p for p, _ in boards.most_common()] + (linked if len(linked) == 1 else [])
-fits = [p for p in candidates if not os.environ["STATUS"] or os.environ["STATUS"] in columns.get(p, {os.environ["STATUS"]})]
-board = os.environ["PIN_ID"] or (fits or candidates or [""])[0]
+board = os.environ["PIN_ID"] or choose_board(repo, repo.get("issue"), os.environ["STATUS"])
 issue = repo.get("issue") or {}
-print("|".join([issue.get("id", ""), repo_type, field.get("id", ""), options, board, "1" if board in own else "", (issue.get("issueType") or {}).get("name") or "", str(issue.get("databaseId") or ""), issue.get("url") or "", (issue.get("parent") or {}).get("url") or "", (repo.get("owner") or {}).get("__typename") or ""]))
+print("|".join([issue.get("id", ""), repo_type, field.get("id", ""), options, board, "1" if board in own else "", (issue.get("issueType") or {}).get("name") or "", str(issue.get("databaseId") or ""), issue.get("url") or "", (issue.get("parent") or {}).get("url") or "", (repo.get("owner") or {}).get("__typename") or "", issue.get("state") or ""]))
 ' 2>/dev/null); then
   note "could not parse gh's reply for #$NUM, nothing set"
   exit 0
 fi
-IFS='|' read -r ISSUE_ID REPO_TYPE FIELD_ID OPTIONS PROJECT_ID ON_BOARD OWN_TYPE ISSUE_DB_ID ISSUE_URL OWN_PARENT OWNER_KIND <<<"$PARSED"
+IFS='|' read -r ISSUE_ID REPO_TYPE FIELD_ID OPTIONS PROJECT_ID ON_BOARD OWN_TYPE ISSUE_DB_ID ISSUE_URL OWN_PARENT OWNER_KIND ISSUE_STATE <<<"$PARSED"
 if [ -z "${ISSUE_ID:-}" ]; then
   note "#$NUM not found, nothing set"
   exit 0
+fi
+if [ "$STATUS" = Doing ] && [ "$ISSUE_STATE" = CLOSED ]; then
+  note "#$NUM is closed, not moved to Doing"
+  [ -n "$TYPE$PRIORITY$PARENT" ] || exit 0
+  STATUS=""
 fi
 
 DONE=() ADD_LABEL="" CLASH=""

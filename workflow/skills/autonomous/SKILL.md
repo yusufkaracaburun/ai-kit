@@ -161,7 +161,7 @@ Invocation: `/ai:autonomous` (= `dry-run`), `/ai:autonomous one`,
 5. **TDD.** Invoke `tdd` against the Agent Brief's acceptance
    criteria. The per-issue worker is the `builder` subagent
    (`subagent_type=ai:builder`, fed the full Agent Brief in the shape
-   of `triage/AGENT-BRIEF.md`: summary, key interfaces, acceptance
+   of `triage/AGENT-BRIEF.md`: `Card: #<n>`, summary, key interfaces, acceptance
    criteria, Out of scope, test command and Decisions in force) — that
    is the fresh context per issue. The brief passes the hard cap (≤3 attempts per red→green
    cycle) to builder and fills the brief's run budget (under Test command)

@@ -65,7 +65,7 @@
           {
             "type": "command",
             "command": "${CLAUDE_PLUGIN_ROOT}/bin/hooks/brief-gate.sh",
-            "timeout": 5
+            "timeout": 25
           }
         ]
       }
@@ -110,6 +110,11 @@
             "type": "command",
             "command": "${CLAUDE_PLUGIN_ROOT}/bin/hooks/issue-card.sh",
             "timeout": 60
+          },
+          {
+            "type": "command",
+            "command": "${CLAUDE_PLUGIN_ROOT}/bin/hooks/merge-reminder.sh",
+            "timeout": 30
           }
         ]
       }

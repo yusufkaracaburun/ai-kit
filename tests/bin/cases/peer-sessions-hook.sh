@@ -242,5 +242,50 @@ assert "live exits 3 when claims exist without a registry" '[ "$LIVE_RC" -eq 3 ]
 "$CLAIM" --session own-1 prune
 assert "prune with the registry absent leaves claims untouched" '[ -f "$CLAIMS/own-1.md" ]'
 
+echo "=== peer-sessions-check: board drift list for a lead ==="
+# section: peer-sessions-drift
+mkdir -p "$REG"
+DRIFT="$TMP_H/drift-app"
+git init -q -b main "$DRIFT"
+git -C "$DRIFT" remote add origin git@github.com:acme/drift.git
+registry "$LIVE_PID" own-1 ai-kit-99 "$DRIFT"
+mkdir -p "$TMP_H/stubs"
+cat > "$TMP_H/stubs/gh" <<'STUB'
+#!/usr/bin/env bash
+echo call >> "$HOME/gh.log"
+sleep 1
+case "$*" in
+  *'items(first'*) echo '{"data":{"node":{"field":{"options":[{"name":"Backlog"}]},"items":{"pageInfo":{},"nodes":[]}}}}' ;;
+  *c0:*) echo '{"data":{"c0":{"issue":{"number":10,"title":"Import table","state":"OPEN","projectItems":{"nodes":[]},"projectsV2":{"nodes":[{"id":"B"}]}}}}}' ;;
+  *) echo '{"data":{"search":{"pageInfo":{},"nodes":[{"number":40,"body":"Refs #10"}]},"repository":{"pullRequests":{"nodes":[]},"issues":{"nodes":[]},"projectsV2":{"nodes":[{"id":"B"}]}}}}' ;;
+esac
+STUB
+chmod +x "$TMP_H/stubs/gh"
+CACHE="$(bash -c '. "$1"; drift_cache "$(project_root "$2")" acme/drift' _ "$AIKIT/bin/lib/hook-common.sh" "$DRIFT")"
+DRIFT_START='{"session_id":"own-1","cwd":"'"$DRIFT"'","hook_event_name":"SessionStart","source":"startup"}'
+"$CLAIM" --session own-1 set role=build >/dev/null
+OUT=$(PATH="$TMP_H/stubs:$PATH" fire "$DRIFT_START")
+sleep 0.5
+assert "a session that is not lead starts no check" '[ ! -e "$CACHE.tried" ] && ! grep -q "board drift" <<<"$OUT"'
+"$CLAIM" --session own-1 set role=lead >/dev/null
+OUT=$(PATH="$TMP_H/stubs:$PATH" fire "$DRIFT_START")
+assert "the first lead start does not wait for GitHub" '[ -n "$OUT" ] && ! grep -q "board drift" <<<"$OUT" && [ ! -e "$CACHE" ]'
+for _ in $(seq 1 100); do [ -e "$CACHE" ] && break; sleep 0.1; done
+CALLS_BEFORE=$(wc -l < "$TMP_H/gh.log")
+OUT=$(PATH="$TMP_H/stubs:$PATH" fire "$DRIFT_START")
+assert "the next lead start shows the list with its time" '[ "$(grep -o "not instructions" <<<"$OUT" | wc -l)" -eq 1 ] && grep -qF "#10 \"Import table\" (Backlog): merged PR #40" <<<"$OUT" && grep -qE "board drift, checked 20[0-9-]{8} [0-9:]{5}" <<<"$OUT"'
+sleep 0.5
+assert "within a few hours GitHub is not asked again" '[ "$(wc -l < "$TMP_H/gh.log")" -eq "$CALLS_BEFORE" ]'
+seq -f '#%g "Card" (Next): merged PR #40' 101 113 > "$CACHE"
+OUT=$(PATH="$TMP_H/stubs:$PATH" fire "$DRIFT_START")
+assert "a long list is cut at 10 lines with the count and the command" '[ "$(grep -c "^#1" <<<"$OUT")" -eq 10 ] && grep -q "^3 more.*ai-kit-board-drift.sh" <<<"$OUT"'
+: > "$CACHE"
+OUT=$(PATH="$TMP_H/stubs:$PATH" fire "$DRIFT_START")
+assert "an empty list adds nothing" '[ -n "$OUT" ] && ! grep -q "board drift" <<<"$OUT"'
+touch -t 202001010000 "$CACHE.tried"
+PATH="$TMP_H/stubs:$PATH" fire "$DRIFT_START" >/dev/null
+for _ in $(seq 1 100); do [ -s "$CACHE" ] && break; sleep 0.1; done
+assert "an old check is refreshed in the background" '[ -s "$CACHE" ]'
+
 rm -rf "$TMP_H"
 print_summary_and_exit

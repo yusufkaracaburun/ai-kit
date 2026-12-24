@@ -425,6 +425,100 @@ $DEC
 - .agents/research/t/x.md" "$SUPER/sub")
 assert "brief gate: a submodule does not read research under .git/modules" '[[ "$OUT" == *"t/x.md"* ]]'
 
+echo "=== brief-gate: card line ==="
+# section: brief-gate-card
+export AI_KIT_BRIEF_CARD_TIMEOUT=10
+GHREPO="$TMP_H/ghrepo"
+git init -q "$GHREPO"
+git -C "$GHREPO" remote add origin git@github.com:Acme/demo_app.git
+mkdir -p "$TMP_H/stubs"
+# GitHub for ai-kit-issue-meta.sh: issue 7 is closed, issue 8 has no board, the rest is on one in Backlog.
+cat > "$TMP_H/stubs/gh" <<'STUB'
+#!/usr/bin/env bash
+printf '%s\n' "$*" >> "$HOME/gh.log"
+[ -z "${STUB_SLEEP:-}" ] || sleep "$STUB_SLEEP"
+[ -z "${STUB_DOWN:-}" ] || { echo "HTTP 502: Bad Gateway" >&2; exit 1; }
+board='{"id":"PVT_a","title":"Board","field":{"id":"F_s","options":[{"id":"O_d","name":"'"${STUB_COLUMN:-Doing}"'"}]}}'
+state=OPEN; [[ $* != *number=7* ]] || state=CLOSED
+item="{\"id\":\"I_c\",\"fieldValueByName\":{\"name\":\"Backlog\"},\"project\":$board}"
+[[ $* != *number=8* ]] || { board=""; item=""; }
+case "$*" in
+  *updateProjectV2ItemFieldValue*) echo '{"data":{}}' ;;
+  *issueTypes*) echo "{\"data\":{\"repository\":{\"issue\":{\"id\":\"I_1\",\"state\":\"$state\",\"labels\":{\"nodes\":[],\"pageInfo\":{\"hasNextPage\":false}},\"projectItems\":{\"nodes\":[$item]},\"projectsV2\":{\"nodes\":[$board]}}}}}" ;;
+  *'parent{'*) echo '{"data":{"repository":{"issue":{"parent":null}}}}' ;;
+  *) exit 1 ;;
+esac
+STUB
+chmod +x "$TMP_H/stubs/gh"
+# card <card line> [extra text] [cwd] [type] -> OUT (deny reason), CTX (message), GH (calls)
+card() {
+  : > "$TMP_H/gh.log"
+  RAW=$(jq -nc --arg p "$1
+Build it.
+$DEC
+$RES
+$REUSE
+${2:-}" --arg c "${3:-$GHREPO}" --arg a "${4:-builder}" \
+    '{session_id: "lead1", cwd: $c, hook_event_name: "PreToolUse", tool_name: "Agent", tool_input: {subagent_type: $a, prompt: $p}}' |
+    PATH="$TMP_H/stubs:$PATH" bash "$HOOK")
+  OUT=$(jq -r '.hookSpecificOutput.permissionDecisionReason // empty' <<<"$RAW")
+  CTX=$(jq -r '.hookSpecificOutput.additionalContext // empty' <<<"$RAW")
+  GH=$(cat "$TMP_H/gh.log")
+}
+# moved: issue-meta's number per card that reached Doing, in order
+moved() { grep updateProjectV2ItemFieldValue "$TMP_H/gh.log" | grep -c optionId=O_d || true; }
+read_ids() { grep issueTypes "$TMP_H/gh.log" | sed -E 's/.*owner=([^ ]+) -F name=([^ ]+) -F number=([0-9]+).*/\1\/\2#\3/' | tr '\n' ' '; }
+
+for t in builder designer; do
+  card "Build #12." "" "$GHREPO" "$t"
+  assert "a $t brief without a card line is denied with the line to add" '[[ "$OUT" == *"Card: #<issue>"* ]] && [[ "$OUT" == *"Card: none"* ]] && [ -z "$GH" ]'
+done
+OUT=$(fire lead1 Agent builder "Build it.
+$DEC
+$RES" "$GHREPO")
+assert "one denial names the missing block and the card line" '[[ "$OUT" == *"Existing to reuse"* ]] && [[ "$OUT" == *"Card: none"* ]]'
+for l in "Card: #N" "Card:" "Card: #12abc" "See Card: #12" "Card: https://ghe.example.com/a/b/issues/12"; do
+  card "$l"
+  assert "not a card line: $l" '[[ "$OUT" == *"Card: none"* ]] && [ -z "$GH" ]'
+done
+for l in "Card: #12 and #13 later" "- Card: #12, see also #13"; do
+  card "$l"
+  assert "the second number outside the list is named as the fault: $l" '[[ "$OUT" == *"another issue number after its list"* ]] && [[ "$OUT" != *"No card line"* ]] && [ -z "$GH" ]'
+done
+card "Look" "" "$GHREPO" explore
+assert "an explore brief is not asked for a card" '[ -z "$RAW$GH" ]'
+card "Build" "" "$RS"
+assert "a repo that is not on github.com is not asked for a card" '[ -z "$RAW$GH" ]'
+for l in "Card: none" "- **Card:** none (follow-up of #12)" "card: None."; do
+  card "$l"
+  assert "no card to move: $l" '[ -z "$RAW$GH" ]'
+done
+# each line form with the issues it moves
+while IFS='|' read -r l want; do
+  card "$l"
+  assert "moves to Doing without a message: $l" '[ -z "$RAW" ] && [ "$(read_ids)" = "$want " ] && [ "$(moved)" -eq "$(wc -w <<<"$want")" ]'
+done <<'LINES'
+Card: #12|acme/demo_app#12
+**Card**: #12 import table|acme/demo_app#12
+* __card:__ **#12**, Other_org/my_app#3|acme/demo_app#12 Other_org/my_app#3
+1. CARD: https://github.com/other/app/issues/4#issuecomment-1,#12|other/app#4 acme/demo_app#12
+LINES
+card "Card: #12" "- .agents/research/gone.md is missing
+## Earlier research
+- .agents/research/gone.md"
+assert "a brief denied for another reason moves no card" '[[ "$OUT" == *"gone.md"* ]] && [ -z "$GH" ]'
+card "Card: #7"
+assert "a closed issue is not moved and the session hears it" '[ -z "$OUT" ] && [ "$(moved)" -eq 0 ] && [[ "$CTX" == *"#7 is closed"* ]] && [[ "$CTX" != *"--status Doing"* ]]'
+card "Card: #8"
+assert "a repo without a board gives no message" '[ -z "$RAW" ] && [ -n "$GH" ]'
+STUB_COLUMN=Todo card "Card: #12"
+assert "a board without Doing is a message without a command that fails the same way" '[ -z "$OUT" ] && [[ "$CTX" == *"has no Status option Doing"* ]] && [[ "$CTX" != *"Run by hand"* ]]'
+STUB_DOWN=1 card "Card: #12"
+assert "GitHub down: the brief passes with the command to run by hand" '[ -z "$OUT" ] && [[ "$CTX" == *"HTTP 502"* ]] && [[ "$CTX" == *"/ai-kit-issue-meta.sh\" acme/demo_app#12 --status Doing"* ]]'
+SECONDS=0
+STUB_SLEEP=30 AI_KIT_BRIEF_CARD_TIMEOUT=1 card "Card: #12, #13"
+assert "a slow GitHub: the brief passes in time and both cards are named" '[ -z "$OUT" ] && [ "$SECONDS" -lt 10 ] && [[ "$CTX" == *"demo_app#12 --status Doing"* ]] && [[ "$CTX" == *"demo_app#13 --status Doing"* ]]'
+
 echo "=== brief-gate: skipped dirs and timing ==="
 # section: brief-gate-prune
 BIG="$TMP_H/big"
@@ -472,7 +566,7 @@ HOOKS_JSON="$AIKIT/workflow/hooks/hooks.json"
 assert "hooks.json registers brief-gate on the Agent and Task matcher" \
   'jq -e '"'"'[.hooks.PreToolUse[] | select(.matcher == "^(Agent|Task)$") | .hooks[].command] | index("${CLAUDE_PLUGIN_ROOT}/bin/hooks/brief-gate.sh")'"'"' "$HOOKS_JSON" >/dev/null'
 
-assert "brief-gate entry has a 5 second timeout" \
-  '[ "$(jq '"'"'.hooks.PreToolUse[] | select(.matcher == "^(Agent|Task)$") | .hooks[0].timeout'"'"' "$HOOKS_JSON")" = 5 ]'
+assert "brief-gate entry has room for the checks and the card move" \
+  '[ "$(jq '"'"'.hooks.PreToolUse[] | select(.matcher == "^(Agent|Task)$") | .hooks[0].timeout'"'"' "$HOOKS_JSON")" = 25 ]'
 
 print_summary_and_exit

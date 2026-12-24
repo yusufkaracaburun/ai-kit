@@ -140,6 +140,18 @@ Bundled (via `workflow/.claude-plugin/plugin.json`):
   create prints on its own line goes on that repo's board in Backlog, unless it
   is already on a board; no board or a failed add is a message to the agent
   with the issue URL. It adds no new hook event, so `/reload-plugins` picks it up.
+- The brief-gate hook (`workflow/bin/hooks/brief-gate.sh`, PreToolUse on
+  `Agent` and `Task`, `role=lead` sessions only). Denies a brief without its
+  required blocks (ADR-0021). In a github.com repo a build or design brief also
+  needs a line `Card: #N` or `Card: none`; once accepted, the card moves to
+  Doing through `gh`. A failed move is a message, and no board means no message.
+- The merge-reminder hook (`workflow/bin/hooks/merge-reminder.sh`, PostToolUse
+  on Bash). After `gh pr merge` it lists the still open issues the merged pull
+  request names, with their column. It changes nothing.
+- The board drift list (`workflow/bin/ai-kit-board-drift.sh`). Names open cards
+  whose column does not match merged pull requests or worktrees. A lead session
+  sees the last list at start, and a list older than 4 hours is redone in the
+  background; `/ai:checkpoint` runs it at once.
 - The SessionStart and SessionEnd session-reap hook
   (`workflow/bin/hooks/session-reap.sh`). Kills detached processes an ended
   session left running and logs each kill to

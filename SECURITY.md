@@ -17,6 +17,7 @@ ai-kit ships **Bash scripts and Markdown only**. No runtime daemon, no network l
 | `~/.config/ai-kit/claims/<session_id>.md` | plugin SessionStart hook, `ai-kit-claim.sh` | Repo, cwd and role of each live session. |
 | `~/.local/state/ai-kit/session-reap.log` | plugin SessionStart/SessionEnd hook | One line per process it killed. |
 | `~/.config/ai-kit/{no-globals,prefer-plugin,no-global-rules}` | only when you toggle them | Empty opt-out markers. |
+| `~/.cache/ai-kit/board-drift/` | `ai-kit-board-drift.sh`, plugin SessionStart hook in a lead session | Per project the last drift list: issue numbers, titles and columns. |
 | `~/.cache/ai-kit/recommend-rules/` | `/ai:recommend-rules` | Cached web results. |
 | `~/.claude/.backups/<ts>/` | before `rename-housekeeping` or caveman/ponytail cleanup edits a file | Copies of the files it edits. |
 | `~/.claude/CLAUDE.md`, `~/.claude/*.md`, `~/.claude/rules/**/*.md`, `~/.claude/projects/*/memory/**/*.md`, `~/.cursor/**/*.md`, `~/.codex/**/*.md`, `~/.gemini/**/*.md` | only when you run `/ai:rename-housekeeping` | Stale absolute repo paths rewritten. |

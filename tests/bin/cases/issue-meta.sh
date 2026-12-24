@@ -286,6 +286,10 @@ OUT="$(cd "$TMP_IM" && AI_KIT_GH_TIMEOUT=1 STUB_SLEEP=30 STUB_DATA="$TMP_IM" PAT
 assert "issue-meta: hanging gh call returns within the timeout plus a margin" '[ $((SECONDS - T0)) -le 5 ]'
 assert "issue-meta: hanging gh call is reported as that step failing" '[ "$RC" -eq 0 ] && echo "$OUT" | grep -q "setting Status Next failed: gh timed out after 1s$"'
 
+sed -i.bak 's/"issue":{"id":"I_new",/&"state":"CLOSED",/' "$TMP_IM/meta.json"
+run_meta 80 --status Doing
+assert "issue-meta: a closed issue is not moved to Doing and nothing else changes" '[ "$RC" -eq 0 ] && [ "$OUT" = "issue-meta: #80 is closed, not moved to Doing" ] && ! echo "$CALLS" | grep -q mutation'
+
 echo ""
 echo "=== ai-kit-issue-meta: --only-unset keeps what is set ==="
 write_meta "$TYPES" "$PRIO" "$BOARDS" '{"name":"needs-info"}' false "$ITEMS"
