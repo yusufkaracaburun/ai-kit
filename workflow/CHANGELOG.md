@@ -1,6 +1,8 @@
 # Changelog
 
-## Unreleased
+## 2.51.0 — 2026-12-24
+
+The project board now follows the work: briefs move their card, a merge reminds, a drift list shows the rest.
 
 ### Added
 - In a github.com repo a lead's build or design brief needs a line `Card: #N` or `Card: none`. The brief gate denies a brief without it. An accepted brief moves its cards to Doing; when that fails or takes longer than 15 seconds, the brief still passes and the session gets the command to run by hand (#409).
