@@ -1,5 +1,16 @@
 # Changelog
 
+## 2.51.2 — 2026-12-24
+
+Light runs no longer hold up the whole heavy-run queue, and rebuilding a live site now checks every old URL.
+
+### Changed
+- The heavy-run queue weighs a run by the cores it uses. Serial PHP and Python tests count as 1 core, web builds and single node scripts as 2. Parallel suites, installs, Docker, native builds and unknown scripts keep their weight. Serial PHP and Playwright runs never overlap, because worktrees of one project share a test database. On a machine with a budget of 5 cores or more, a suite whose runner is not known can still run beside a serial PHP run (#413).
+- `docs/auto-classifier-boundaries.md` says that an allow entry for deploys must name a subagent the lead briefs, with an example.
+
+### Fixed
+- `/ai:clone-website` collects every old public URL when the rebuild replaces a live site on the same domain, gives each one an outcome and requests them all against the local build. It also records the analytics and tag manager IDs of the old site.
+
 ## 2.51.1 — 2026-12-24
 
 Agents no longer search the whole disk, the drift list gives fewer false alarms, and overviews start in plain words.
