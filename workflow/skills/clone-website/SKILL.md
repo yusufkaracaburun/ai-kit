@@ -29,6 +29,8 @@ Both keep research in `docs/research/<site>/` and source screenshots in `docs/de
 Give origins, pages, and downloads distinct names; add a port or URL hash when readable names collide.
 
 - Confirm commerce scope (shop, product, cart, checkout) before the bulk crawl: a clone has no working cart. After any scope change, update the route map and redirects so they do not go stale.
+- When the rebuild replaces the live site on the same domain, collect every old public URL while the old site is still up: all sitemaps in the sitemap index, every page of the CMS API lists (WordPress: `wp-json/wp/v2/{pages,posts,categories,tags}`), internal links, and the old sitemap and feed addresses.
+- Give each old URL one outcome in the route map: same path, 301 to the page that answers the same need, or deliberately gone (404/410) with the reason. A blanket redirect to the homepage is not a fit: Google may treat it as a soft 404. Group junk addresses a plugin generated in one line.
 - A first root clone may replace the untouched template homepage.
 - Preserve source pathnames for multiple pages from one origin. Query/fragment variations usually represent states of the same route; reproduce those states.
 - Preserve existing authored routes/assets. Update them when requested; resolve unrequested route collisions before replacing anything.
@@ -49,6 +51,7 @@ Save source screenshots labeled with viewport, scroll position, and interaction 
 - Inventory every form's fields, `name`s and required flags into the brief; do not guess fields.
 - Identify third-party widgets (sliders, counters, pie/progress libraries) and record their look and motion so the build replicates them.
 - Consent/cookie UI on EU sites is compliance, not a cosmetic gap: mark it "must rebuild" (with per-category preferences if the source has them), never "omitted".
+- Record analytics and tag-manager IDs. Carry them over behind consent, or name them as dropped.
 
 Read [the inspection reference](references/inspection-guide.md) for extraction and state comparison. For **Framer-generated pages, sticky scenes, reveal animations, or animated media**, read [Framer and motion](references/framer-and-motion.md).
 
@@ -78,11 +81,15 @@ Fix the largest visible differences first: geometry, missing sections/layers, ty
 
 Exercise the real local workflow: navigation between cloned routes, mobile menu, tab/accordion states, carousel boundaries, primary actions, media controls, and observed scroll-linked transitions. Check runtime errors, missing assets, and horizontal overflow. When adding pages, verify existing routes still work. Use a few browser checks at these boundaries rather than assertions about class names.
 
+When the rebuild replaces the live site, request every collected old URL against the local build, served with its redirects active, and report counts per outcome. An address without its planned outcome is a failure. A short loop is enough.
+
 Run the project's production check. Completion requires a successful build **and** rendered comparison. State remaining differences precisely instead of calling an unchecked result pixel-perfect.
 
 ## Deliver
 
-Return preview/run instructions, the source-to-local route map, representative desktop/mobile comparisons, checks actually run, and remaining visual/functional gaps. If the clone changed the project's framework or stack, update AGENTS.md / CLAUDE.md (stack, commands, structure) so later agents do not get the old stack's guidance.
+Return preview/run instructions, the source-to-local route map, representative desktop/mobile comparisons, checks actually run, and remaining visual/functional gaps. Name any dropped analytics. If the clone changed the project's framework or stack, update AGENTS.md / CLAUDE.md (stack, commands, structure) so later agents do not get the old stack's guidance.
+
+When the rebuild replaces the live site, also give the count of old URLs per outcome.
 
 ## Provenance
 
