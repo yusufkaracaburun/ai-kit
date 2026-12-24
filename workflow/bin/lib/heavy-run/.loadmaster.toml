@@ -4,6 +4,12 @@
 # weight: the cores that kind of run keeps busy at the worker caps.
 min_version = "0.17.0"
 
+# Worktrees share one test database, so php and e2e runs never overlap. A suite job may use it too, and
+# only its weight keeps it apart: not on a machine with capacity 5 or more.
+# Known limit: two pytest runs, or two light builds, can run side by side.
+[resources.test-db]
+capacity = 1
+
 [tasks.install]
 description = "Dependency install"
 weight = 4
@@ -17,11 +23,28 @@ cmd = ["sh", "-c", "cd \"$1\" && shift && export VITEST_MAX_WORKERS=\"${VITEST_M
 [tasks.e2e]
 description = "Playwright run"
 weight = 3
+uses = { test-db = 1 }
 stop_signal = "SIGINT"  # Playwright shuts its webServer down only on SIGINT
 cmd = ["sh", "-c", "cd \"$1\" && shift && exec \"$@\"", "heavy-run"]
 
+[tasks.php]
+description = "Pest, PHPUnit or artisan test in one process"
+weight = 1
+uses = { test-db = 1 }
+cmd = ["sh", "-c", "cd \"$1\" && shift && exec \"$@\"", "heavy-run"]
+
+[tasks.pytest]
+description = "pytest in one process"
+weight = 1
+cmd = ["sh", "-c", "cd \"$1\" && shift && exec \"$@\"", "heavy-run"]
+
+[tasks.light]
+description = "JS web build or a single node script"
+weight = 2
+cmd = ["sh", "-c", "cd \"$1\" && shift && exec \"$@\"", "heavy-run"]
+
 [tasks.suite]
-description = "PHP suite, production build, or a script whose runner is not known"
+description = "Parallel PHP suite, container run, or a script whose runner is not known"
 weight = 4
 cmd = ["sh", "-c", "cd \"$1\" && shift && exec \"$@\"", "heavy-run"]
 

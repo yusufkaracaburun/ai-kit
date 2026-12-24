@@ -22,8 +22,8 @@ reset() { : >"$HISTORY"; }
 entry() {
   local age="$1" cpu="$2" code="$3" cwd="$4"
   shift 4
-  jq -nc --argjson at "$(((NOW - age * 86400) * 1000))" --argjson cpu "$cpu" --argjson code "$code" \
-    '{task: "suite", dir: "/kit/bin/lib/heavy-run", checkout: "/kit", queued_at: $at,
+  jq -nc --arg task "${TASK:-suite}" --argjson at "$(((NOW - age * 86400) * 1000))" --argjson cpu "$cpu" --argjson code "$code" \
+    '{task: $task, dir: "/kit/bin/lib/heavy-run", checkout: "/kit", queued_at: $at,
       cpu_ms: $cpu, exit_code: $code, outcome: "exited", args: $ARGS.positional}' \
     --args -- "$cwd" nice -n 10 "$@" >>"$HISTORY"
 }
@@ -50,6 +50,12 @@ assert "no path: uses the current directory's checkout" '[ "$OUT" = "$WANT" ]'
 OUT="$(bash "$COST" "$TMP/app-mobile")"
 assert "a folder without git counts its own runs only" \
   '[ "$OUT" = "Test cost, last 7 days: 1 run, 1.0 CPU hours. Costliest: pest (1 run, 1.0 CPU hours)" ]'
+
+reset
+TASK=php entry 1 "$HOUR" 0 "$APP" vendor/bin/pest
+TASK=pytest entry 1 "$HOUR" 0 "$APP" pytest -q
+OUT="$(bash "$COST" "$APP")"
+assert "a test counts whatever loadmaster task it ran as" 'grep -q ": 2 runs, 2.0 CPU hours" <<<"$OUT"'
 
 echo "=== command-names ==="
 # names <want> <cmd...>: the line names the command <want>, or stays empty.

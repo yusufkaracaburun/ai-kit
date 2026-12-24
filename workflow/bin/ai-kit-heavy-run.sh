@@ -21,8 +21,9 @@
 # With loadmaster on PATH (https://github.com/ktanaka101/loadmaster) the lock
 # is not used: the run joins loadmaster's machine-wide queue as the task
 # heavy_task names in lib/heavy-run/.loadmaster.toml, and starts when its
-# weight fits the machine's capacity, so runs that fit together run side by
-# side. AI_KIT_HEAVY_WAIT is then the longest wait in line (default 540, under
+# weight fits the machine's capacity and no running task holds a resource it
+# needs (the test database), so runs that fit together run side by side.
+# AI_KIT_HEAVY_WAIT is then the longest wait in line (default 540, under
 # the 600 s a Bash call may take); exit 75 keeps the place for 120 s, and
 # the same command run again from the same directory resumes it. A heavy run
 # started outside the wrapper is not counted there; loadmaster starts jobs

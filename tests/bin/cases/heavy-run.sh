@@ -201,15 +201,41 @@ assert "loadmaster: AI_KIT_HEAVY_WAIT sets the wait in line" '[ "$(sed -n 2p "$S
 
 # shellcheck source=../../../bin/lib/heavy-run-match.sh
 . "$AIKIT/bin/lib/heavy-run-match.sh"
+PHP='/x/Library/Application Support/Herd/bin/php84'
 for pair in "pnpm vitest run|js" "node_modules/.bin/jest|js" "npx playwright test|e2e" "vendor/bin/pest --parallel|suite" \
-  "pnpm test|suite" "pnpm build|suite" "pnpm run ci|suite" "pnpm install --frozen-lockfile|install" \
+  "pnpm test|suite" "pnpm build|light" "pnpm run ci|suite" "pnpm install --frozen-lockfile|install" \
   "pnpm --filter web install|install" "npm ci|install" \
-  "xcodebuild -scheme App|device" "./gradlew assembleDebug|device" "maestro test flows|device"; do
-  assert "'${pair%|*}' runs as task ${pair#*|}" '[ "$(heavy_task "${pair%|*}")" = "${pair#*|}" ]'
-  assert "task ${pair#*|} is defined" 'grep -qx "\[tasks\.${pair#*|}\]" "$AIKIT/bin/lib/heavy-run/.loadmaster.toml"'
+  "xcodebuild -scheme App|device" "./gradlew assembleDebug|device" "maestro test flows|device" \
+  "./vendor/bin/pest|php" "$PHP -d memory_limit=2G vendor/bin/pest --filter X|php" "php84 artisan test --compact|php" \
+  "env XDEBUG_MODE=off php -d memory_limit=1G vendor/bin/phpunit --filter A|B|php" \
+  "$PHP artisan test --parallel --processes=4|suite" "vendor/bin/pest -p|suite" "vendor/bin/pest --processes=4|suite" \
+  "vendor/bin/paratest|suite" "vendor/bin/pest --mutate|suite" "vendor/bin/infection|suite" "php artisan dusk|suite" \
+  "pytest -q -p no:cacheprovider|pytest" "/x/.venv/bin/python -m pytest -q|pytest" "uv run python3.12 -m pytest|pytest" \
+  "uv run --frozen pytest|pytest" "pytest -n auto|suite" "python -m pytest -n4|suite" "pytest --numprocesses=4|suite" \
+  "env PYTEST_ADDOPTS=-n4 pytest|suite" \
+  "npx astro build --outDir dist|light" "./node_modules/.bin/next build|light" "pnpm exec vite build|light" \
+  "node node_modules/vite/bin/vite.js build|light" "npm run build -w apps/web|light" "pnpm --filter web build:spa|light" \
+  "npm --prefix /x/app run build|light" "pnpm -r build|suite" "pnpm --filter ./apps/* build|suite" \
+  "npm run build --workspaces|suite" "pnpm -r test build|suite" "npm run build:docker|suite" "npm run build:ios|suite" "pnpm build:native|suite" \
+  "npm run build:web|light" "pnpm --filter web --filter docs build|suite" "pnpm -F web -F docs build|suite" \
+  "pytest --workers 4|suite" "pytest --tests-per-worker=2|suite" "pytest --parallel|suite" \
+  "node scripts/run-tests.mjs|suite" "node e2e/run.mjs|suite" "node scripts/pest.mjs|suite" "node shoot.mjs dist-test|light" \
+  "npm run build-only|suite" "npx turbo build|suite" \
+  "node .tmp/shots.mjs dist out|light" "/x/Application Support/node shots.mjs|light" "node --test src/a.test.mjs|suite" \
+  "node node_modules/.bin/vitest run|js" "node node_modules/.bin/playwright test|e2e" "node node_modules/.bin/tsc|suite" \
+  "node /x/corepack/pnpm.cjs test|suite" "node .yarn/releases/yarn-4.1.0.cjs test|suite" \
+  "node node_modules/vitest/vitest.mjs run|suite" "node stryker.js run|suite" "node with-env.mjs vendor/bin/pest --parallel|suite" \
+  "composer test|suite" "composer test:parallel|suite" "make test|suite" \
+  "docker compose exec app php artisan test|suite" "./vendor/bin/sail artisan test|suite" "ssh host vendor/bin/pest|suite" \
+  "node run.mjs docker compose exec app php artisan test|suite" \
+  "bash -c cd app && npm run build|suite" "bash -c vendor/bin/pest|suite" "npm run build && npm test|suite" \
+  "php artisan test; npm test|suite" "node a.mjs | tail -3|suite" "bash /x/run.sh php artisan test|suite" \
+  "/x/run.sh vendor/bin/pest|suite"; do
+  assert "'${pair%|*}' runs as task ${pair##*|}" '[ "$(heavy_task "${pair%|*}")" = "${pair##*|}" ]'
+  assert "task ${pair##*|} is defined" 'grep -qx "\[tasks\.${pair##*|}\]" "$AIKIT/bin/lib/heavy-run/.loadmaster.toml"'
 done
 mkdir -p "$TMP/call er"
-for task in install js e2e suite device; do
+for task in install js e2e php pytest light suite device; do
   HOP=$(python3 -c 'import sys, tomllib, subprocess
 cmd = tomllib.load(open(sys.argv[1], "rb"))["tasks"][sys.argv[2]]["cmd"]
 sys.exit(subprocess.call(cmd + sys.argv[3:]))' "$AIKIT/bin/lib/heavy-run/.loadmaster.toml" "$task" "$TMP/call er" sh -c 'pwd -P; echo "$1"' _ "a b")
@@ -222,6 +248,15 @@ for task in install js; do
 done
 assert "task e2e weighs 3 cores" \
   '[ "$(python3 -c "import sys, tomllib; print(tomllib.load(open(sys.argv[1], \"rb\"))[\"tasks\"][\"e2e\"][\"weight\"])" "$AIKIT/bin/lib/heavy-run/.loadmaster.toml")" = 3 ]'
+assert "php and pytest weigh 1 core, light weighs 2, and only php and e2e hold the one test database" \
+  'python3 -c "
+import sys, tomllib
+d = tomllib.load(open(sys.argv[1], \"rb\"))
+t = d[\"tasks\"]
+assert [t[n][\"weight\"] for n in (\"php\", \"pytest\", \"light\")] == [1, 1, 2]
+assert d[\"resources\"] == {\"test-db\": {\"capacity\": 1}}
+assert {n: v[\"uses\"] for n, v in t.items() if \"uses\" in v} == {n: {\"test-db\": 1} for n in (\"php\", \"e2e\")}
+" "$AIKIT/bin/lib/heavy-run/.loadmaster.toml"'
 if command -v loadmaster >/dev/null 2>&1; then
   assert "the installed loadmaster accepts the task file" \
     '(cd "$AIKIT/bin/lib/heavy-run" && LOADMASTER_STATE_DIR="$TMP/lm-state" loadmaster check >/dev/null 2>&1)'
