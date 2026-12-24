@@ -1,5 +1,19 @@
 # Changelog
 
+## 2.51.1 — 2026-12-24
+
+Agents no longer search the whole disk, the drift list gives fewer false alarms, and overviews start in plain words.
+
+### Added
+- The `heavy-run-gate` hook denies a `find` over the whole disk or a whole home directory without `-maxdepth` 3 or less, and names a cheaper search. A search in a deeper directory, over ssh or in a container stays allowed. Known gap: a search inside a double-quoted `"$( )"` passes (#412).
+
+### Changed
+- An overview of pull requests, issues or cards says first in plain words what each item is and why it matters, then its state and what is needed. The ticket number always has its own column. This holds for the deployment rule, the ship brief, `/ai:next`, `/ai:checkpoint`, `/ai:triage` and the Idea mode of `/ai:to-prd` (#411).
+
+### Fixed
+- `ai-kit-board-drift.sh` no longer lists a card on Next that merged pull requests only name with `refs`: a part landed and the rest is planned. A closing keyword, a worktree or a branch still puts it on the list (#410).
+- The builder, reviewer and designer agents name the full path of the fallback for the quality-floor rule, so they no longer have to search for it (#412).
+
 ## 2.51.0 — 2026-12-24
 
 The project board now follows the work: briefs move their card, a merge reminds, a drift list shows the rest.
