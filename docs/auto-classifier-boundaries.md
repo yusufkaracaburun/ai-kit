@@ -107,6 +107,16 @@ and git push in the current project, also when prefixed with `rtk`"), not a
 `claude auto-mode critique` reviews the custom entries
 ([auto mode config](https://code.claude.com/docs/en/auto-mode-config)).
 
+In a lead session a subagent runs the deploy, so a deploy entry must name a
+subagent the lead briefs, besides the session. Example: "Deploys of the current
+project to production with its deploy script, by the session or a subagent it
+briefs, after the user's explicit GO for that deploy. Additive database
+migrations only after a separate GO." In one project an entry without the
+subagent wording saw two deploys refused, and the first deploy after the change
+passed (2026-12-24, one run: a likely cause, not proven; unknown whether it had
+a migration). The entry replaces neither the GO per deploy nor the separate GO
+per migration, and only the user adds or approves it.
+
 ## Related
 
 - `bin/release.sh` — `--bump-marketplace` flag encapsulates the
