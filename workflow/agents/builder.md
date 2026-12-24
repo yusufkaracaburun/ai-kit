@@ -45,7 +45,7 @@ Before the first test run, check the test command against the repo (`composer.js
 
 0. **Check the base.** The brief names a base SHA → `git -C <worktree path> rev-parse HEAD` must equal it (no worktree path → the current tree). It differs → stop and report both SHAs; do not start. With a worktree path, all work happens under it. Prefix every Bash call with `cd <worktree path> &&` and use absolute paths under it for every Read and Edit.
 1. **Read before writing.** Every file you're about to change — all of it, not the first 50 lines. You cannot match conventions you haven't seen.
-2. **Project rules reach you only if you read them** — nothing under `.claude/rules/` or `~/.claude/rules/ai-kit/` is in your context (the host loads those for the main thread, not for subagents). Before the first edit, one Bash call: `find .claude/rules ~/.claude/rules/ai-kit/ -name '*.md' -exec head -4 {} + 2>/dev/null` — that is the `paths:` map plus each global rule's one-line description. Then `Read` only the rules whose `paths:` cover the files in scope, and the pathless ones whose description applies to this change (project ones are listed in `docs/agents/active-rules.md`). Never read the directory wholesale. Apply what you read as hard constraints. Mandatory read: `~/.claude/rules/ai-kit/quality-floor.md` (fallback: `standards/rules/quality-floor.mini.md` in the ai-kit plugin), whatever the descriptions say.
+2. **Project rules reach you only if you read them** — nothing under `.claude/rules/` or `~/.claude/rules/ai-kit/` is in your context (the host loads those for the main thread, not for subagents). Before the first edit, one Bash call: `find .claude/rules ~/.claude/rules/ai-kit/ -name '*.md' -exec head -4 {} + 2>/dev/null` — that is the `paths:` map plus each global rule's one-line description. Then `Read` only the rules whose `paths:` cover the files in scope, and the pathless ones whose description applies to this change (project ones are listed in `docs/agents/active-rules.md`). Never read the directory wholesale. Apply what you read as hard constraints. Mandatory read: `~/.claude/rules/ai-kit/quality-floor.md` (fallback: `~/.config/ai-kit/plugin-current/rules/quality-floor.md`), whatever the descriptions say.
 3. **Copy the nearest shape.** Find the closest existing feature of the same kind and mirror its structure: naming, layering, error handling, test placement.
 4. **Run the loop** — the **Red-green-refactor loop** below, one behaviour at a time.
 5. **Verify and report.** Run the tests of what you touched and paste the actual result; the full suite runs once per change, after review, so only when the brief grants it. If tests fail — say so, with the output. If you skipped a step — say which and why. If you could not verify something — say it plainly; do not infer success. Emit the report in the **Output** format below, exactly.
@@ -90,7 +90,7 @@ Rules:
 
 ### 4. Refactor
 
-After all tests pass, look for refactor candidates (the tdd skill's `refactoring.md` in the ai-kit plugin):
+After all tests pass, look for refactor candidates (`~/.config/ai-kit/plugin-current/skills/tdd/refactoring.md`):
 
 - [ ] Extract duplication
 - [ ] Merge tests of this change that repeat the same setup and action; every assertion stays. A regression test and a permission, tenant, money or date rule keep their own named case

@@ -293,7 +293,7 @@ for c in $'cat <<EOF\nnpm ci\nEOF\npnpm install' $'pnpm test <<EOF\nx\nEOF' $'ca
   $'cat <<EOF\nit\'s\nEOF\npnpm test; echo \'x\'' $'cat <<EOF\na"b\nEOF\npnpm test "x"' \
   $'echo "a <<b"\npnpm test' $'git commit -m "use x<<y"\npnpm test' $'echo $((1<<2))\npnpm test' \
   $'echo $((1<<x))\npnpm test' $'x=$(( a << b ))\nnpm ci' \
-  'n=$(( $(pnpm test 2>&1 | grep -c FAIL) + 0 ))'; do
+  $'# Don\'t build yet\ncd \'my app\' && pnpm install' '[[ $x == #* ]]; pnpm test' 'n=$(( $(pnpm test 2>&1 | grep -c FAIL) + 0 ))'; do
   OUT=$(fire "$c")
   assert "deny outside heredoc body: ${c//$'\n'/ / }" 'grep -qF "$WRAP" <<<"$OUT"'
 done
@@ -317,6 +317,40 @@ PLUGIN_OUT=$(jq -n '{tool_input: {command: "pnpm test"}}' | bash "$AIKIT/workflo
   jq -r '.hookSpecificOutput.permissionDecisionReason // empty')
 assert "plugin path resolves the wrapper in bin/" \
   'grep -qF "$AIKIT/workflow/bin/ai-kit-heavy-run.sh pnpm test" <<<"$PLUGIN_OUT"'
+
+echo "=== heavy-run: disk search ==="
+# section: heavy-run-disk-search
+for c in 'find /' 'find / -name a.php' 'find ~ -name a' 'find ~/ -name a' 'find $HOME -name a' 'find "$HOME" -name a' \
+  'find ${HOME}/ -name a' 'find "${HOME}" -name a' 'find /Users -name a' 'find /Users/ -name a' 'find /Users/name -name a' \
+  'find /Users/name/ -name a' 'find /home -name a' 'find /home/name -name a' 'find . / -name a' 'find ~/x ~ -name a' \
+  'find -L / -name a' 'find -H -x / -name a' 'find -P -E / -name a' 'find -LE / -name a' 'find -- / -name a' \
+  'find / -maxdepth 4 -name a' 'find / -maxdepth 12 -name a' 'find / -name a # -maxdepth 2' \
+  'find / -path /proc -prune -o -type f -name "a.php" -print' '/usr/bin/find / -name a' 'cd x && find / -name a' \
+  'ls x 2>&1 | head; f=$(find / -name a.php -path "*b*" 2>/dev/null | head -1); echo $f' \
+  'cat ~/.a/b.md 2>/dev/null || find / -name b.md 2>/dev/null | head -1 | xargs cat' \
+  "sh -c 'find / -name a'" 'bash -lc "cd x; find ~ -name a"' 'sudo find / -name a' 'nice -n 10 find / -name a' \
+  'timeout 60 find / -name a' 'timeout -k 5 60 find / -name a' 'env A=1 find / -name a' 'sudo -u x find / -name a' \
+  $'ls # note\nfind / -name a' $'ls # a; b\nfind / -name a'; do
+  OUT=$(fire "$c")
+  assert "deny disk search: ${c//$'\n'/ / }" '[[ $OUT == "disk-search: "* ]]'
+done
+assert "disk search denial names the reason and the cheaper searches" \
+  'grep -q "several cores.*disk images.*queue" <<<"$OUT" && grep -q "project.*mdfind -name.*-maxdepth 3" <<<"$OUT"'
+for c in 'find . -name a' 'find -name a' 'find ~/.claude/rules/ai-kit/ -name "*.md"' 'find ~/Sites/x -name a' 'find $HOME/x -name a' \
+  'find /opt -name a' 'find /Users/name/x -name a' 'find / -maxdepth 3 -name a' 'find ~ -maxdepth 1' \
+  'find . -path / -prune -o -print' 'find . -newer /' 'find . -name a # not /' \
+  'pkill -f "find / -name a.py"' "echo 'find / -name a'" 'git commit -m "x; find / -name a"' 'grep -rn "find /" .' \
+  "grep 'f=\"\$(find / -name a)\"' x" 'echo "x \$(find / -name a)"' '# find / -name a' 'command -v find /' \
+  $'cat <<\'EOF\' >x\nfind / -name a\nEOF' $'git commit -m "$(cat <<\'EOF\'\nfix: x\n\nfind / -name a\nEOF\n)"' \
+  $'cat <<\'EOF\' > s.sh\nf="$(find / -name a)"\nEOF' \
+  $'gh issue create --body "$(cat <<\'EOF\'\nx\n\nf="$(find / -name a)"\nEOF\n)"' 'echo "$(date); find / is slow"' \
+  'ssh h "x=$(whoami); find / -name a"' 'ssh h "cd $(pwd) && find / -name a"' 'docker exec c sh -c "echo $(id -u); find / -name a"' \
+  $'ssh host <<\'EOF\'\nfind / -name a\nEOF' "ssh host 'find / -name a'" 'ssh host find / -name a' \
+  "ssh host 'f=\"\$(find / -name a)\"'" 'docker exec x find / -name a' "docker exec x sh -c 'find / -name a'" \
+  'docker run --rm x find / -name a'; do
+  OUT=$(fire "$c")
+  assert "allow search: ${c//$'\n'/ / }" '[ -z "$OUT" ]'
+done
 
 echo "=== heavy-run: plugin delivery ==="
 # section: heavy-run-plugin

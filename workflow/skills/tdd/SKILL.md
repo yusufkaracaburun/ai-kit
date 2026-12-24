@@ -110,7 +110,7 @@ Rules:
 
 ### 4. Refactor
 
-After all tests pass, look for refactor candidates (the tdd skill's `refactoring.md` in the ai-kit plugin):
+After all tests pass, look for refactor candidates (`~/.config/ai-kit/plugin-current/skills/tdd/refactoring.md`):
 
 - [ ] Extract duplication
 - [ ] Merge tests of this change that repeat the same setup and action; every assertion stays. A regression test and a permission, tenant, money or date rule keep their own named case
