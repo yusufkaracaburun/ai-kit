@@ -104,7 +104,7 @@ chore(idea): capture #<N> in roadmap
 Single-line report, once the commit lands:
 
 ```
-Captured: <issue URL> + docs/roadmap.md § <section>.
+Captured: <the idea in plain words>, <issue URL> + docs/roadmap.md § <section>.
 ```
 
 ### Decisions baked in (Idea mode)

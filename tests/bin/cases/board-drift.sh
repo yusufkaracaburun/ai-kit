@@ -62,7 +62,8 @@ CARDS='{
   "10":{"title":"Import table","column":"Backlog"}, "11":{"title":"Export","column":"Next"},
   "12":{"title":"No column"}, "13":{"title":"Loose","absent":true},
   "14":{"title":"In review","column":"Blocked"}, "15":{"title":"Shipped","column":"Backlog","state":"CLOSED"},
-  "16":{"title":"Hidden backlog","column":"Backlog","hidden":true}, "17":{"title":"Hidden next","column":"Next","hidden":true}}'
+  "16":{"title":"Hidden backlog","column":"Backlog","hidden":true}, "17":{"title":"Hidden next","column":"Next","hidden":true},
+  "18":{"title":"Finished","column":"Next"}, "19":{"title":"Rest is planned","column":"Next"}}'
 world() {
   local none='[]' one='["PVT_a"]'
   jq -n --arg b "$1" --argjson o "${2:-$none}" --argjson boards "${3:-$one}" --argjson c "$CARDS" \
@@ -79,16 +80,20 @@ drift() {
 
 echo "=== board-drift: merged pull requests ==="
 # section: board-drift-merged
-world $'Refs #10, #11 and closes #12\n- closes #13\n* **Fixes** https://github.com/acme/demo/issues/16\n1. resolves acme/demo#17\nRefs #14\nCloses #15'
+world $'Refs #10, #11, #12 and closes #18, refs #19\n- refs #13\n* **Fixes** https://github.com/acme/demo/issues/16\n1. resolves acme/demo#17\nRefs #14\nCloses #15'
 drift
-assert "one line per card with number, title, column and evidence" '[ "$OUT" = "#10 \"Import table\" (Backlog): merged PR #40
-#11 \"Export\" (Next): merged PR #40
+assert "one line per card with number, title, column and evidence, none for a card on Next that is only named with refs" '[ "$OUT" = "#10 \"Import table\" (Backlog): merged PR #40
 #12 \"No column\" (no status): merged PR #40
 #13 \"Loose\" (not on the board): merged PR #40
 #16 \"Hidden backlog\" (Backlog): merged PR #40
-#17 \"Hidden next\" (Next): merged PR #40" ] && [ "$RC" -eq 0 ] && [ -z "$ERR" ]'
+#17 \"Hidden next\" (Next): merged PR #40
+#18 \"Finished\" (Next): merged PR #40" ] && [ "$RC" -eq 0 ] && [ -z "$ERR" ]'
 assert "three calls to GitHub, none of them a write" '[ "$(wc -l <<<"$CALLS")" -eq 3 ] && ! grep -q mutation <<<"$CALLS"'
 assert "the search asks for the last 7 days" 'grep -qE "is:merged merged:>=20[0-9-]{8}T" <<<"$CALLS"'
+world "Refs #11"
+jq '.merged += [{number: 41, body: "Closes #11"}]' "$TMP/board.json" >"$TMP/w.json" && mv "$TMP/w.json" "$TMP/board.json"
+drift
+assert "a card on Next is listed once one of its pull requests closes it" '[ "$OUT" = "#11 \"Export\" (Next): merged PR #40, merged PR #41" ]'
 world $'This also closes #10.\nSee #11\nRefs other/app#12\n<!--\nCloses #13\n-->\n```\nCloses #10\n```\n## Out of scope\n- Refs #11\n### Later\nText\n\n**Out of scope:**\nCloses #16\n\nBuiten scope\n- refs #17'
 drift
 assert "mid-line, see, other repo, comment, code and out-of-scope mentions do not count" '[ -z "$OUT$ERR" ] && [ "$RC" -eq 0 ]'
@@ -106,7 +111,7 @@ echo "=== board-drift: two boards, the one ai-kit-issue-meta.sh would move the c
 # section: board-drift-two-boards
 CARDS='{"10":{"title":"In step","on":{"PVT_a":"Backlog","PVT_b":"Doing"}}, "11":{"title":"Behind","on":{"PVT_a":"Doing","PVT_b":"Backlog"}},
   "12":{"title":"Only on a","on":{"PVT_a":"Next"}}, "13":{"title":"Hidden","hidden":true,"on":{"PVT_a":"Backlog","PVT_b":"Doing"}}}'
-world "Refs #10, #11, #12, #13" '[]' '["PVT_a","PVT_b"]'
+world "Refs #10, #11, #13, closes #12" '[]' '["PVT_a","PVT_b"]'
 jq '.newest = [["PVT_a"],["PVT_b"],["PVT_a","PVT_b"],["PVT_b"]]' "$TMP/board.json" >"$TMP/w.json" && mv "$TMP/w.json" "$TMP/board.json"
 drift
 assert "the board most newest issues are on gives the column, else the only board of the card" '[ "$(grep "^#" <<<"$OUT")" = "#11 \"Behind\" (Backlog): merged PR #40

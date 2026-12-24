@@ -70,7 +70,7 @@ Query the issue tracker and present three buckets, oldest first:
 2. **`needs-triage`** — evaluation in progress.
 3. **`needs-info` with reporter activity since the last triage notes** — needs re-evaluation.
 
-Show counts and a one-line summary per issue. Let the maintainer pick.
+Show counts and a table: per issue in plain words what it is and why it matters, then its state, with the number in its own column. Let the maintainer pick.
 
 ## Triage a specific issue
 

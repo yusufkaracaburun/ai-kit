@@ -253,21 +253,26 @@ def drift(directory, slug, claim_script):
     boards = Boards(slug, repo, directory)
     if not boards.ids():
         sys.exit(3)
-    evidence = {}
+    evidence, strong = {}, set()
     for pull in sorted(pulls, key=lambda p: p["number"]):
         for line in scoped_lines(pull["body"]):
             match = NAMED.match(line)
-            for issue in issues(match[1], slug) if match else ():
-                if issue[0] == slug:
-                    evidence.setdefault(issue[1], []).append(f"merged PR #{pull['number']}")
+            # A keyword holds for the numbers after it, up to the next keyword.
+            for part in re.split(rf"(?={KEYWORD}:?\s)", match[0], flags=re.I) if match else ():
+                for number in (n for s, n in issues(part, slug) if s == slug):
+                    evidence.setdefault(number, []).append(f"merged PR #{pull['number']}")
+                    if not part.lower().startswith("refs"):
+                        strong.add(number)
     trees = list(worktrees(directory))
     for name, branch in trees[1:]:
         for kind, text in (("worktree", name), ("branch", branch)):
             for number in IN_NAME.findall(text):
                 evidence.setdefault(int(number), []).append(f"{kind} {text}")
+                strong.add(int(number))
 
     for _, number, title, column in open_cards({(slug, n) for n in evidence}, {slug: boards}):
-        if column in ("Backlog", "Next", UNSET, ABSENT):
+        # refs alone means a part landed; the rest may be on Next on purpose.
+        if column in ("Backlog", UNSET, ABSENT) or column == "Next" and number in strong:
             print(f"#{number} {title} ({column}): {', '.join(dict.fromkeys(evidence[number]))}")
 
     active = claimed(claim_script, directory)

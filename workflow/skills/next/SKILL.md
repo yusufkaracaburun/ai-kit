@@ -22,6 +22,8 @@ $AI_KIT_ROOT/bin/ai-kit-next.sh [PATH] [--limit N] [--no-gh] [--no-roadmap] [--j
 - `--no-gh` if offline or no remote.
 - `--json` for machine-readable output (when chaining into another tool).
 
+Do not paste the output as the answer. Reply with a table in the same order: first in plain words what each item is and why it matters, then its state and what is needed from the user, with the ticket number in its own column.
+
 ## Scoring (deterministic)
 
 | Signal | Score |

@@ -8,6 +8,7 @@
 #   - a pull request merged in the last 7 days names on a line that starts with
 #     closes, fixes, resolves or refs, outside an "Out of scope" section, or
 #   - a linked worktree or its branch names (i12-table, issue-12, 12-table).
+# A card on Next that is only named with refs is left out: its rest is planned.
 # Then one line with the cards on Doing that no live session claims and no
 # worktree or open pull request names; cards with sub-issues are left out.
 #

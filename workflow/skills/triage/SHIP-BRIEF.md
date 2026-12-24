@@ -69,4 +69,4 @@ Skills that hand off to it: `to-prd` (Idea mode), `autonomous`, `harvest`, `diag
 <step, exact command, the failing output's decisive line>   (omit when nothing stopped)
 ```
 
-After a deploy, the session reports to the user: status block, release stamp, a table of the PRs that went live, 2-3 bullets (migrations, smoke, errors with an honest caveat when the evidence is thin, disk and workers), then the open-cards table for what comes next. Each dependent peer gets the stamp and the smoke result in one message.
+After a deploy, the session reports to the user: status block, release stamp, a table of the PRs that went live (in plain words what each is and why it matters, then its state, the number in its own column), 2-3 bullets (migrations, smoke, errors with an honest caveat when the evidence is thin, disk and workers), then the open cards in the same table form, with what is needed from the user. Each dependent peer gets the stamp and the smoke result in one message.

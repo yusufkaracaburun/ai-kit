@@ -232,9 +232,10 @@ bash "${CLAUDE_PLUGIN_ROOT}/bin/ai-kit-docs-sync-nudge.sh" "<project_path>" --co
 Show its output to the user verbatim in your reply; the user does not see the
 tool result. Silent when nothing applies.
 
-Then list the cards whose column on the project board does not match the work,
-and show the list the same way. Leave out a note that there is no project board
-or no github.com origin:
+Then list the cards whose column on the project board does not match the work.
+Show them to the user as a table: first in plain words what each card is and why
+it matters, then its column and the evidence, with the ticket number in its own
+column. Leave out a note that there is no project board or no github.com origin:
 
 ```bash
 bash "${CLAUDE_PLUGIN_ROOT}/bin/ai-kit-board-drift.sh" "<project_path>"
