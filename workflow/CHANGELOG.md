@@ -1,5 +1,22 @@
 # Changelog
 
+## 2.52.0 — 2026-12-26
+
+A new session can pick up the work of a crashed one, and ending a session no longer closes desktop apps.
+
+### Added
+- When a session ends without a release, a crash for example, the next session in the same project lists it at start: its last status, and the agents that had not handed back. `ai-kit-claim.sh pickup <id>` shows the whole record, `ai-kit-claim.sh ended` the list, and `/ai:resume` compares it with the last memo. Records live in `~/.config/ai-kit/sessions/`, readable only by the user, and go after 7 days (#414).
+
+### Changed
+- A lead-guard denial starts with the rejected part of the command and the way forward. What it allows or denies is the same (#415).
+- The builder agent writes logs to a folder of its own and proves a failing test in a copy, never in the working tree (#415).
+- When many sessions are live, the start text points to the coordination rule file instead of repeating it, so the host no longer cuts it off (#414).
+
+### Fixed
+- The `session-reap` hook leaves apps in `/Applications` and `~/Applications` running, such as Docker Desktop started from a session. Known side effect: an orphaned server on a runtime inside an app bundle, such as Xcode's `python3`, stays too (#417).
+- The search hint fires only when a search tool is the command itself, not when a commit message or issue text names one (#415).
+- `ai-kit-issue-meta.sh` moves cards on a board with GitHub's default columns: Doing goes to In Progress, Backlog and Next to Todo. A column name with a space works as a quoted argument (#377).
+
 ## 2.51.2 — 2026-12-24
 
 Light runs no longer hold up the whole heavy-run queue, and rebuilding a live site now checks every old URL.
