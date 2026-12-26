@@ -137,9 +137,10 @@ Bundled (via `workflow/.claude-plugin/plugin.json`):
   checks are off unless the marker has `branches.issue_card_hook` = `wired`
   (`write-setup-marker.sh --issue-card-hook=wired`) and the repo has `.md`
   templates. The board step runs in every repo: each github.com issue URL a
-  create prints on its own line goes on that repo's board in Backlog, unless it
-  is already on a board; no board or a failed add is a message to the agent
-  with the issue URL. It adds no new hook event, so `/reload-plugins` picks it up.
+  create prints on its own line goes on that repo's board in Backlog (Todo on a
+  board without it), unless it is already on a board; no board or a failed add
+  is a message to the agent with the issue URL. It adds no new hook event, so
+  `/reload-plugins` picks it up.
 - The brief-gate hook (`workflow/bin/hooks/brief-gate.sh`, PreToolUse on
   `Agent` and `Task`, `role=lead` sessions only). Denies a brief without its
   required blocks (ADR-0021). In a github.com repo a build or design brief also

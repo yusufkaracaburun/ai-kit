@@ -11,6 +11,7 @@
 # A card on Next that is only named with refs is left out: its rest is planned.
 # Then one line with the cards on Doing that no live session claims and no
 # worktree or open pull request names; cards with sub-issues are left out.
+# On a board without those columns Todo counts as Next and In Progress as Doing.
 #
 # Reads only, about 3 calls to GitHub (lib/board.py). Prints nothing when all
 # is in step. Without gh, a github.com origin or a board, or when GitHub cannot

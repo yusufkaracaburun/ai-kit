@@ -444,15 +444,46 @@ case "$tool" in
   *) exit 0 ;;
 esac
 
-msg="lead-guard: this session is lead (claim role=lead). The lead dispatches, coordinates and ships, it never makes work. $tool is work: hand it to a subagent (ai:builder for code, ai:designer for Paper designs and UI, general-purpose for CLI, browser and store consoles; the subagent default model applies; pass model only when another one fits the task). The lead keeps file reads, status commands, MCP reads, screenshots, peer messages, claims, memos, .claude/settings*.json edits, CONTEXT.md, docs/decisions.md, docs/roadmap.md, docs/adr/*.md and tracked CHANGELOG.md edits, git add of literal files, git commit of the staged tree (no -a, --amend or paths), git push without force or delete, git worktree remove and git branch -d without force, gh issue create/edit/comment/close/reopen (also behind env -u), gh api sub-issue adds, open -a <browser> <url or .html>, php artisan route:list/migrate:status/about, wrangler d1 execute with one SELECT, .agents/research/<topic>/*.md notes, gh pr create and gh pr merge (no --delete-branch or --admin), board moves through ai-kit-issue-meta.sh, one test case file (bash tests/bin/cases/<name>.sh), shellcheck and the release script, and in any project one test file (vitest run, jest, pest, phpunit, php artisan test, flutter test --no-pub, dart test), a lint or type check (eslint without --fix, tsc --noEmit, prettier --check, pint --test, phpstan analyse, dart or flutter analyze, a lint or typecheck script) and a release (gh release create, git tag, release-it). Code, tests, rules, skills, the full suite, end-to-end runs, builds, installs, heavy runs and deploy commands stay work; browser actions and package runners count as work. Not the lead for this repo? \`ai-kit-claim.sh set role=build\`."
-[ "$tool" = Bash ] && msg+=" Writing a memo or temp file (.agents/memory, .planning, ~/.claude, ~/.claude-hazarfan/projects/*/memory, /tmp, <repo>/_temp)? Redirects, mkdir, touch, sed -i, cp and rm pass there with literal paths (\$HOME, \$TMPDIR and ~ resolve, recursive rm in temp dirs only; a VAR=path set earlier in the call resolves for all but cp and rm; any sed -i or perl -pi script on one memo file); or use the Write tool. Issue text: --body-file. Every segment of a compound command must pass."
+# 0 when the segment passes once its shell variables hold a literal path. $vars:
+# the VAR=path lines before it; an unknown one becomes a temp path.
+# shortcut: a variable test file (`vitest run "$f"`) is not seen; try a file of the project if leads ask.
+variable_is_cause() {
+  local literal
+  literal="$(perl -e 'my ($seg, $vars) = @ARGV;
+    my %v = $vars =~ /^(\w+)=["\x27]?([^"\x27\n]*)/mg;
+    $seg =~ s#\$(?!\{?(?:HOME|TMPDIR)\b)(?:\{(\w+)[^}]*\}|(\w+))#$v{$1 // $2} // "/tmp/ai-kit-literal"#ge;
+    print $seg' "$1" "$vars" 2>/dev/null)"
+  [ -n "$literal" ] && [ "$literal" != "$1" ] || return 1
+  judge "$literal" || return 0
+  # git add takes only files that exist
+  [[ $1 =~ (^|[[:space:]/])git[[:space:]].*add[[:space:]] ]] || return 1
+  literal="$(perl -e 'my ($seg, $dir, $file) = @ARGV;
+    $seg =~ s{(\s-C\s+)\S*\$\S*}{$1$dir};
+    $seg =~ s{\S*\$\S*}{$file}g;
+    print $seg' "$1" "$cwd" "$HOOK_DIR/lead-guard.sh" 2>/dev/null)"
+  [ -n "$literal" ] && ! judge "$literal"
+}
+
+# rejected <kind> <text>: the opening of the message, the rejected part and what to do about it
+rejected() {
+  local text="${2//[[:cntrl:]\`]/ }"
+  local kill_re='^([A-Za-z_][A-Za-z0-9_]*=[^[:space:]]*[[:space:]]+)*([^[:space:]]*/)?(kill|pkill|killall)([[:space:]]|$)'
+  if [[ $2 =~ $kill_re ]]; then
+    way="Stopping your own background task? Use TaskStop with its task id. Else hand it to a subagent."
+  elif [ "${#2}" -le 2000 ] && variable_is_cause "$2"; then
+    way="The guard cannot read a shell variable here: use a literal path."
+  fi
+  [ "${#text}" -gt 80 ] && text="${text:0:77}..."
+  what="Rejected $1: \`$text\` is work."
+}
+
+what="$tool is work." vars=""
+way="Hand it to a subagent: ai:builder for code, ai:designer for Paper designs and UI, general-purpose for CLI, browser and store consoles."
 # bash 3.2 splits a long command in seconds, and a hook that times out allows
 if [ "${why:-}" = unreadable ]; then
-  msg+=" A command substitution in the call could not be read (unclosed, a case, or more than 8), so the call counts as work."
+  what="A command substitution in the call could not be read (unclosed, a case, or more than 8), so the call counts as work."
 elif [ -n "${why:-}" ]; then
-  why="${why//[[:cntrl:]\`]/ }"
-  [ "${#why}" -gt 80 ] && why="${why:0:77}..."
-  msg+=" Rejected command substitution: \`$why\` is work."
+  rejected "command substitution" "$why"
 elif [ "$tool" = Bash ] && [ "${#cmd}" -le 2000 ]; then
   segs="${cmd//&&/$'\n'}"; segs="${segs//||/$'\n'}"; segs="${segs//[;|]/$'\n'}"
   # ~37 ms a segment, and a hook that times out allows: look at the first 30 only
@@ -460,15 +491,15 @@ elif [ "$tool" = Bash ] && [ "${#cmd}" -le 2000 ]; then
   while IFS= read -r seg && [ $((n += 1)) -le 30 ]; do
     seg="${seg#"${seg%%[![:space:]]*}"}"; seg="${seg%"${seg##*[![:space:]]}"}"
     [ -n "$seg" ] || continue
-    judge "$seg" || continue
-    kill_re='^([A-Za-z_][A-Za-z0-9_]*=[^[:space:]]*[[:space:]]+)*([^[:space:]]*/)?(kill|pkill|killall)([[:space:]]|$)'
-    hint=""
-    [[ $seg =~ $kill_re ]] && hint=" Stopping your own background task? Use TaskStop with its task id."
-    seg="${seg//[[:cntrl:]\`]/ }"
-    [ "${#seg}" -gt 80 ] && seg="${seg:0:77}..."
-    msg+=" Rejected segment: \`$seg\` is work.$hint"
+    if [[ $seg =~ ^[A-Za-z_][A-Za-z0-9_]*=[^[:space:]]*$ ]]; then vars+="$seg"$'\n'; fi
+    judge "$vars$seg" || continue
+    rejected segment "$seg"
     break
   done <<<"$segs"
 fi
+
+msg="lead-guard: $what $way This session is lead (claim role=lead) and never makes work. It keeps: reads, status commands, MCP reads, screenshots, peer messages, claims, memos; edits to .claude/settings*.json, CONTEXT.md, docs/decisions.md, docs/roadmap.md, docs/adr/*.md, .agents/research/<topic>/*.md and a tracked CHANGELOG.md; git add of literal files, git commit of the staged tree (no -a, --amend or paths), git push without force or delete, git worktree remove and git branch -d without force, git tag; gh issue create/edit/comment/close/reopen (also behind env -u), gh api sub-issue adds, ai-kit-issue-meta.sh, gh pr create, gh pr merge (no --delete-branch or --admin), gh release create, release-it, the release script; open -a <browser> <url or .html>, php artisan route:list/migrate:status/about, wrangler d1 execute with one SELECT; one test case file (bash tests/bin/cases/<name>.sh) or one test file (vitest run, jest, pest, phpunit, php artisan test, flutter test --no-pub, dart test); shellcheck, eslint without --fix, tsc --noEmit, prettier --check, pint --test, phpstan analyse, dart or flutter analyze, a lint or typecheck script. Work: code, tests, rules, skills, the full suite, end-to-end runs, builds, installs, heavy runs, deploys; browser actions and package runners count as work."
+[ "$tool" = Bash ] && msg+=" Bash writes to memo and temp dirs (.agents/memory, .planning, ~/.claude, ~/.claude-hazarfan/projects/*/memory, /tmp, <repo>/_temp): redirect, mkdir, touch, sed -i, cp, rm with literal paths (\$HOME, \$TMPDIR and ~ resolve, a VAR=path set earlier in the call too except in cp and rm; recursive rm in temp dirs only; any sed -i or perl -pi script on one memo file), or the Write tool. Issue text: --body-file. Every segment must pass."
+msg+=" Not the lead for this repo? \`ai-kit-claim.sh set role=build\`."
 
 deny "$msg"

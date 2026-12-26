@@ -101,11 +101,18 @@ world $'## Out of scope\n- Refs #11\n\n## Issues\nRefs #10'
 drift
 assert "a heading after Out of scope counts again" '[ "$OUT" = "#10 \"Import table\" (Backlog): merged PR #40" ]'
 
-CARDS='{"16":{"title":"Hidden","column":"Todo","hidden":true},"18":{"title":"Seen","column":"Todo"}}'
-world $'Refs #16, #18'
+CARDS='{"16":{"title":"Hidden","column":"Todo","hidden":true},"18":{"title":"Seen","column":"Todo"},"19":{"title":"Planned","column":"Todo"},
+  "20":{"title":"Idle","column":"In Progress"}}'
+world $'Closes #16, #18, refs #19'
 jq '.columns = ["Todo", "In Progress", "Done"]' "$TMP/board.json" >"$TMP/todo.json" && mv "$TMP/todo.json" "$TMP/board.json"
 drift
-assert "a board without Backlog and Next is left alone, and its Todo column is not read through" '[ -z "$OUT$ERR" ] && grep -qF -- "-status:Backlog,Todo" <<<"$CALLS"'
+assert "on a board without the kit's columns Todo counts as Next and In Progress as Doing" '[ "$(grep "^#" <<<"$OUT")" = "#16 \"Hidden\" (Todo): merged PR #40
+#18 \"Seen\" (Todo): merged PR #40" ] && grep -qF "1 (#20)" <<<"$OUT"'
+assert "its Todo column is not read through" 'grep -qF -- "-status:Backlog,Todo" <<<"$CALLS"'
+jq '.columns = ["Todo", "Backlog", "Next", "In Progress", "Doing"]' "$TMP/board.json" >"$TMP/todo.json" && mv "$TMP/todo.json" "$TMP/board.json"
+jq '.cards["18"].column = "Todo" | del(.cards["16"])' "$TMP/board.json" >"$TMP/todo.json" && mv "$TMP/todo.json" "$TMP/board.json"
+drift
+assert "beside the kit's own columns Todo and In Progress are left alone" '[ -z "$OUT$ERR" ]'
 
 echo "=== board-drift: two boards, the one ai-kit-issue-meta.sh would move the card on ==="
 # section: board-drift-two-boards

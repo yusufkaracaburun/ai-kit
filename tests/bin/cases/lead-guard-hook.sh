@@ -73,9 +73,12 @@ for k in "kill 123" "pkill -f vitest" "git status && killall node"; do
   assert "deny of '$k' points at TaskStop" 'grep -qF "Stopping your own background task? Use TaskStop with its task id." <<<"$OUT"'
 done
 OUT=$(bash_cmd "git status && git push -f origin main && git log")
-assert "compound deny quotes the rejected segment" 'grep -qF "Rejected segment: \`git push -f origin main\`" <<<"$OUT" && ! grep -qF "\`git status" <<<"$OUT"'
+assert "compound deny quotes the rejected segment" '[[ $OUT == "lead-guard: Rejected segment: \`git push -f origin main\` is work. Hand it to a subagent"* ]] && ! grep -qF "\`git status" <<<"$OUT"'
 OUT=$(bash_cmd 'git status && git push -f origin `git branch --show-current`')
-assert "quoted segment carries no backtick of its own" '[ "$(sed "s/.*Rejected segment: //" <<<"$OUT" | tr -cd "\`" | wc -c | tr -d " ")" -eq 2 ]'
+assert "quoted segment carries no backtick of its own" '[ "$(sed "s/.*Rejected segment: //; s/ is work\..*//" <<<"$OUT" | tr -cd "\`" | wc -c | tr -d " ")" -eq 2 ]'
+assert "the deny of that rejected push stays under 2000 characters" '[ "${#OUT}" -lt 2000 ]'
+OUT=$(fire lead1 Edit '{"file_path":"/repo/src/a.ts"}')
+assert "a file edit deny opens with the tool and the way forward" '[[ $OUT == "lead-guard: Edit is work. Hand it to a subagent"* ]]'
 NOJQ="$TMP_H/nojq"
 mkdir -p "$NOJQ"
 for t in bash cat awk sed tr grep git perl python3 dirname mktemp rm env head wc cut sort; do
@@ -255,6 +258,21 @@ git -C "$REPO" worktree add -q "$TMP_H/wt" 2>/dev/null
 git -C "$OUTSIDE" init -q
 ln -s "$REPO" "$SCRATCH/link"
 touch "$REPO/a.md" "$REPO/docs/b.md" "$SCRATCH/f"
+
+# a variable is blamed only when the segment passes with a literal in its place
+for c in 'mkdir -p $S/notes' 'cat a > ${S}/x' 'S=/tmp/a; rm $S/x' 'S=/tmp/a; mkdir $S/y; rm $S/x' 'bash -c "$CMD"' 'git add $W/a.ts' 'git -C $W add a.md' 'git -C "$W" commit -m x' 'echo "$(rm $S/x)"'; do
+  OUT=$(raw "$c")
+  assert "refused for its variable, so the deny says use a literal path: $c" '[[ $OUT == "lead-guard: Rejected "*" is work. "*"use a literal path"* ]] && [[ ${OUT%%use a literal path*} != *subagent* ]]'
+done
+assert "the last case names the substitution" '[[ $OUT == *"substitution: \`rm \$S/x\`"* ]]'
+OUT=$(raw 'S=/tmp/a; mkdir $S/y; git push -f')
+assert "a segment that passes through an earlier VAR=path is not the one blamed" '[[ $OUT == *"Rejected segment: \`git push -f\`"* ]]'
+OUT=$(raw 'echo "$(git push -f)"')
+assert "a rejected substitution opens the deny" '[[ $OUT == "lead-guard: Rejected command substitution: \`git push -f\` is work. Hand it"* ]]'
+for c in 'git reset --hard $REV' '$S/run-all.sh' 'S=/repo; mkdir $S/x' 'rm -rf $HOME/src' 'git add -A $W'; do
+  OUT=$(raw "$c")
+  assert "work with or without a variable gets no literal-path advice: $c" '[[ $OUT == "lead-guard: Rejected segment: "*" is work. Hand it to a subagent"* ]]'
+done
 
 # writes through Bash inside the memo and temp dirs
 ok "echo x > $SCRATCH/f"

@@ -41,6 +41,19 @@ for c in "grep -rn foo src/" "grep -Rin foo ."; do
   assert "sweep fires: $c" '[ -n "$OUT" ]'
 done
 
+bash_fire() { fire "$TMP_H" "$(jq -n --arg c "$1" '{tool_name: "Bash", tool_input: {command: $c}}')"; }
+for c in "git log --flag x" "echo back again" "echo 'use rg here'" 'git commit -m "find the ag word; rg x"' \
+  $'cat <<EOF\nrg pattern\nfind .\ngrep -r x .\nEOF' "command -v rg" "echo grep -r foo" "cat docs/ack notes" \
+  "gh issue create --title x --body 'use \`rg\` here'" "git commit -m 'docs: say \`rg foo\` is slow'" \
+  'git commit -m "docs: say \`find\` is slow"' $'cat <<\'EOF\'\nUse `rg` or `find`\nEOF'; do
+  OUT=$(bash_fire "$c")
+  assert "no search command, silent: ${c//$'\n'/ }" '[ -z "$OUT" ]'
+done
+for c in "ls; find . -name x" "cd src && ag foo" 'x=$(fd foo)' 'x=`rg foo`' 'echo `rg foo`' "X=1 timeout 5 /usr/bin/rg foo" $'ls\nack foo' "ls | xargs grep -rn foo"; do
+  OUT=$(bash_fire "$c")
+  assert "a search command in the call fires: ${c//$'\n'/ }" '[ -n "$OUT" ]'
+done
+
 OUT=$(fire "$TMP_H" '{"tool_name":"Bash","tool_input":{"command":"ls -la"}}')
 assert "bash ls silent" '[ -z "$OUT" ]'
 
@@ -72,7 +85,7 @@ OUT=$(fire "$TMP_H" '{"tool_name":"Grep","tool_input":{"pattern":"x"}}')
 assert "graph present -> graphify message" 'grep -q "graphify query" <<<"$OUT"'
 rm -rf "$TMP_H"
 
-echo "=== search-delegation-check: graphify hint once per session ==="
+echo "=== search-delegation-check: hint once per session ==="
 GH=$(mktemp -d)
 echo '{"branches": {}}' > "$GH/.ai-kit-setup"
 mkdir -p "$GH/graphify-out"
@@ -84,14 +97,21 @@ gfire() {
 }
 OUT=$(gfire s1 "jq . x.json")
 assert "non-search command gets no graphify hint" '! grep -q "graphify query" <<<"$OUT"'
+gfire s1 "git commit -m 'docs: say \`find\` is slow'" >/dev/null
 OUT=$(gfire s1 "grep -rn foo .")
-assert "first sweep in session gets graphify hint" 'grep -q "graphify query" <<<"$OUT"'
+assert "first sweep in session gets graphify hint, also after prose that names a search tool" 'grep -q "graphify query" <<<"$OUT"'
 OUT=$(gfire s1 "grep -rn foo .")
 assert "second sweep in same session gets no graphify hint" '! grep -q "graphify query" <<<"$OUT"'
 OUT=$(gfire s2 "grep -rn foo .")
 assert "new session gets graphify hint again" 'grep -q "graphify query" <<<"$OUT"'
+mv "$GH/graphify-out" "$GH/graph-off"
+OUT=$(gfire s3 "grep -rn foo .")
+assert "without a graph the first sweep in a session gets the hint" 'grep -q "sub-agent" <<<"$OUT"'
+OUT=$(gfire s3 "find . -name x")
+assert "without a graph the second sweep in that session gets none" '[ -z "$OUT" ]'
+mv "$GH/graph-off" "$GH/graphify-out"
 GOUT=$(mktemp -d)
-mkdir -p "$GOUT/tmp/ai-kit-graphify-hint-x"
+mkdir -p "$GOUT/tmp/ai-kit-search-hint-x"
 TMPDIR="$GOUT/tmp" fire "$GH" '{"tool_name":"Bash","session_id":"x/../../escaped","tool_input":{"command":"grep -rn foo ."}}' >/dev/null
 assert "session_id with ../ writes no file outside TMPDIR" '[ ! -e "$GOUT/escaped" ]'
 rm -rf "$GH" "$GTMP" "$GOUT"

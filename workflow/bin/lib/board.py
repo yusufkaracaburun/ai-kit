@@ -26,6 +26,8 @@ NAMED = re.compile(
 # i2078-table, issue-2078, 2078-x; not a date such as 2026-12-23.
 IN_NAME = re.compile(r"(?:^|/)(?:i|issue-?)?(?!\d{4}-\d\d-\d\d)(\d+)(?=-|$)", re.I)
 UNSET, ABSENT = "no status", "not on the board"
+# GitHub's default columns, for a board that lacks the kit's own. Blocked has none.
+STAND_IN = {"Backlog": "Todo", "Next": "Todo", "Doing": "In Progress"}
 
 
 class Unavailable(Exception):
@@ -66,18 +68,31 @@ def columns(project):
     return {o["name"] for o in ((project or {}).get("field") or {}).get("options") or []}
 
 
+def own_name(status, names):
+    """The column that stands for the kit's status on a board with these column names."""
+    return status if status in names else STAND_IN.get(status, status)
+
+
+def kit_name(column):
+    """The kit's status a column stands for, the name itself when it is no stand-in. Todo stands for both Backlog
+    and Next; it reads as Backlog, the first in STAND_IN, because a card there may still need triage."""
+    return next((status for status, name in STAND_IN.items() if name == column), column)
+
+
 def choose_board(repo, issue, status):
     """The id of the board a card of this repo belongs on, "" when there is none: the board the issue is on,
     else the one most of the newest open issues are on, else the only linked one. A board known to lack the
-    column named by status is passed over while another one is left."""
+    column named by status and its stand-in is passed over while another one is left; one known to have the
+    column itself goes before a stand-in."""
     counts = Counter(p["id"] for n in nodes(repo, "issues") for p in nodes(n, "projectsV2"))
     own, linked = nodes(issue, "projectsV2"), nodes(repo, "projectsV2")
     known = {p.get("id"): columns(p)
              for p in [i.get("project") or {} for i in nodes(issue, "projectItems")] + own + linked if "field" in p}
     candidates = (sorted((p["id"] for p in own), key=lambda p: -counts[p]) + [p for p, _ in counts.most_common()]
                   + ([linked[0]["id"]] if len(linked) == 1 else []))
-    fits = [p for p in candidates if not status or status in known.get(p, {status})]
-    return (fits or candidates or [""])[0]
+    fits = [p for p in candidates if not status or p not in known or own_name(status, known[p]) in known[p]]
+    exact = [p for p in fits if status in known.get(p, ())] if fits and fits[0] in known else []
+    return (exact or fits or candidates or [""])[0]
 
 
 class Boards:
@@ -113,19 +128,18 @@ class Boards:
         return list(dict.fromkeys(found)) or [b for b in [self.of(None)] if b]
 
     def started(self, board):
-        """({number: (column, issue)} of the repo's open cards past the first column, name of that column).
+        """({number: (column, issue)} of the repo's open cards past the first column, its column names).
         The first column, Backlog or Todo, can hold hundreds of cards and is never read."""
         if board in self.read:
             return self.read[board]
-        found, first_column, after = {}, "Todo", ""
+        found, names, after = {}, set(), ""
         while True:
             project = graphql(
                 f"query{{node(id:{json.dumps(board)}){{... on ProjectV2{{{BOARD} items(first:100{after},"
                 f'query:"repo:{self.slug} is:open is:issue -status:Backlog,Todo"){{pageInfo{{hasNextPage endCursor}} '
                 f"nodes{{content{{... on Issue{{number subIssuesSummary{{total}} {OWN_BOARDS}}}}} {STATUS}}}}}}}}}}}"
             ).get("node") or {}
-            if "Backlog" in columns(project):
-                first_column = "Backlog"
+            names |= columns(project)
             for item in nodes(project, "items"):
                 card = item.get("content") or {}
                 if card.get("number"):
@@ -134,7 +148,7 @@ class Boards:
             if not page.get("hasNextPage"):
                 break
             after = f",after:{json.dumps(page['endCursor'])}"
-        self.read[board] = found, first_column
+        self.read[board] = found, names
         return self.read[board]
 
     def column(self, card):
@@ -148,8 +162,8 @@ class Boards:
         if all(p["id"] != board for p in nodes(card, "projectsV2")):
             return ABSENT
         # projectItems hides a card on a board of another owner; the board itself lists it.
-        found, first_column = self.started(board)
-        return found[card["number"]][0] if card["number"] in found else first_column
+        found, names = self.started(board)
+        return found[card["number"]][0] if card["number"] in found else own_name("Backlog", names)
 
 
 def quoted(title):
@@ -270,9 +284,10 @@ def drift(directory, slug, claim_script):
                 evidence.setdefault(int(number), []).append(f"{kind} {text}")
                 strong.add(int(number))
 
+    planned = {"Next"} | {own_name("Next", boards.started(board)[1]) for board in boards.ids()}
     for _, number, title, column in open_cards({(slug, n) for n in evidence}, {slug: boards}):
         # refs alone means a part landed; the rest may be on Next on purpose.
-        if column in ("Backlog", UNSET, ABSENT) or column == "Next" and number in strong:
+        if column in ("Backlog", UNSET, ABSENT) or column in planned and number in strong:
             print(f"#{number} {title} ({column}): {', '.join(dict.fromkeys(evidence[number]))}")
 
     active = claimed(claim_script, directory)
@@ -283,7 +298,7 @@ def drift(directory, slug, claim_script):
     for pull in nodes(repo, "pullRequests"):
         active |= {n for s, n in issues(f"{pull['title']}\n{pull['body']}", slug) if s == slug}
     idle = sorted(n for board in boards.ids() for n, (column, card) in boards.started(board)[0].items()
-                  if column == "Doing" and boards.of(card) == board and n not in active
+                  if column == own_name("Doing", boards.started(board)[1]) and boards.of(card) == board and n not in active
                   and not (card.get("subIssuesSummary") or {}).get("total"))
     if idle:
         print(f"On Doing without a live session, worktree or open PR: {len(idle)} ({', '.join(f'#{n}' for n in idle)}). "
