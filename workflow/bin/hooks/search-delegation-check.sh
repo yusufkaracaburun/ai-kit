@@ -9,7 +9,8 @@
 #
 # Fires on WIDE sweeps only — never on a narrow lookup:
 #
-#   Bash  — command contains rg / ripgrep / find / fd / ack / ag, or a recursive grep
+#   Bash  — a command in the call is rg / ripgrep / find / fd / ack / ag, or a
+#           recursive grep; quoted text and heredoc bodies are not commands
 #   Grep  — no `path` (or path is the project root) → searches the whole repo
 #   Glob  — same
 #
@@ -18,18 +19,18 @@
 # on every one of the 20-30 Grep calls in a session and cost more context than
 # it saves.
 #
-# Two messages, mutually exclusive:
+# One hint per session (marker in $TMPDIR keyed by session_id), out of two:
 #
 #   1. graphify-out/graph.json present → point at `graphify query`, which
-#      returns a scoped subgraph instead of raw matches. Once per session
-#      (marker in $TMPDIR keyed by session_id).
+#      returns a scoped subgraph instead of raw matches.
 #   2. Otherwise → point at a sub-agent (Explore / ai:explore, plus
 #      cavecrew-investigator when the caveman plugin is enabled), so the raw
 #      output lands in the sub-agent's context, not this one.
 #
 # Silent inside a subagent (agent_id set): it is already the delegate.
 #
-# Advisory only: emits additionalContext, never blocks, always exits 0.
+# Advisory only: emits additionalContext, never blocks, always exits 0. Silent
+# on Bash without perl, which splits the call.
 #
 # Wired for the plugin in workflow/hooks/hooks.json.
 
@@ -80,13 +81,17 @@ case "$tool" in
   Bash)
     cmd="$(read_field '.tool_input.command')"
     [ -z "$cmd" ] && exit 0
-    case "$cmd" in
-      *ripgrep*|*"rg "*|*"find "*|*"fd "*|*"ack "*|*"ag "*) wide=1 ;;
-    esac
+    command -v perl >/dev/null 2>&1 || exit 0
+    # shellcheck source=../lib/shell-mask.sh
+    . "$HOOK_DIR/../lib/shell-mask.sh" 2>/dev/null || exit 0
     # Plain grep is a sweep only when recursive; `cmd | grep x` or a grep on a
     # named file is a narrow lookup.
-    recursive_grep='(^|[^[:alnum:]_-])grep[[:space:]]([^|;&]*[[:space:]])?(-[[:alpha:]]*[rR][[:alpha:]]*|--recursive)([[:space:]]|$)'
-    [[ "$cmd" =~ $recursive_grep ]] && wide=1
+    sweep='^[[:space:]]*([^[:space:]]*/)?((rg|ripgrep|find|fd|ack|ag)|grep[[:space:]](.*[[:space:]])?(-[[:alpha:]]*[rR][[:alpha:]]*|--recursive))([[:space:]]|$)'
+    # shortcut: a sweep in "$(...)", in backticks inside double quotes or in `bash -c '...'` is quoted text here and stays silent; parse it if agents use that form.
+    while IFS= read -r seg; do
+      while [[ $seg =~ $SHELL_PREFIX_RE ]]; do seg="${BASH_REMATCH[3]}"; done
+      [[ $seg =~ $sweep ]] && { wide=1; break; }
+    done < <(mask_shell backtick <<<"$cmd" 2>/dev/null | tr ';&|()`' '\n')
     ;;
   Grep|Glob)
     # A wide sweep is one with no path narrowing. An explicit path means the
@@ -105,14 +110,14 @@ esac
 # ---------------------------------------------------------------------------
 # Pick the message.
 # ---------------------------------------------------------------------------
+sid="$(read_field '.session_id')"
+case "$sid" in */*|*..*) sid= ;; esac
+if [ -n "$sid" ]; then
+  seen="${TMPDIR:-/tmp}/ai-kit-search-hint-$sid"
+  [ -e "$seen" ] && exit 0
+  : >"$seen" 2>/dev/null || true
+fi
 if [ -f "$root/graphify-out/graph.json" ]; then
-  sid="$(read_field '.session_id')"
-  case "$sid" in */*|*..*) sid= ;; esac
-  if [ -n "$sid" ]; then
-    seen="${TMPDIR:-/tmp}/ai-kit-graphify-hint-$sid"
-    [ -e "$seen" ] && exit 0
-    : >"$seen" 2>/dev/null || true
-  fi
   msg="graphify: knowledge graph at graphify-out/. For focused questions, run \`graphify query \"<question>\"\` (scoped subgraph, usually much smaller than GRAPH_REPORT.md) instead of grepping raw files. Read GRAPH_REPORT.md only for broad architecture context."
 else
   agents="\`Explore\` or \`ai:explore\`"

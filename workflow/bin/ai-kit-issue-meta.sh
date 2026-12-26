@@ -14,7 +14,9 @@
 #   that clash with the column. Without --type only the card moves, plus an explicit
 #   --priority and the --parent link. Doing also moves
 #   the parent issue's card to Doing when it sits in Backlog or Next. A closed issue is
-#   not moved to Doing.
+#   not moved to Doing. On a board without the kit's own column, Todo stands in for
+#   Backlog and Next, and In Progress for Doing. Those two names and any other
+#   option name with a space are accepted as they are.
 # --only-unset: keeps the type and Status the issue already has, drops no label, and
 #   gives an issue without a Priority one, with or without --type.
 #
@@ -41,7 +43,8 @@ Usage: $0 <issue-number|issue-url> --type Epic|Story|Task|Bug [--priority Urgent
   --type      Epic (epic, PRD; alias Feature), Story (deliverable piece), Task (subtask, chore, spike, idea), Bug (fault)
   --priority  explicit Priority; default with --type or --only-unset: keep the issue's own, else the parent's, else Medium
   --parent    PRD or epic issue: links the issue under it; with --type or --only-unset an issue without a Priority inherits the parent's
-  --status    board column to move the card to; drops labels that clash with it
+  --status    board column to move the card to; drops labels that clash with it. Without that column on the
+              board, Todo stands in for Backlog and Next, In Progress for Doing. Quote a name with a space
   --only-unset  overwrite nothing: fill an empty type, Priority and Status
 USAGE
 }
@@ -100,7 +103,12 @@ done
 [ "$TYPE" != Epic ] || [ -z "$PARENT" ] || bad "an Epic (or Feature) has no parent; a sub-issue is a Story, Task or Bug"
 case "$TYPE" in ""|Epic|Story|Task|Bug) ;; *) bad "--type must be Epic, Story, Task or Bug" ;; esac
 case "$PRIORITY" in ""|Urgent|High|Medium|Low) ;; *) bad "--priority must be Urgent, High, Medium or Low" ;; esac
-case "$STATUS" in ""|Backlog|Next|Doing|Blocked|Done) ;; *) bad "--status must be Backlog, Next, Doing, Blocked or Done" ;; esac
+case "$STATUS" in
+  ""|Backlog|Next|Doing|Blocked|Done|Todo) ;;
+  -*) bad "--status needs a column name" ;;
+  *" "*) ;;
+  *) bad "--status must be Backlog, Next, Doing, Blocked, Done, Todo or a column name with a space in it" ;;
+esac
 [ -z "$ONLY_UNSET" ] || [ -z "$PRIORITY" ] || bad "--priority overwrites, drop --only-unset"
 parse_ref "$ISSUE" || bad "not an issue number, owner/repo#N or URL: $ISSUE"
 OWNER="$REF_OWNER" NAME="$REF_NAME" NUM="$REF_NUM"
@@ -205,7 +213,7 @@ fi
 if ! PARSED=$(META_JSON="$META_JSON" TYPE="$TYPE" STATUS="$STATUS" PIN_ID="$PIN_ID" LIB="$(dirname "$0")/lib" python3 -B -c '
 import json, os, sys
 sys.path.insert(0, os.environ["LIB"])
-from board import choose_board
+from board import STAND_IN, choose_board, kit_name
 repo = (json.loads(os.environ["META_JSON"]).get("data") or {}).get("repository") or {}
 nodes = lambda o, k: ((o or {}).get(k) or {}).get("nodes") or []
 wanted = os.environ["TYPE"]
@@ -216,18 +224,18 @@ options = "\x1e".join(o["name"] + "\x1f" + o["id"] for o in field.get("options")
 own = [p["id"] for p in nodes(repo.get("issue"), "projectsV2") if p]
 board = os.environ["PIN_ID"] or choose_board(repo, repo.get("issue"), os.environ["STATUS"])
 issue = repo.get("issue") or {}
-print("|".join([issue.get("id", ""), repo_type, field.get("id", ""), options, board, "1" if board in own else "", (issue.get("issueType") or {}).get("name") or "", str(issue.get("databaseId") or ""), issue.get("url") or "", (issue.get("parent") or {}).get("url") or "", (repo.get("owner") or {}).get("__typename") or "", issue.get("state") or ""]))
+print("|".join([issue.get("id", ""), repo_type, field.get("id", ""), options, board, "1" if board in own else "", (issue.get("issueType") or {}).get("name") or "", str(issue.get("databaseId") or ""), issue.get("url") or "", (issue.get("parent") or {}).get("url") or "", (repo.get("owner") or {}).get("__typename") or "", issue.get("state") or "", STAND_IN.get(os.environ["STATUS"], ""), kit_name(os.environ["STATUS"]), STAND_IN["Backlog"], STAND_IN["Doing"]]))
 ' 2>/dev/null); then
   note "could not parse gh's reply for #$NUM, nothing set"
   exit 0
 fi
-IFS='|' read -r ISSUE_ID REPO_TYPE FIELD_ID OPTIONS PROJECT_ID ON_BOARD OWN_TYPE ISSUE_DB_ID ISSUE_URL OWN_PARENT OWNER_KIND ISSUE_STATE <<<"$PARSED"
+IFS='|' read -r ISSUE_ID REPO_TYPE FIELD_ID OPTIONS PROJECT_ID ON_BOARD OWN_TYPE ISSUE_DB_ID ISSUE_URL OWN_PARENT OWNER_KIND ISSUE_STATE STAND_IN KIT_STATUS BACKLOG_STAND_IN DOING_STAND_IN <<<"$PARSED"
 if [ -z "${ISSUE_ID:-}" ]; then
   note "#$NUM not found, nothing set"
   exit 0
 fi
-if [ "$STATUS" = Doing ] && [ "$ISSUE_STATE" = CLOSED ]; then
-  note "#$NUM is closed, not moved to Doing"
+if [ "$KIT_STATUS" = Doing ] && [ "$ISSUE_STATE" = CLOSED ]; then
+  note "#$NUM is closed, not moved to $STATUS"
   [ -n "$TYPE$PRIORITY$PARENT" ] || exit 0
   STATUS=""
 fi
@@ -314,7 +322,7 @@ fi
 
 # shellcheck disable=SC2016
 PARENT_STATUS_QUERY='query($owner:String!,$name:String!,$number:Int!){repository(owner:$owner,name:$name){issue(number:$number){parent{number projectItems(first:10){nodes{'"$ITEM_FIELDS"'}}}}}}'
-# Moves the parent's card on $PROJECT_ID to Doing when it sits in Backlog or Next.
+# Moves the parent's card on $PROJECT_ID to Doing when it sits in Backlog or Next, or in the column that stands in for Backlog.
 # shortcut: a parent card hidden from projectItems (board of another owner) is left alone; add it via addProjectV2ItemById if that bites.
 parent_to_doing() {
   local json parent num item field status options option
@@ -332,8 +340,13 @@ if parent:
   [ -n "$parent" ] || return
   num="${parent%% *}"
   IFS='|' read -r item field status options <<<"$(status_item "${parent#* }")"
-  case "${status:-}" in Backlog|Next) ;; *) return ;; esac
+  case "${status:-}" in
+    Backlog|Next) ;;
+    "$BACKLOG_STAND_IN") [ -z "$(option_id Backlog "$options")" ] || return ;;
+    *) return ;;
+  esac
   option=$(option_id Doing "$options")
+  [ -n "$option" ] || option=$(option_id "$DOING_STAND_IN" "$options")
   [ -n "$option" ] || return
   if gh api graphql -f projectId="$PROJECT_ID" -f itemId="$item" -f fieldId="$field" -f optionId="$option" -f query="$STATUS_QUERY" >/dev/null 2>"$ERR_FILE"; then
     DONE+=("parent #$num Doing")
@@ -364,6 +377,11 @@ elif [ -n "$PROJECT_ID" ]; then
   fi
   [ -z "$ONLY_UNSET" ] || [ -z "${OWN_STATUS:-}" ] || { DONE+=("kept Status $OWN_STATUS"); STATUS=""; }
   STATUS_OPTION=$(option_id "$STATUS" "${STATUS_OPTIONS:-}")
+  if [ -n "$STATUS_OPTION" ] || [ -z "$STAND_IN" ]; then
+    STAND_IN=""
+  else
+    STATUS_OPTION=$(option_id "$STAND_IN" "${STATUS_OPTIONS:-}")
+  fi
   if [ -z "$STATUS" ] || [ -z "${ITEM_ID:-}" ]; then
     :
   elif [ -n "$PIN_ID" ] && { [ -z "${STATUS_FIELD_ID:-}" ] || [ -z "$STATUS_OPTION" ]; }; then
@@ -374,10 +392,10 @@ elif [ -n "$PROJECT_ID" ]; then
     # shellcheck disable=SC2016
     STATUS_QUERY='mutation($projectId:ID!,$itemId:ID!,$fieldId:ID!,$optionId:String!){updateProjectV2ItemFieldValue(input:{projectId:$projectId,itemId:$itemId,fieldId:$fieldId,value:{singleSelectOptionId:$optionId}}){clientMutationId}}'
     if gh api graphql -f projectId="$PROJECT_ID" -f itemId="$ITEM_ID" -f fieldId="$STATUS_FIELD_ID" -f optionId="$STATUS_OPTION" -f query="$STATUS_QUERY" >/dev/null 2>"$ERR_FILE"; then
-      DONE+=("Status $STATUS")
-      [ "$STATUS" != Doing ] || parent_to_doing
+      DONE+=("Status $STATUS${STAND_IN:+ ($STAND_IN on this board)}")
+      [ "$KIT_STATUS" != Doing ] || parent_to_doing
       # Column is where the work is, label who picks it up; these labels contradict the column.
-      [ -n "$ONLY_UNSET" ] || case "$STATUS" in
+      [ -n "$ONLY_UNSET" ] || case "$KIT_STATUS" in
         Backlog) CLASH="needs-info status:in-progress" ;;
         Next|Done) CLASH="needs-triage needs-info status:in-progress" ;;
         Doing) CLASH="needs-triage needs-info" ;;

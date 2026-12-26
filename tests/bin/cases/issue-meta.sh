@@ -48,7 +48,7 @@ RC=0
 run_meta() {
   rm -f "$TMP_IM/calls.log"; touch "$TMP_IM/calls.log"
   RC=0
-  OUT="$(cd "$TMP_IM" && STUB_DATA="$TMP_IM" PATH="$TMP_IM/stubs:$PATH" "$AIKIT/bin/ai-kit-issue-meta.sh" "$@" 2>&1)" || RC=$?
+  OUT="$(cd "$TMP_IM" && STUB_DATA="$TMP_IM" PATH="$TMP_IM/stubs:$PATH" "${META_BIN:-$AIKIT/bin}/ai-kit-issue-meta.sh" "$@" 2>&1)" || RC=$?
   CALLS="$(cat "$TMP_IM/calls.log")"
 }
 
@@ -270,6 +270,69 @@ OUT_ST="$(cd "$TMP_IM" && STUB_FAIL_STATUS=1 STUB_DATA="$TMP_IM" PATH="$TMP_IM/s
 assert "issue-meta: Status write failure exits 0" '[ "$RC_ST" -eq 0 ]'
 assert "issue-meta: Status failure carries gh's first stderr line" 'echo "$OUT_ST" | grep -q "setting Status Next failed: HTTP 403: Resource not accessible$"'
 assert "issue-meta: Status failure leaves labels alone" '! echo "$OUT_ST" | grep -q "removed"'
+
+echo ""
+echo "=== ai-kit-issue-meta: a board with only Todo, In Progress and Done ==="
+TODO_FIELD='{"id":"F_td","options":[{"id":"T_todo","name":"Todo"},{"id":"T_ip","name":"In Progress"},{"id":"T_done","name":"Done"}]}'
+TODO_ITEMS='{"id":"PVTI_td","project":{"id":"PVT_b","title":"Plain","field":'"$TODO_FIELD"'}}'
+todo_parent() {
+  # todo_parent <column> [<Status field>]: the parent's card on PVT_b
+  echo '{"data":{"repository":{"issue":{"parent":{"number":40,"projectItems":{"nodes":[{"id":"PVTI_par","fieldValueByName":{"name":"'"$1"'"},"project":{"id":"PVT_b","field":'"${2:-$TODO_FIELD}"'}}]}}}}}}' > "$TMP_IM/parent-status.json"
+}
+moved() { grep -q "itemId=$1 .*optionId=$2 .*updateProjectV2ItemFieldValue" <<<"$CALLS"; }
+write_meta "$TYPES" "$PRIO" "$BOARDS" '{"name":"needs-info"},{"name":"area-x"}' false "$TODO_ITEMS"
+todo_parent Todo
+run_meta 110 --status Doing
+assert "issue-meta: Doing moves the card to In Progress and says so in one line brief-gate reads" 'moved PVTI_td T_ip && [ "$OUT" = "issue-meta: #110 set Status Doing (In Progress on this board), parent #40 Doing, removed needs-info" ]'
+assert "issue-meta: Doing moves a parent in Todo along to In Progress" 'moved PVTI_par T_ip'
+run_meta 111 --status "In Progress"
+assert "issue-meta: an option name with a space works like Doing" 'moved PVTI_td T_ip && moved PVTI_par T_ip && [ "$OUT" = "issue-meta: #111 set Status In Progress, parent #40 Doing, removed needs-info" ]'
+todo_parent "In Progress"
+run_meta 112 --status Doing
+assert "issue-meta: a parent already in In Progress is left alone" '! grep -q "itemId=PVTI_par" <<<"$CALLS"'
+rm -f "$TMP_IM/parent-status.json"
+run_meta 113 --status Next
+assert "issue-meta: Next moves the card to Todo" 'moved PVTI_td T_todo'
+write_meta "$TYPES" "$PRIO" '{"projectsV2":{"nodes":[{"id":"PVT_b"}]}}' "" false "$TODO_ITEMS"
+run_meta 114 --status Blocked
+assert "issue-meta: Blocked has no stand-in and keeps the message" '! grep -q updateProjectV2ItemFieldValue <<<"$CALLS" && grep -q "board Plain has no Status option Blocked, Status skipped" <<<"$OUT"'
+write_meta "$TYPES" "$PRIO" "$BOARDS"
+echo '{"data":{"addProjectV2ItemById":{"item":{"id":"PVTI_td","project":{"id":"PVT_b","title":"Plain","field":'"$TODO_FIELD"'}}}}}' > "$TMP_IM/add.json"
+run_meta 115 --only-unset --status Backlog --type Bug
+assert "issue-meta: a new issue lands in Todo" 'moved PVTI_td T_todo && ! grep -q "no Status option" <<<"$OUT"'
+rm -f "$TMP_IM/add.json"
+BOTH_FIELD='{"id":"F_st","options":[{"id":"T_todo","name":"Todo"},{"id":"S_bl","name":"Backlog"},{"id":"T_ip","name":"In Progress"},{"id":"S_doing","name":"Doing"}]}'
+write_meta "$TYPES" "$PRIO" "$BOARDS" "" false '{"id":"PVTI_on","project":{"id":"PVT_b","field":'"$BOTH_FIELD"'}}'
+todo_parent Todo "$BOTH_FIELD"
+run_meta 116 --status Doing
+assert "issue-meta: the kit's own column wins where the board has both, and a parent in its Todo stays" 'moved PVTI_on S_doing && ! grep -q "itemId=PVTI_par" <<<"$CALLS" && grep -q "#116 set Status Doing$" <<<"$OUT"'
+rm -f "$TMP_IM/parent-status.json"
+write_meta "$TYPES" "$PRIO" "$BOARDS" "" false "$TODO_ITEMS,"'{"id":"PVTI_kit","project":{"id":"PVT_a","field":'"$STATUS_FIELD"'}}' '{"id":"PVT_b"},{"id":"PVT_a"}'
+run_meta 117 --status Doing
+assert "issue-meta: of two boards the one with the kit's column still gets the card" 'moved PVTI_kit S_doing && ! moved PVTI_td T_ip'
+run_meta 118 --status Dong
+assert "issue-meta: a single word that is no column name stays a bad argument" '[ "$RC" -eq 2 ] && [ -z "$CALLS" ]'
+assert "issue-meta: the refusal names what --status accepts" 'grep -q "must be Backlog, Next, Doing, Blocked, Done, Todo or a column name with a space in it" <<<"$OUT"'
+write_meta "$TYPES" "$PRIO" "$BOARDS" '{"name":"needs-info"},{"name":"needs-triage"}' false "$TODO_ITEMS"
+run_meta 119 --status Todo
+assert "issue-meta: Todo cleans labels like Backlog, so needs-triage stays" '[ "$OUT" = "issue-meta: #119 set Status Todo, removed needs-info" ]'
+
+echo ""
+echo "=== ai-kit-issue-meta: the stand-in columns come from board.py ==="
+META_BIN="$TMP_IM/renamed"
+mkdir -p "$META_BIN/lib"
+cp "$AIKIT/bin/ai-kit-issue-meta.sh" "$META_BIN/"
+sed '/^STAND_IN = /{s/"Todo"/"To Sort"/g;s/"In Progress"/"Under Way"/;}' "$AIKIT/bin/lib/board.py" > "$META_BIN/lib/board.py"
+NEW_FIELD='{"id":"F_td","options":[{"id":"N_sort","name":"To Sort"},{"id":"N_way","name":"Under Way"},{"id":"N_done","name":"Done"}]}'
+write_meta "$TYPES" "$PRIO" "$BOARDS" '{"name":"needs-info"},{"name":"needs-triage"}' false '{"id":"PVTI_td","project":{"id":"PVT_b","field":'"$NEW_FIELD"'}}'
+todo_parent "To Sort" "$NEW_FIELD"
+run_meta 120 --status Doing
+assert "issue-meta: another stand-in name moves the card and its parent" 'moved PVTI_td N_way && moved PVTI_par N_way'
+run_meta 121 --status "Under Way"
+assert "issue-meta: the stand-in name itself works like Doing" 'moved PVTI_par N_way && [ "$OUT" = "issue-meta: #121 set Status Under Way, parent #40 Doing, removed needs-info, needs-triage" ]'
+run_meta 122 --status "To Sort"
+assert "issue-meta: the stand-in of Backlog and Next cleans labels like Backlog" '[ "$OUT" = "issue-meta: #122 set Status To Sort, removed needs-info" ]'
+META_BIN="" && rm -f "$TMP_IM/parent-status.json"
 
 echo ""
 echo "=== ai-kit-issue-meta: a child left behind by gh does not hold the output pipe ==="
