@@ -10,6 +10,56 @@ claim_role() {
   ' "${HOME}/.config/ai-kit/claims/${1//[^A-Za-z0-9_-]/_}.md" 2>/dev/null
 }
 
+# record_dir <session_id>: the session's recovery record (layout: bin/ai-kit-claim.sh), made private when missing.
+record_dir() {
+  local d="${HOME}/.config/ai-kit/sessions/${1//[^A-Za-z0-9_-]/_}"
+  (umask 077 && mkdir -p "$d/agents") 2>/dev/null && printf '%s\n' "$d"
+}
+
+# record_status <session_id> <reply>: keep the reply's leading status block, without its fence.
+record_status() {
+  local d text
+  d="$(record_dir "$1")" || return 0
+  text="$(awk '/^[[:space:]]*```/ { if (open) exit; open = 1; next } open' <<<"$2")"
+  (umask 077 && printf '%s\n' "${text:0:2000}" > "$d/status.tmp" && command mv -f "$d/status.tmp" "$d/status")
+} 2>/dev/null
+
+# Agent files in <record>/agents/, one line each (time, type, description, start of the brief):
+#   pending.<tool_use_id>  dispatched, no launch result yet
+#   <agent_id>             running; the launch result ties the two ids together
+#   done.<agent_id>        handed back; kept because the host can resume an agent
+# agent_dispatched <PreToolUse payload>: a call on the spawn tool that the hook lets through.
+agent_dispatched() {
+  local d id f
+  id="$(jq -r '.tool_use_id | strings' <<<"$1")"
+  id="${id//[^A-Za-z0-9_-]/_}"
+  [ -n "$id" ] && d="$(record_dir "$(jq -r '.session_id | strings' <<<"$1")")/agents" && cd "$d" || return 0
+  (umask 077 && jq -r 'def cut($n): (strings // "")[0:$n] | gsub("\\s+"; " ");
+    "\(now | todate) \(.tool_input.subagent_type // "general-purpose" | cut(60)) \"\(.tool_input.description | cut(100))\": \(.tool_input.prompt | cut(300))"
+  ' <<<"$1" > "pending.$id")
+  # Finished agents go first, then the oldest.
+  # shellcheck disable=SC2010,SC2012 # our own file names; ls is the portable sort on time
+  { ls -t | grep -v '^done\.'; ls -t | grep '^done\.'; } | tail -n +41 | while IFS= read -r f; do command rm -f "$f"; done
+} 2>/dev/null
+
+# agent_event <PostToolUse, SubagentStart or SubagentStop payload>: move an agent file to its next state.
+agent_event() {
+  local event sid use status id
+  # Tabs would collapse on an empty field.
+  IFS=$'\x1f' read -r event sid use status id < <(jq -r '[.hook_event_name, .session_id, .tool_use_id,
+    (.tool_response | objects | .status) // "", .agent_id // (.tool_response | objects | .agentId) // ""]
+    | map(strings // "") | join("\u001f")' <<<"$1")
+  use="${use//[^A-Za-z0-9_-]/_}" id="${id//[^A-Za-z0-9_-]/_}"
+  [ -n "$sid" ] && cd "${HOME}/.config/ai-kit/sessions/${sid//[^A-Za-z0-9_-]/_}/agents" || return 0
+  case "$event" in
+    PostToolUse)
+      if [ "$status" = async_launched ] && [ -n "$id" ]; then command mv -f "pending.$use" "$id"
+      else command rm -f "pending.$use"; fi ;;
+    SubagentStart) [ ! -f "done.$id" ] || command mv -f "done.$id" "$id" ;;
+    SubagentStop) [ -z "$id" ] || command mv -f "$id" "done.$id" ;;
+  esac
+} 2>/dev/null
+
 # last_reply <transcript> <jq|python3>: the first text block of the last assistant
 # message in a host JSONL transcript; empty when it has none or a user prompt
 # follows it (transcript not flushed yet).

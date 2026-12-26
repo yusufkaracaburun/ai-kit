@@ -3,6 +3,8 @@ set -euo pipefail
 AIKIT="$(cd "$(dirname "$0")/../../.." && pwd)"
 # shellcheck source=../lib/harness.sh
 source "$AIKIT/tests/bin/lib/harness.sh"
+# shellcheck source=../lib/ps-shim.sh
+source "$AIKIT/tests/bin/lib/ps-shim.sh"
 
 HOOK="$AIKIT/bin/hooks/session-reap.sh"
 
@@ -18,15 +20,10 @@ unset CLAUDE_CONFIG_DIR  # a real config dir would leak live peers in
 export XDG_STATE_HOME="$TMP_H/state"
 REG="$HOME/.claude/sessions"
 LOG="$XDG_STATE_HOME/ai-kit/session-reap.log"
-mkdir -p "$REG" "$TMP_H/shim"
+mkdir -p "$REG"
 KEEP="$TMP_H/pids"
-: > "$KEEP"
 REAL_PS="$(command -v ps)"
-cat > "$TMP_H/shim/ps" <<EOF
-#!/usr/bin/env bash
-"$REAL_PS" "\$@" | awk -v keep=" \$(tr '\n' ' ' < "$KEEP") " 'index(keep, " " \$1 " ")'
-EOF
-chmod +x "$TMP_H/shim/ps"
+ps_shim "$TMP_H/shim" "$KEEP"
 
 cleanup() {
   local p
@@ -121,6 +118,64 @@ assert "log line: ts event pid sid command" \
   'grep -qE "^[0-9TZ:-]+ SessionStart $O_DEAD dead-1 .*node$" "$LOG"'
 assert "survivors are not logged" '! grep -q " $O_LIVE " "$LOG"'
 
+echo "=== session-reap: desktop apps are left alone ==="
+# section: session-reap-apps
+# Real processes from a copied node inside a fake bundle. ~/Applications is in the fake HOME.
+# Nothing is written to /Applications: that bundle lives in $SYS, and `ps` and `lsof` on a
+# second PATH entry, on top of the ps shim, report $SYS/Applications as /Applications.
+SYS="$(mkdir -p "$TMP_H/sys" && cd -P "$TMP_H/sys" && pwd)"
+mkdir -p "$TMP_H/apps-shim"
+for t in "$TMP_H/shim/ps" "$(PATH="$PATH:/usr/sbin" command -v lsof)"; do
+  printf '#!/usr/bin/env bash\n"%s" "${@//,99999999/}" | sed "s#%s/Applications#/Applications#"\n' "$t" "$SYS" > "$TMP_H/apps-shim/${t##*/}"
+  chmod +x "$TMP_H/apps-shim/${t##*/}"
+done
+# No process can hold pid 99999999: a target that is gone before the signal. The real tools
+# reject a pid that high, so they never see it.
+echo 'case "$1" in -A) echo "99999999 1 $(id -u) gone AI_KIT_SESSION_ID=dead-5" ;; esac' >> "$TMP_H/apps-shim/ps"
+echo 'echo call >> "$HOME/lsof.calls"' >> "$TMP_H/apps-shim/lsof"
+fire_apps() { PATH="$TMP_H/apps-shim:$TMP_H/shim:$PATH" bash "$HOOK" <<<"$1"; }
+# orphan_as <sid> <argv0> <executable> [argument]: ORPHAN = pid of a detached timer with that name.
+orphan_as() {
+  local f="$TMP_H/pid.$RANDOM"
+  ( export AI_KIT_SESSION_ID="$1"; (exec -a "$2" "$3" -e "$TIMER" "${@:4}" >/dev/null 2>&1) & echo $! > "$f" )
+  ORPHAN=$(cat "$f")
+  echo "$ORPHAN" >> "$KEEP"
+  sleep 0.3
+}
+BIN="Demo App.app/Contents/MacOS/demo.backend"
+for d in "$HOME/Applications" "$SYS/Applications"; do
+  mkdir -p "$d/${BIN%/*}" "$d/tools"
+  cp "$NODE" "$d/$BIN"
+done
+cp "$NODE" "$SYS/Applications/tools/server"
+orphan_as dead-5 "$HOME/Applications/$BIN" "$HOME/Applications/$BIN"; A_HOME=$ORPHAN
+orphan_as dead-5 "$SYS/Applications/$BIN" "$SYS/Applications/$BIN"; A_SYS=$ORPHAN
+orphan_as dead-5 "demo helper" "$SYS/Applications/$BIN"; A_TITLE=$ORPHAN
+orphan_as dead-5 "$NODE" "$NODE" "/Applications/$BIN"; A_ARG=$ORPHAN
+orphan_as dead-5 "/Applications/$BIN" "$NODE"; A_NAME=$ORPHAN
+orphan_as dead-5 "$SYS/Applications/tools/server" "$SYS/Applications/tools/server"; A_LOOSE=$ORPHAN
+assert "all six fixtures run" 'alive "$A_HOME" && alive "$A_SYS" && alive "$A_TITLE" && alive "$A_ARG" && alive "$A_NAME" && alive "$A_LOOSE"'
+fire_apps "$(start)"
+assert "one lsof call for all targets" '[ "$(wc -l < "$HOME/lsof.calls")" -eq 1 ]'
+assert "app in ~/Applications survives" 'alive "$A_HOME"'
+assert "app in /Applications survives" 'alive "$A_SYS"'
+assert "app helper that runs under another name survives" 'alive "$A_TITLE"'
+assert "server with an /Applications path in its arguments is killed" '! alive "$A_ARG"'
+assert "server that only calls itself an app is killed" '! alive "$A_NAME"'
+assert "program in /Applications outside an app bundle is killed" '! alive "$A_LOOSE"'
+assert "a spared app is not logged" '! grep -qE " ($A_HOME|$A_SYS|$A_TITLE) " "$LOG"'
+fire_apps "$(end dead-5)"
+assert "a killed server is logged by name" 'grep -qE " SessionStart $A_ARG dead-5 .*node$" "$LOG"'
+assert "a target that got no signal is not logged" '! grep -q " 99999999 " "$LOG"'
+assert "app survives the end of its own session, with no other target" 'alive "$A_HOME" && alive "$A_SYS" && alive "$A_TITLE"'
+# lsof answers for the renamed helper only; then for nobody.
+printf '#!/bin/sh\nprintf "p%s\\nftxt\\nn/Applications/%s\\n"\n' "$A_TITLE" "$BIN" > "$TMP_H/apps-shim/lsof"
+fire_apps "$(end dead-5)"
+assert "a pid lsof skips falls back to the name from ps, the others keep lsof's answer" 'alive "$A_HOME" && alive "$A_SYS" && alive "$A_TITLE"'
+printf '#!/bin/sh\nexit 1\n' > "$TMP_H/apps-shim/lsof"
+fire_apps "$(end dead-5)"
+assert "without an answer from lsof the name from ps still spares an app" 'alive "$A_HOME" && alive "$A_SYS"'
+
 echo "=== session-reap: triggers ==="
 # section: session-reap-triggers
 orphan dead-2; O_SRC=$ORPHAN
@@ -164,8 +219,8 @@ rm -rf "$HOME/.claude-a" "$HOME/.claude-b"
 echo "=== session-reap: malformed input ==="
 # section: session-reap-malformed
 set +e
-OUT_BAD=$(bash "$HOOK" <<<"not json" 2>&1); BAD_RC=$?
-OUT_EMPTY=$(bash "$HOOK" </dev/null 2>&1); EMPTY_RC=$?
+OUT_BAD=$(fire "not json" 2>&1); BAD_RC=$?
+OUT_EMPTY=$(PATH="$TMP_H/shim:$PATH" bash "$HOOK" </dev/null 2>&1); EMPTY_RC=$?
 set -e
 assert "garbage payload exits 0 silent" '[ "$BAD_RC" -eq 0 ] && [ -z "$OUT_BAD" ]'
 assert "empty payload exits 0 silent" '[ "$EMPTY_RC" -eq 0 ] && [ -z "$OUT_EMPTY" ]'

@@ -97,6 +97,10 @@ Bundled (via `workflow/.claude-plugin/plugin.json`):
   the first interactive session without a live lead gets `role=lead`. It
   resolves `${CLAUDE_PLUGIN_ROOT}/bin/ai-kit-claim.sh` and reads the
   protocol from `${CLAUDE_PLUGIN_ROOT}/standards/rules/session-coordination.mini.md`.
+  A session of the same project that ended without `release` (a crash, a kill)
+  is listed with its last status block and the agents that never handed back,
+  until a session runs `ai-kit-claim.sh pickup <session>` or 7 days have
+  passed. `/ai:resume` uses the same record.
 - The SessionStart and SessionEnd global-rules hook
   (`workflow/bin/hooks/global-rules-link.sh`, ADR-0015). Keeps
   `~/.claude/rules/ai-kit` pointing at the `rules/` dir of the newest version
@@ -155,7 +159,9 @@ Bundled (via `workflow/.claude-plugin/plugin.json`):
 - The SessionStart and SessionEnd session-reap hook
   (`workflow/bin/hooks/session-reap.sh`). Kills detached processes an ended
   session left running and logs each kill to
-  `${XDG_STATE_HOME:-~/.local/state}/ai-kit/session-reap.log`.
+  `${XDG_STATE_HOME:-~/.local/state}/ai-kit/session-reap.log`. Desktop apps
+  under `/Applications` and `~/Applications`, such as Docker Desktop, are left
+  running, and so is a script on a runtime inside such an app.
 
 **Not bundled** (intentionally):
 

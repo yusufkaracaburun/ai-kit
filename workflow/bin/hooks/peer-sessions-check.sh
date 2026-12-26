@@ -106,6 +106,23 @@ done
 
 emit() {
   set -- "$1$drift"
+  if [ -n "$ended" ]; then
+    # Over 10,000 characters the host shows only the first 2,000. The protocol makes room, its
+    # file stays; that pointer and the list go right after the role line, inside those 2,000.
+    local top="" cut=""
+    if [ -n "$protocol" ] && [ "$((${#1} + ${#ended}))" -gt 9900 ]; then
+      case "$1" in *"$protocol"*)
+        cut="Read $rule before your first reply: it holds the lead contract and the status-block template, left out here to make room."
+        set -- "${1%%"$protocol"*}See the rule file named above.${1#*"$protocol"}" ;;
+      esac
+    fi
+    case "$1" in "ai-kit role:"*) top="${1%%$'\n'*}"; set -- "${1#"$top"}" ;; *) set -- "
+
+$1" ;; esac
+    set -- "${top:+$top
+}${cut:+$cut
+}$ended$1"
+  fi
   if command -v jq >/dev/null 2>&1; then
     jq -n --arg ctx "$1" \
       '{hookSpecificOutput: {hookEventName: "SessionStart", additionalContext: $ctx}}'
@@ -118,6 +135,8 @@ emit() {
 }
 
 export AI_KIT_SESSION_ID="$sid"
+# Running again after an exit or a crash: its own record is no longer that of an ended session.
+command rm -f "$HOME/.config/ai-kit/sessions/$sid/ended" "$HOME/.config/ai-kit/sessions/$sid/claim.md" 2>/dev/null
 "$claim" prune >/dev/null 2>&1 || true
 branch="$(git -C "$cwd" symbolic-ref --short HEAD 2>/dev/null || true)"
 # The main checkout is the project: it holds the marker and keys the lead, so
@@ -125,7 +144,7 @@ branch="$(git -C "$cwd" symbolic-ref --short HEAD 2>/dev/null || true)"
 # Physical path: a folder reached through a symlink is the same project, with the same lock.
 root="$(project_root "$cwd")"
 repo="$(basename "$root")"
-"$claim" set repo="$repo" root="$root" cwd="$cwd" entrypoint="${CLAUDE_CODE_ENTRYPOINT:-}" ${branch:+branch="$branch"} >/dev/null 2>&1 || true
+"$claim" set repo="$repo" root="$root" cwd="$cwd" transcript="$(read_field '.transcript_path')" entrypoint="${CLAUDE_CODE_ENTRYPOINT:-}" ${branch:+branch="$branch"} >/dev/null 2>&1 || true
 [ -n "${CLAUDE_ENV_FILE:-}" ] && echo "export AI_KIT_SESSION_ID=$sid" >> "$CLAUDE_ENV_FILE" 2>/dev/null
 
 role="$(claim_role "$sid")"
@@ -194,6 +213,8 @@ $(awk 'NR <= 10; END { if (NR > 10) print NR - 10 " more, run `ai-kit-board-drif
   [ -n "$(find "$cache.tried" -mmin -240 2>/dev/null)" ] ||
     ("$(dirname "$claim")/ai-kit-board-drift.sh" "$cwd" </dev/null >/dev/null 2>&1 &)
 fi
+
+ended="$("$claim" ended "$root" 2>/dev/null || true)"
 
 peers="$("$claim" show 2>/dev/null || true)"
 # The role line above already says when the role is free.

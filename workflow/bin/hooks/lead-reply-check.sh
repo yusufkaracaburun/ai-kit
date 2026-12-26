@@ -16,6 +16,8 @@
 # question-gate.sh writes on AskUserQuestion, or the reply is blocked. That
 # check is skipped without jq (python3 only), on a reply read from the
 # transcript, and on a Needs-you line with no number.
+# Every status block seen is kept in the session's recovery record
+# (record_status in bin/lib/hook-common.sh), the second try after a block included.
 # Ships in workflow/hooks/hooks.json.
 
 set -uo pipefail
@@ -45,13 +47,15 @@ print(str(v).lower() if isinstance(v, bool) else v if isinstance(v, str) else ""
   fi
 }
 
-[ "$(read_field '.stop_hook_active')" = true ] && exit 0
+again="$(read_field '.stop_hook_active')"
 session="$(read_field '.session_id')"
 [ -n "$session" ] || exit 0
 # Parameter expansion, not dirname: the hook needs only the shell, cat, awk and jq or python3.
 case "$0" in */*) here="${0%/*}" ;; *) here=. ;; esac
 # shellcheck source=../lib/hook-common.sh
 . "$here/../lib/hook-common.sh" 2>/dev/null || exit 0
+# The turn is over: an agent call still without a launch result was refused or stopped.
+command rm -f "${HOME}/.config/ai-kit/sessions/${session//[^A-Za-z0-9_-]/_}/agents"/pending.* 2>/dev/null
 [ "$(claim_role "$session")" = lead ] || exit 0
 
 # Exit 0 when the text opens with a ```yaml fence that holds a Doing: line.
@@ -80,10 +84,13 @@ if [ -z "$reply" ]; then
   reply="$(last_reply "$transcript" "$tool")"
 fi
 [ -n "$reply" ] || exit 0
-if ! has_status_block "$reply"; then
+if has_status_block "$reply"; then
+  record_status "$session" "$reply"
+elif [ "$again" != true ]; then
   printf '%s\n' '{"decision":"block","reason":"Lead reply must open with the ```yaml status block (Doing / Where / Needs-you / Advice)"}'
   exit 0
 fi
+[ "$again" = true ] && exit 0
 # question-gate.sh writes the marker only with jq; without it every open point would block.
 [ "$tool" = jq ] || exit 0
 count="$(needs_you_count "$msg")"

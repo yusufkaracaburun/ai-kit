@@ -21,7 +21,10 @@
 # to run by hand. No board: no message.
 #
 # One denial names every missing part. Other subagent types, non-lead sessions
-# and spawns from inside a subagent pass. Always exits 0; fails open (silent)
+# and spawns from inside a subagent pass. Every call that passes, except one from
+# inside a subagent, is noted in the session's recovery record (agent_dispatched
+# in bin/lib/hook-common.sh); subagent-marker.sh notes the launch and the hand-back.
+# Always exits 0; fails open (silent)
 # without jq or on a payload that does not parse.
 # Wired in workflow/hooks/hooks.json.
 set -uo pipefail
@@ -36,13 +39,15 @@ session="$(field .session_id)"
 lib="$(cd "$(dirname "$0")" && pwd)/../lib"
 # shellcheck source=../lib/hook-common.sh
 . "$lib/hook-common.sh" 2>/dev/null || exit 0
-[ "$(claim_role "$session")" = "lead" ] || exit 0
+# A call that passes goes into the session's recovery record; a denied one was never dispatched.
+pass() { (agent_dispatched "$payload"); }
+[ "$(claim_role "$session")" = "lead" ] || { pass; exit 0; }
 
 type="$(field .tool_input.subagent_type)"
 case "$(printf '%s' "${type##*:}" | tr '[:upper:]' '[:lower:]')" in
   builder|designer) blocks=("Decisions in force" "Earlier research" "Existing to reuse"); build=1 ;;
   explore) blocks=("Decisions in force" "Earlier research"); build=0; explore=1 ;;
-  *) exit 0 ;;
+  *) pass; exit 0 ;;
 esac
 prompt="$(field .tool_input.prompt)"
 prompt="${prompt//$'\r'/}"
@@ -185,6 +190,7 @@ else
 fi
 
 if [ "${#missing[@]}" -eq 0 ] && [ "${#notfound[@]}" -eq 0 ] && [ "${#unnamed[@]}" -eq 0 ] && [ -n "$card_line" ]; then
+  pass
   # hooks.json cancels the hook at 25s and drops its output.
   limit="${AI_KIT_BRIEF_CARD_TIMEOUT:-15}" start=$SECONDS message=""
   for card in ${cards[@]+"${cards[@]}"}; do

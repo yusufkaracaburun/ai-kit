@@ -184,7 +184,9 @@ No telemetry. The board hooks and scripts call GitHub through your own `gh`. Out
   the `~/.config/ai-kit/plugin-current` link, and skill, subagent, command and
   rule links under `~/.claude/{skills,agents,commands,rules/ai-kit}`,
   `~/.agents/skills` and `~/.cursor/commands`.
-- Session hooks: claims in `~/.config/ai-kit/claims/` and kills logged to
+- Session hooks: claims in `~/.config/ai-kit/claims/`, recovery records in
+  `~/.config/ai-kit/sessions/` (last status block and the start of each agent
+  brief, private to you, removed 7 days after their last change) and kills logged to
   `~/.local/state/ai-kit/session-reap.log`, the board drift list per project in
   `~/.cache/ai-kit/board-drift/`.
 - Only when you ask: the toggle markers `~/.config/ai-kit/{no-globals,prefer-plugin,no-global-rules}`,

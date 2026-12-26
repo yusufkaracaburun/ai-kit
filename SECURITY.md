@@ -15,6 +15,7 @@ ai-kit ships **Bash scripts and Markdown only**. No runtime daemon, no network l
 | Links in `~/.claude/{skills,agents,commands}`, `~/.agents/skills`, `~/.cursor/commands` | `install-global.sh`, plugin SessionStart/SessionEnd hook | Symlinks into ai-kit; foreign entries are skipped. |
 | `~/.claude/rules/ai-kit` | plugin SessionStart/SessionEnd hook | Symlink to the plugin's `rules/` dir. |
 | `~/.config/ai-kit/claims/<session_id>.md` | plugin SessionStart hook, `ai-kit-claim.sh` | Repo, cwd and role of each live session. |
+| `~/.config/ai-kit/sessions/<session_id>/` | plugin hooks on SessionStart, Agent calls, SubagentStart/Stop, Stop and SessionEnd | Recovery record, private to you (dir 700, files 600): the last lead status block (2,000 characters), up to 40 agent calls with the first 300 characters of each brief, and once the session is gone its claim with the transcript path. Removed on `release` or `pickup`, after an exit by you, or after 7 days. |
 | `~/.local/state/ai-kit/session-reap.log` | plugin SessionStart/SessionEnd hook | One line per process it killed. |
 | `~/.config/ai-kit/{no-globals,prefer-plugin,no-global-rules}` | only when you toggle them | Empty opt-out markers. |
 | `~/.cache/ai-kit/board-drift/` | `ai-kit-board-drift.sh`, plugin SessionStart hook in a lead session | Per project the last drift list: issue numbers, titles and columns. |

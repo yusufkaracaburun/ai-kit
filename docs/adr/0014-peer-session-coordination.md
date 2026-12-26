@@ -86,6 +86,13 @@ Two facts found on the machine while building this shaped the mechanism:
    output, zero context cost.
    No `SessionEnd` cleanup: liveness is exact, and releasing on `/clear` would
    lose role/owns mid-work.
+   Amended 2026-12-26: the claim still stays at `SessionEnd`, but an exit by
+   the user (clear, resume, logout, prompt_input_exit) is marked. After a
+   machine crash 6 of 10 sessions had to rebuild their state from transcripts,
+   so `prune` now moves the claim of any other dead session to a recovery
+   record in `~/.config/ai-kit/sessions/<session_id>/`, next to the last status
+   block and the agents without a hand-back. The next session in that project
+   gets it as a list; its own role never comes from a record.
 6. **Ship-time deploy broadcast.** `/ai:ship` post-deploy runs
    `ai-kit-claim.sh show` and sends every live claim whose `depends_on` names
    this repo a deploy notice: commit range plus the consumer-relevant changes
@@ -117,13 +124,15 @@ Two facts found on the machine while building this shaped the mechanism:
   error.
 - `kill -0` trusts the pid. After a reboot with a stale registry entry a reused
   pid could show a ghost peer; `procStart` in the registry is the upgrade
-  path if that ever bites.
+  path if that ever bites. Amended 2026-12-26: `ai-kit-claim.sh` compares it
+  with `ps -o lstart` when it has that form (macOS).
 - The hook reads the rule file at fire time; a plugin cache without
   `standards/rules/` emits the peers table with no protocol block, silently.
 
 ## Reversibility
 
 Cheap. Delete the `SessionStart` entry from `workflow/hooks/hooks.json` and
-`bin/hooks/peer-sessions-check.sh`; remove `~/.config/ai-kit/claims/`. The
+`bin/hooks/peer-sessions-check.sh`; remove `~/.config/ai-kit/claims/` and
+`~/.config/ai-kit/sessions/`. The
 rule file is on-demand and inert without the hook. No state outside those
 paths, nothing in `~/.claude/` is touched.

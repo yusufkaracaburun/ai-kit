@@ -8,6 +8,7 @@ expects:
   - flags branch mismatch if current branch differs from memo's branch
   - flags memos older than 7 days
   - proposes ONE concrete next action with file paths; does NOT run it yet
+  - uses the recovery record from `ai-kit-claim.sh ended` when there is no memo or the record is newer, and asks which one when there are several
   - surfaces uncommitted work that the memo did not mention
 ---
 
